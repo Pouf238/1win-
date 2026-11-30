@@ -96,6 +96,7 @@ route('GET', '/p/{slug}', function ($a) {
     if (price_on_request($p)) array_shift($ld);   // produit sur devis : pas de fiche « Product » sans prix (Google la signalerait comme incomplète dans la Search Console)
     $faq = product_faq($p, $x); $ld[] = faq_jsonld($faq);   // questions affichées sur la fiche (mêmes textes)
     $gal = array_values(array_filter(array_merge([$p['image']], feature('catalog.gallery') ? jd($p['gallery']) : [])));
+    if (($real = product_real($p)) !== '') $gal = array_values(array_unique(array_merge([$real], array_slice($gal, 1))));   // nouvelle photo du propriétaire à la place de l'ancienne photo principale
     if (!$gal && !isset(PRODUCT_VISUALS[$p['slug']]) && ($r3d = product_render($p)) !== '') $gal = [$r3d];   // produit sans photo : visuel 3D de présentation
     $seen = recent_products((int) $p['id']); recent_seen((int) $p['id']);
     $pdesc = rtrim(trim((string) $p['short_desc']), '.') . (price_on_request($p) ? '. Sur devis à Abidjan' : '. Dès ' . money($p['price_from']) . ' à Abidjan');

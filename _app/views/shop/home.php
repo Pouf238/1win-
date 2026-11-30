@@ -21,19 +21,19 @@ $variety = array_merge($cats, isset($bySlug['textiles']) ? [$bySlug['textiles']]
     <div class="px-main-tx"><span class="px-kicker"><?= e(shop('tagline')) ?></span>
       <h1><?= e($b0['title']) ?></h1><p><?= e($b0['subtitle']) ?></p>
       <span class="btn btn-a"><?= e($b0['cta_label']) ?> <?= ic('arrow') ?></span></div>
-    <div class="px-main-im"><?= $img('tshirt-votre-logo', 'T-shirts personnalisés avec votre logo', true) ?></div>
+    <div class="px-main-im"><?= $img('reel-tshirts-personnalises', 'T-shirts personnalisés avec votre logo', true) ?></div>
   </a>
-  <a class="px-tile px-obj" href="<?= e($link('objets-publicitaires')) ?>"><div class="px-tx"><h2>Objets à votre logo</h2><p>Mugs, gourdes, stylos, sacs…</p><span class="px-go">Découvrir</span></div><?= $img('mug-liege', 'Mug personnalisé') ?></a>
+  <a class="px-tile px-obj" href="<?= e($link('objets-publicitaires')) ?>"><div class="px-tx"><h2>Objets à votre logo</h2><p>Mugs, gourdes, stylos, sacs…</p><span class="px-go">Découvrir</span></div><?= $img('reel-mug-base-liege', 'Mug personnalisé') ?></a>
   <div class="px-why"><h2>Pourquoi choisir Symo Print&nbsp;?</h2><ul>
     <li><?= ic('clock') ?><span><b>Devis rapide</b> sur WhatsApp ou par e-mail</span></li>
     <li><?= ic('shield') ?><span><b>Fichier vérifié</b> et BAT validé avant impression</span></li>
     <li><?= ic('palette') ?><span><b>Studio de création</b> pour vos visuels</span></li>
     <li><?= ic('box') ?><span><b>Production soignée</b> sur tout type de support</span></li>
     <li><?= ic('truck') ?><span><b>Livraison</b> à Abidjan et en Côte d'Ivoire</span></li></ul></div>
-  <a class="px-tile px-conf" href="<?= e($link('confiserie')) ?>"><div class="px-tx"><span class="px-new">Nouveau</span><h2>Confiserie publicitaire</h2><p>Cookies, bonbons et boîtes de pastilles à vos couleurs : le cadeau qu'on garde sur son bureau.</p><span class="btn btn-o btn-sm">Voir la sélection</span></div><?= $img('cookie-sachet', 'Cookie en sachet personnalisé') ?></a>
-  <a class="px-tile px-gf" href="<?= e($link('grand-format')) ?>"><div class="px-tx"><h2>Grand format</h2><p>Bâches, banderoles, kakémonos</p><span class="px-go">Découvrir</span></div><?= $img('bache-barriere-chantier', 'Bâche publicitaire sur barrière') ?></a>
-  <a class="px-tile px-ev" href="<?= e($link('communication-evenementielle')) ?>"><div class="px-tx"><h2>Salons et événements</h2><p>Tentes, nappes, stands, PLV</p><span class="px-go">Découvrir</span></div><?= $img('tente-pliante-logo', 'Tente pliante personnalisée') ?></a>
-  <a class="px-tile px-cal" href="<?= e($prodLink('calendriers-muraux', $link('papeterie'))) ?>"><div class="px-tx"><h2>Calendriers <?= (int) date('Y') + 1 ?></h2><p>Muraux, de bureau, à spirale</p><span class="px-go">Découvrir</span></div><?= $img('calendrier-spirale-couverture', 'Calendrier mural personnalisé') ?></a>
+  <a class="px-tile px-conf" href="<?= e($link('confiserie')) ?>"><div class="px-tx"><span class="px-new">Nouveau</span><h2>Confiserie publicitaire</h2><p>Cookies, bonbons et boîtes de pastilles à vos couleurs : le cadeau qu'on garde sur son bureau.</p><span class="btn btn-o btn-sm">Voir la sélection</span></div><?= $img('reel-cookies-en-sachet', 'Cookie en sachet personnalisé') ?></a>
+  <a class="px-tile px-gf" href="<?= e($link('grand-format')) ?>"><div class="px-tx"><h2>Grand format</h2><p>Bâches, banderoles, kakémonos</p><span class="px-go">Découvrir</span></div><?= $img('reel-baches-barrieres-chantier', 'Bâche publicitaire sur barrière') ?></a>
+  <a class="px-tile px-ev" href="<?= e($link('communication-evenementielle')) ?>"><div class="px-tx"><h2>Salons et événements</h2><p>Tentes, nappes, stands, PLV</p><span class="px-go">Découvrir</span></div><?= $img('reel-tentes-pliantes', 'Tente pliante personnalisée') ?></a>
+  <a class="px-tile px-cal" href="<?= e($prodLink('calendriers-muraux', $link('papeterie'))) ?>"><div class="px-tx"><h2>Calendriers <?= (int) date('Y') + 1 ?></h2><p>Muraux, de bureau, à spirale</p><span class="px-go">Découvrir</span></div><?= $img('reel-calendriers-muraux', 'Calendrier mural personnalisé') ?></a>
 </div></div></section>
 
 <?php if ($tiles): ?><section class="px-sec"><div class="wrap">

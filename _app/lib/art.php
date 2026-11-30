@@ -52,7 +52,14 @@ function photo(string $slot, array $o = []): string {
         e($o['cls'] ?? ''), $u1, $u1, $w1, $u2, $w2, e($o['sizes'] ?? '(min-width:900px) 34vw, 92vw'), e($alt), $d[0], $d[1], !empty($o['eager']) ? ' fetchpriority="high"' : ' loading="lazy"');
 }
 /** Nom du fichier photo d'un produit (photo principale, sinon 1re photo de la galerie, sinon visuel 3D de présentation), ou '' s'il n'en a aucun. */
+/** Photo à la marque fournie par le propriétaire (reel-<produit>.webp), prioritaire sur toutes les autres ; '' si aucune. */
+function product_real(array $p): string {
+    $s = basename((string) ($p['slug'] ?? '')); if ($s === '') return '';
+    foreach (array_unique(['reel-' . $s, 'reel-' . (PRODUCT_REAL_ALIAS[$s] ?? $s)]) as $n) if (is_file(ROOT . '/assets/img/produits/' . $n . '.webp')) return $n;
+    return '';
+}
 function product_photo(array $p): string {
+    if (($r = product_real($p)) !== '') return $r;   // 30 nov. 2026 : les nouvelles photos du propriétaire remplacent les anciennes
     foreach (array_merge([(string) ($p['image'] ?? '')], array_map('strval', (array) (json_decode((string) ($p['gallery'] ?? ''), true) ?: []))) as $n) {
         $n = basename(preg_replace('/\.webp$/', '', $n));
         if ($n !== '' && is_file(ROOT . '/assets/img/produits/' . $n . '.webp')) return $n;
@@ -132,13 +139,13 @@ function product_visuals(array $p, array $opts = []): ?array {
 // Pas de photo juste pour cartes de visite, brochures, roll-up, autocollants, étiquettes, vinyles : la maquette du bon produit est affichée.
 // Garde-fou automatique : test D-13 (chaque photo ci-dessous appartient à un produit de la catégorie ou de ses rubriques).
 const CAT_PHOTOS = [
-    'impression-commerciale' => 'depliant-3v-accordeon', 'flyers-depliants' => 'depliant-2v-carre',
-    'affiches' => 'affiche-baguettes', 'papeterie' => 'enveloppes-fenetre',
-    'grand-format' => 'bache-barriere-chantier', 'baches-banderoles' => 'bache-echafaudage',
-    'panneaux' => 'panneau-rigide-tranche', 'drapeaux-oriflammes' => 'guirlande-fanions',
-    'objets-publicitaires' => 'mug-liege', 'textiles' => 'tshirt-votre-logo', 'mugs-bouteilles' => 'bouteille-isotherme', 'sacs-stylos' => 'sac-papier',
-    'goodies' => 'parapluie-ouvert', 'confiserie' => 'cookie-sachet',
-    'communication-evenementielle' => 'tente-pliante-marche', 'badges-billets' => 'tour-de-cou-bleu', 'stands-plv' => 'tente-pliante-logo',
+    'impression-commerciale' => 'reel-flyers', 'flyers-depliants' => 'depliant-2v-carre',
+    'affiches' => 'reel-affiches-baguettes', 'papeterie' => 'reel-enveloppes',
+    'grand-format' => 'reel-baches-barrieres-chantier', 'baches-banderoles' => 'reel-baches-echafaudage',
+    'panneaux' => 'reel-panneaux-rigides', 'drapeaux-oriflammes' => 'reel-guirlandes-fanions',
+    'objets-publicitaires' => 'reel-mug-base-liege', 'textiles' => 'reel-tshirts-personnalises', 'mugs-bouteilles' => 'reel-bouteilles-isothermes', 'sacs-stylos' => 'reel-sacs-papier-kaba',
+    'goodies' => 'reel-parapluies', 'confiserie' => 'reel-cookies-en-sachet',
+    'communication-evenementielle' => 'reel-tentes-pliantes', 'badges-billets' => 'reel-tours-de-cou', 'stands-plv' => 'reel-tentes-pliantes',
 ];
 /** Produits « visuels par option » dont les photos portent le nom des visuels (pas de colonne image) : utile pour savoir à quel produit appartient une photo. */
 const VISUAL_OWNERS = ['depliants' => ['depliant-2v-portrait', 'depliant-2v-paysage', 'depliant-2v-carre', 'depliant-3v-roule', 'depliant-3v-accordeon', 'depliant-2v-paysage-ferme', 'depliant-2v-carre-ouvert', 'depliant-3v-roule-exterieur', 'depliant-3v-roule-ouvert']];
