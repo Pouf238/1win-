@@ -243,3 +243,10 @@ img[src*="/r3d-"]{mix-blend-mode:normal!important}
 @media (max-width:420px){.seo-home .sh-list{columns:1}}
 /* photos à fond blanc dans les tuiles de rubriques : le blanc se fond dans le fond de la tuile (plus de carré blanc visible), comme sur les cartes produits */
 .px-find-im img:not([src*="/r3d-"]),.cats .cat-tile .ct-im img:not([src*="/r3d-"]),.px-cat-im img:not([src*="/r3d-"]){mix-blend-mode:multiply}
+/* vraies photos de mise en situation (reel-*) : plein cadre comme les visuels 3D, sans fondu */
+.pcard .pic img[src*="/reel-"],.px-cat-im img[src*="/reel-"],.px-find-im img[src*="/reel-"],.cats .cat-tile .ct-im img[src*="/reel-"],.navbar .mc .mi img[src*="/reel-"]{object-fit:cover!important;padding:0!important;width:100%!important;height:100%!important;mix-blend-mode:normal!important}
+.px-bst img[src*="/reel-"]{left:0!important;bottom:0!important;width:100%!important;height:100%!important;object-fit:cover!important;mix-blend-mode:normal!important}
+.px-bst:has(img[src*="/reel-"]) .px-bst-n,.px-bst:has(img[src*="/reel-"]) .px-bst-p{background:rgba(255,255,255,.82);backdrop-filter:blur(6px)}
+.px-bst:has(img[src*="/reel-"]) .px-bst-p{margin-top:6px}
+.gallery .main img[src*="/reel-"]{object-fit:contain!important;width:100%!important;height:100%!important;padding:0!important;mix-blend-mode:normal!important}
+.phead .ph-vis>img[src*="/reel-"]{padding:0;object-fit:cover;aspect-ratio:1;mix-blend-mode:normal}

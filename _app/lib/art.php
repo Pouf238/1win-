@@ -61,7 +61,13 @@ function product_photo(array $p): string {
 }
 /** Visuel 3D de présentation d'un produit sans photo (studio tools/render3d : modélisation originale aux couleurs de la marque, aucune image de tiers) :
  *  assets/img/produits/r3d-<slug>.webp. Une vraie photo (image ou galerie du produit) passe toujours devant. */
-function product_render(array $p): string { $n = 'r3d-' . basename((string) ($p['slug'] ?? '')); return $n !== 'r3d-' && is_file(ROOT . '/assets/img/produits/' . $n . '.webp') ? $n : ''; }
+/** Vraies photos fournies par le propriétaire (30 nov. 2026) pour les produits qui n'avaient qu'un visuel 3D : reel-<produit>.webp ; certains produits partagent la photo d'un produit voisin. */
+const PRODUCT_REAL_ALIAS = ['etiquettes-rouleau' => 'etiquettes-adhesives', 'posters-grand-format' => 'affiches'];
+function product_render(array $p): string {
+    $s = basename((string) ($p['slug'] ?? '')); if ($s === '') return '';
+    foreach (['reel-' . $s, 'reel-' . (PRODUCT_REAL_ALIAS[$s] ?? $s), 'r3d-' . $s] as $n) if (is_file(ROOT . '/assets/img/produits/' . $n . '.webp')) return $n;   // vraie photo d'abord, sinon visuel 3D
+    return '';
+}
 /** Visuel d'un produit : photo principale, sinon première photo de la galerie, sinon maquette de marque du type de produit. */
 function product_img(array $p, string $cls = ''): string {
     $n = product_photo($p);
