@@ -250,3 +250,7 @@ img[src*="/r3d-"]{mix-blend-mode:normal!important}
 .px-bst:has(img[src*="/reel-"]) .px-bst-p{margin-top:6px}
 .gallery .main img[src*="/reel-"]{object-fit:contain!important;width:100%!important;height:100%!important;padding:0!important;mix-blend-mode:normal!important}
 .phead .ph-vis>img[src*="/reel-"]{padding:0;object-fit:cover;aspect-ratio:1;mix-blend-mode:normal}
+/* grands écrans : le contenu occupe davantage la largeur (auparavant bloqué à 1 240 px, grandes marges vides sur les écrans larges) */
+@media (min-width:1400px){.wrap{width:min(1600px,100% - clamp(48px,5vw,120px))}
+  .px-obj .px-tx,.px-gf .px-tx,.px-ev .px-tx,.px-cal .px-tx{max-width:50%}.px-obj img,.px-gf img,.px-ev img,.px-cal img{width:46%}}
+@media (min-width:1600px){.shop .grid.g3{grid-template-columns:repeat(4,minmax(0,1fr))}}
