@@ -74,6 +74,12 @@ Dossier `~/domains/symoprint.com/backups/independantes/pre-structure/` (droits 7
 ## 4 sexies. Copie indépendante avant la mise en ligne du lot « référencement : contenu et technique » (28 nov. 2026, 00:18 UTC)
 Dossier `~/domains/symoprint.com/backups/independantes/pre-seo2/` (droits 700/600, `SHA256SUMS` en lecture seule) : base `db-2026-11-28_001802.sql.gz` (31 tables, 2 935 lignes, gzip vérifié, `9b6f3b60…`), fichiers clients `uploads-2026-11-28_001802.zip` (10 fichiers, zip vérifié, `f3d9c12c…`), copie du code `code-avant.tgz` (393 entrées, `61865067…`), `code-sha256-avant.txt` (`6109845b…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-seo2`.
 
+## 4 septies. Copies indépendantes du 6 déc. 2026 (photos lot 3, prix concurrence, nouveaux produits)
+Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
+- `pre-photos3` (21:54 UTC) — avant les 17 nouvelles photos. Retour arrière du code : `ops.sh rollback pre-photos3`.
+- `pre-concurrence` (22:23 UTC) — avant l'alignement des prix de 26 produits. Les anciens prix sont aussi dans `_app/storage/prix-concurrence-avant-20261206-222304.json` (retour : `php _app/cli/prix-concurrence-2026-12.php --revert <ce fichier>`).
+- `pre-catalogue2` (22:35 UTC) — avant la création des 7 rubriques et 40 produits : base `db-2026-12-06_223502.sql.gz` (142 Ko, 31 tables, 3 945 lignes, gzip vérifié, `b1858fbf…`), fichiers clients `uploads-2026-12-06_223502.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (570 entrées, `3211ee9f…`), `code-sha256-avant.txt` (`edec535d…`), `htaccess-avant` (`675fc8bf…`).
+
 ## 5. Bonnes pratiques à garder
 - Avant toute opération sensible : sauvegarde fraîche **nommée à part** (hors rotation) + contrôle d'intégrité + copie des empreintes.
 - Ne jamais supprimer une sauvegarde sans l'accord du propriétaire.
