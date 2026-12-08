@@ -81,6 +81,8 @@ Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits
 - `pre-catalogue2` (22:35 UTC) — avant la création des 7 rubriques et 40 produits : base `db-2026-12-06_223502.sql.gz` (142 Ko, 31 tables, 3 945 lignes, gzip vérifié, `b1858fbf…`), fichiers clients `uploads-2026-12-06_223502.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (570 entrées, `3211ee9f…`), `code-sha256-avant.txt` (`edec535d…`), `htaccess-avant` (`675fc8bf…`).
 - `pre-plus5` (22:58 UTC) — avant les prix « concurrent + 5 % » (65 produits). Anciens prix aussi dans `_app/storage/prix-plus5-avant-20261206-225804.json`.
 - `pre-largeur` (23:05 UTC) — avant l'élargissement pour grands écrans : base `db-2026-12-06_230503.sql.gz` (151 Ko, 31 tables, 4 023 lignes, `7fc01fb5…`), fichiers clients (10, `60818605…`), `code-avant.tgz` (572 entrées, `3c7b2111…`). Retour arrière du code : `ops.sh rollback pre-largeur`.
+- `pre-anim` (8 déc. 00:52 UTC) — prise avant le 1er essai des animations 3D (refusé, rien appliqué) : base `db-2026-12-08_005202.sql.gz` (158 Ko, 31 tables, 4 481 lignes, `20dccd03…`), fichiers clients (10, `60818605…`), `code-avant.tgz` (975 entrées, `770e9264…`).
+- `pre-anim2` (8 déc. 01:01 UTC) — avant les animations 3D de l'accueil : base `db-2026-12-08_010102.sql.gz` (158 Ko, 31 tables, 4 484 lignes, `8da5cd0f…`), fichiers clients (10, `60818605…`), `code-avant.tgz` (975 entrées, `770e9264…`). Retour arrière du code : `ops.sh rollback pre-anim2`.
 
 ## 5. Bonnes pratiques à garder
 - Avant toute opération sensible : sauvegarde fraîche **nommée à part** (hors rotation) + contrôle d'intégrité + copie des empreintes.
