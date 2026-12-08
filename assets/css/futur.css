@@ -254,3 +254,14 @@ img[src*="/r3d-"]{mix-blend-mode:normal!important}
 @media (min-width:1400px){.wrap{width:min(1600px,100% - clamp(48px,5vw,120px))}
   .px-obj .px-tx,.px-gf .px-tx,.px-ev .px-tx,.px-cal .px-tx{max-width:50%}.px-obj img,.px-gf img,.px-ev img,.px-cal img{width:46%}}
 @media (min-width:1600px){.shop .grid.g3{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* animations 3D de l'accueil (vidéos courtes, muettes, en boucle) : posées exactement sur la photo, elles n'apparaissent en fondu qu'une fois lancées par futur.js */
+.fx-vid{display:block;opacity:0;pointer-events:none;transition:opacity .9s var(--fx-ease),transform .5s var(--ease)}
+.fx-vid.on{opacity:1}
+.px-main-im .fx-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% center;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}
+.px-obj .fx-vid{position:absolute;right:4%;bottom:6%;width:52%;height:66%;object-fit:contain;object-position:right bottom;mix-blend-mode:multiply}
+.px-tile:hover .fx-vid{transform:scale(1.04)}
+@media (min-width:1400px){.px-obj .fx-vid{width:46%}}
+@media (max-width:680px){.px-main-im .fx-vid{-webkit-mask-image:linear-gradient(180deg,#000 62%,transparent);mask-image:linear-gradient(180deg,#000 62%,transparent)}}
+@media (max-width:640px){.px-tile:hover .fx-vid{transform:none}}
+@media (prefers-reduced-motion:reduce){.fx-vid{display:none!important}}
+@media print{.fx-vid{display:none!important}}

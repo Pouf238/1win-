@@ -30,3 +30,39 @@
   setTimeout(function () { Array.prototype.forEach.call(d.querySelectorAll('.rv:not(.in)'), function (el) { if (el.getBoundingClientRect().top < window.innerHeight) el.classList.add('in'); }); }, 4000);
   window.addEventListener('beforeprint', function () { Array.prototype.forEach.call(d.querySelectorAll('.rv'), function (el) { el.classList.add('in'); }); });
 })();
+
+/* Animations 3D de l'accueil : petites vidéos muettes posées sur les photos (<video class="fx-vid" data-webm data-mp4>).
+   Chargées seulement après l'affichage complet de la page, lues uniquement quand elles sont à l'écran, en pause sinon.
+   Rien n'est chargé avec « réduire les animations », l'économiseur de données ou une connexion 2G : la photo reste seule. */
+(function () {
+  'use strict';
+  var d = document, vids = d.querySelectorAll('video.fx-vid');
+  if (!vids.length || !('IntersectionObserver' in window)) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var nc = navigator.connection;
+  if (nc && (nc.saveData || /2g/.test(nc.effectiveType || ''))) return;
+  var each = function (f) { Array.prototype.forEach.call(vids, f); };
+  function load(v) {
+    if (v.getAttribute('data-ok')) return;
+    v.setAttribute('data-ok', '1');
+    [['webm', 'video/webm'], ['mp4', 'video/mp4']].forEach(function (t) {
+      var u = v.getAttribute('data-' + t[0]); if (!u) return;
+      var s = d.createElement('source'); s.src = u; s.type = t[1]; v.appendChild(s);
+    });
+    v.muted = true;
+    v.addEventListener('playing', function () { v.classList.add('on'); });
+    v.load();
+  }
+  function play(v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (en) {
+      var v = en.target; v.setAttribute('data-vis', en.isIntersecting ? '1' : '');
+      if (en.isIntersecting) { load(v); if (!d.hidden) play(v); } else if (!v.paused) v.pause();
+    });
+  }, { threshold: 0.25 });
+  function start() { setTimeout(function () { each(function (v) { io.observe(v); }); }, 400); }
+  if (d.readyState === 'complete') start(); else window.addEventListener('load', start);
+  d.addEventListener('visibilitychange', function () {
+    each(function (v) { if (d.hidden) v.pause(); else if (v.getAttribute('data-vis') && v.getAttribute('data-ok')) play(v); });
+  });
+})();

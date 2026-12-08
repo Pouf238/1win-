@@ -5,6 +5,8 @@
  * Fond clair et sable, petits arrondis, vraies photos produits uniquement (plus de photos d'ateliers ni de dessins sur cette page). */
 $b0 = $banners[0] ?? ['title' => shop('tagline'), 'subtitle' => "Impression et personnalisation sur tout type de support, à Abidjan et dans toute la Côte d'Ivoire.", 'cta_label' => 'Découvrir le catalogue', 'link' => '/catalogue'];
 $img = fn(string $n, string $alt = '', bool $eager = false) => '<img src="' . e(asset("img/produits/$n.webp")) . '" alt="' . e($alt) . '"' . ($eager ? ' fetchpriority="high"' : ' loading="lazy"') . ' decoding="async">';
+// animation 3D courte (muette, en boucle) posée sur la photo : futur.js la charge après la page et ne la lit que lorsqu'elle est visible ; sans JavaScript ou avec « réduire les animations », seule la photo s'affiche
+$vid = fn(string $n) => '<video class="fx-vid" muted playsinline loop preload="none" aria-hidden="true" tabindex="-1" data-webm="' . e(asset("video/$n.webm")) . '" data-mp4="' . e(asset("video/$n.mp4")) . '"></video>';
 $subs = []; foreach ($cats as $c) foreach ($c['children'] as $sc) { $sc['parent'] = $c['name']; $sc['icon'] = $sc['icon'] ?: $c['icon']; $subs[] = $sc; }
 $bySlug = []; foreach (array_merge($cats, $subs) as $c) $bySlug[$c['slug']] = $c;
 $link = fn(string $slug, string $fallback = '/catalogue') => isset($bySlug[$slug]) ? '/c/' . $slug : $fallback;
@@ -21,9 +23,9 @@ $variety = array_merge($cats, isset($bySlug['textiles']) ? [$bySlug['textiles']]
     <div class="px-main-tx"><span class="px-kicker"><?= e(shop('tagline')) ?></span>
       <h1><?= e($b0['title']) ?></h1><p><?= e($b0['subtitle']) ?></p>
       <span class="btn btn-a"><?= e($b0['cta_label']) ?> <?= ic('arrow') ?></span></div>
-    <div class="px-main-im"><?= $img('reel-tshirts-personnalises', 'T-shirts personnalisés avec votre logo', true) ?></div>
+    <div class="px-main-im"><?= $img('reel-tshirts-personnalises', 'T-shirts personnalisés avec votre logo', true) ?><?= $vid('anim-tshirts') ?></div>
   </a>
-  <a class="px-tile px-obj" href="<?= e($link('objets-publicitaires')) ?>"><div class="px-tx"><h2>Objets à votre logo</h2><p>Mugs, gourdes, stylos, sacs…</p><span class="px-go">Découvrir</span></div><?= $img('reel-mug-base-liege', 'Mug personnalisé') ?></a>
+  <a class="px-tile px-obj" href="<?= e($link('objets-publicitaires')) ?>"><div class="px-tx"><h2>Objets à votre logo</h2><p>Mugs, gourdes, stylos, sacs…</p><span class="px-go">Découvrir</span></div><?= $img('reel-mug-base-liege', 'Mug personnalisé') ?><?= $vid('anim-mug') ?></a>
   <div class="px-why"><h2>Pourquoi choisir Symo Print&nbsp;?</h2><ul>
     <li><?= ic('clock') ?><span><b>Devis rapide</b> sur WhatsApp ou par e-mail</span></li>
     <li><?= ic('shield') ?><span><b>Fichier vérifié</b> et BAT validé avant impression</span></li>
