@@ -1,0 +1,46 @@
+/* Repères « imprimerie » (8 déc. 2026) : chaque visuel montre un support que Symo Print imprime à VOTRE logo.
+   Les clients ne doivent jamais penser que le site vend des articles vierges ou du mobilier. */
+.sp-note{background:#0f3d47;color:#fff;font-size:14px;line-height:1.45}
+.sp-note .wrap{display:flex;gap:8px 14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:9px 16px;text-align:center}
+.sp-note b{color:#F4A62A;font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:12px}
+.sp-note a{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+
+/* étiquette sur les vignettes produits */
+.pcard .pic,.px-bst{position:relative}
+.pcard .pic::after,.px-bst::after{content:"Imprimé à votre logo";position:absolute;left:10px;bottom:10px;z-index:3;pointer-events:none;
+  background:rgba(15,61,71,.92);color:#fff;font:600 11.5px/1 Inter,system-ui,sans-serif;letter-spacing:.01em;
+  padding:7px 11px;border-radius:999px;border-left:4px solid #F4A62A;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.px-bst::after{bottom:auto;top:10px}
+
+/* fiche produit : rappel sur la grande image */
+.gallery .main{position:relative}
+.gallery .main::before{content:"Visuel d'exemple : nous imprimons VOTRE logo sur ce support";position:absolute;left:12px;top:12px;right:56px;z-index:3;
+  pointer-events:none;width:max-content;max-width:calc(100% - 70px);background:rgba(15,61,71,.92);color:#fff;
+  font:600 12.5px/1.3 Inter,system-ui,sans-serif;padding:8px 12px;border-radius:10px;border-left:4px solid #F4A62A}
+
+/* section animée « Comment on imprime votre logo » (accueil) */
+.sp-how{padding:34px 0 8px}
+.sp-how h2{font-size:clamp(22px,2.6vw,30px);margin:0 0 6px}
+.sp-how .sp-sub{color:#5b6670;margin:0 0 18px;max-width:720px}
+.sp-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;list-style:none;margin:0;padding:0}
+.sp-step{background:#fff;border:1px solid #e7e3da;border-radius:14px;padding:14px 14px 16px;position:relative;overflow:hidden}
+.sp-step svg{display:block;width:100%;height:auto;aspect-ratio:4/3;background:#f6f3ec;border-radius:10px;margin-bottom:12px}
+.sp-step b{display:block;font-size:15px;margin-bottom:3px}
+.sp-step span{font-size:13.5px;color:#5b6670}
+.sp-step i{position:absolute;top:22px;left:22px;width:26px;height:26px;border-radius:50%;background:#F4A62A;color:#0f3d47;font:700 13px/26px Inter,system-ui,sans-serif;text-align:center;font-style:normal}
+@media (max-width:900px){.sp-steps{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.sp-steps{grid-template-columns:1fr 1fr;gap:10px}.sp-step{padding:10px}.sp-step span{font-size:12.5px}}
+
+/* animations (en boucle de 6 s, décalées) */
+.sp-logo{transform-box:fill-box;transform-origin:center}
+.sp-a1 .sp-file{animation:spFly 6s ease-in-out infinite}
+.sp-a2 .sp-check{animation:spPop 6s ease-in-out infinite}
+.sp-a3 .sp-press{animation:spPress 6s ease-in-out infinite}
+.sp-a3 .sp-logo{animation:spInk 6s ease-in-out infinite}
+.sp-a4 .sp-box{animation:spGo 6s ease-in-out infinite}
+@keyframes spFly{0%,10%{transform:translate(-40px,20px);opacity:0}30%,70%{transform:translate(0,0);opacity:1}90%,100%{transform:translate(40px,-10px);opacity:0}}
+@keyframes spPop{0%,25%{transform:scale(0);opacity:0}40%,80%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+@keyframes spPress{0%,15%{transform:translateY(-34px)}30%,45%{transform:translateY(0)}60%,100%{transform:translateY(-34px)}}
+@keyframes spInk{0%,38%{opacity:0}46%,88%{opacity:1}100%{opacity:0}}
+@keyframes spGo{0%,10%{transform:translateX(-60px);opacity:0}30%,70%{transform:translateX(0);opacity:1}95%,100%{transform:translateX(70px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sp-step *{animation:none!important}.sp-a3 .sp-logo{opacity:1}.sp-a3 .sp-press{transform:translateY(-34px)}}

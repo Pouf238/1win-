@@ -121,7 +121,7 @@ function seo_title_for(string $name, bool $price = true): string { $t = $name . 
 /** Fil d'Ariane structuré (Google demande l'adresse de chaque étape sauf la dernière) : Accueil > … > page courante. */
 function breadcrumb_jsonld(array $crumbs): array {
     $all = array_merge([['Accueil', '/']], $crumbs); $items = [];
-    foreach (array_values($all) as $i => [$name, $url]) $items[] = ['@type' => 'ListItem', 'position' => $i + 1, 'name' => $name] + ($url !== '' ? ['item' => abs_url($url)] : []);
+    foreach (array_values($all) as $i => [$name, $url]) $items[] = ['@type' => 'ListItem', 'position' => $i + 1, 'name' => $name] + ['item' => abs_url($url !== '' ? $url : (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/'))];
     return ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items];
 }
 

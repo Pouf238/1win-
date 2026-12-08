@@ -1,3 +1,4 @@
+<?php if (!function_exists('apercu')) require APP . '/views/_apercu.php'; ?>
 <?php
 /** @var string $content @var array $meta */
 $name = shop('shop_name', 'Symo Print');
@@ -23,10 +24,12 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <link rel="stylesheet" href="<?= e(asset('css/site.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/pro.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/futur.css')) ?>">
+<link rel="stylesheet" href="<?= e(asset('css/symo-print.css')) ?>">
+<?php if (apercu()): ?><link rel="stylesheet" href="<?= e(asset('css/ink.css')) ?>"><meta name="robots" content="noindex,nofollow"><?php endif; ?>
 <?php foreach ($meta['jsonld'] as $j): ?><script type="application/ld+json"><?= jsafe($j) ?></script>
 <?php endforeach; ?>
 </head>
-<body class="<?= e($meta['body'] ?? '') ?><?= !empty($meta['mobbar']) ? ' has-mobbar' : '' ?>" data-csrf="<?= e(csrf_token()) ?>">
+<body class="<?= e($meta['body'] ?? '') ?><?= !empty($meta['mobbar']) ? ' has-mobbar' : '' ?><?= apercu() ? ' ink' : '' ?>" data-csrf="<?= e(csrf_token()) ?>">
 <a class="skip" href="#main">Aller au contenu</a>
 <?php $ann = mb_substr(trim((string) shop('announce_text')), 0, 160); $annUrl = safe_path(trim((string) shop('announce_link')), ''); if ($ann !== ''): ?><div class="announce" role="note"><div class="wrap"><?php if ($annUrl !== ''): ?><a href="<?= e($annUrl) ?>"><?= e($ann) ?> <?= ic('arrow') ?></a><?php else: ?><span><?= e($ann) ?></span><?php endif; ?></div></div><?php endif; ?>
 <div class="topbar"><div class="wrap">
@@ -35,7 +38,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 </div></div>
 <header class="header"><div class="hband"><div class="wrap main">
   <button class="burger" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="navbar" data-burger><?= ic('menu') ?></button>
-  <a class="logo" href="/" aria-label="<?= e($name) ?>, accueil"><img src="<?= e(asset('img/brand/logo-light.svg')) ?>" alt="<?= e($name) ?>" width="150" height="46"></a>
+  <a class="logo" href="/" aria-label="<?= e($name) ?>, accueil"><?php if (apercu()): ?><?= str_replace('<svg ', '<svg aria-hidden="true" focusable="false" ', (string) @file_get_contents(ROOT . '/assets/img/brand/logo-light.svg')) ?><?php else: ?><img src="<?= e(asset('img/brand/logo-light.svg')) ?>" alt="<?= e($name) ?>" width="150" height="46"><?php endif; ?></a>
   <form class="search" action="/recherche" method="get" role="search" autocomplete="off">
     <label class="sr" for="q">Rechercher un produit</label><input id="q" name="q" type="search" placeholder="Rechercher : flyers, cartes de visite, bâche, t-shirt…" value="<?= e(get('q')) ?>" data-suggest>
     <button type="submit" aria-label="Rechercher"><?= ic('search') ?></button><div class="suggest" id="suggest" role="listbox"></div>
@@ -69,6 +72,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 </div></nav>
 <div class="scrim" data-nav-close aria-hidden="true"></div>
 </header>
+<div class="sp-note" role="note"><div class="wrap"><b>Imprimerie</b><span>Symo Print imprime votre logo, votre texte ou votre visuel sur tous les articles du site.</span><?php if (feature('quotes')): ?><a href="/devis">Demander un devis</a><?php else: ?><a href="<?= e(wa_go('Bonjour Symo Print, ')) ?>" rel="noopener">Écrire sur WhatsApp</a><?php endif; ?></div></div>
 <main id="main">
 <?php foreach (flashes() as [$t, $m]): ?><div class="wrap" style="padding-top:18px"><div class="alert a-<?= e($t) ?>" role="status"><?= e($m) ?></div></div><?php endforeach; ?>
 <?= $content ?>
@@ -96,5 +100,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <script src="<?= e(asset('js/site.js')) ?>" defer></script>
 <script src="<?= e(asset('js/futur.js')) ?>" defer></script>
 <?php if (!empty($meta['scripts'])) foreach ($meta['scripts'] as $s): ?><script src="<?= e(asset($s)) ?>" defer></script><?php endforeach; ?>
+<?php if (apercu()): ?><div class="ik-apercu" role="status"><b>Aperçu</b> nouveau design · <a href="?apercu=0">revenir au site actuel</a></div>
+<script src="<?= e(asset('vendor/gsap/gsap.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/ScrollTrigger.min.js')) ?>" defer></script><script src="<?= e(asset('js/ink.js')) ?>" defer></script><?php endif; ?>
 </body>
 </html>
