@@ -50,7 +50,12 @@
       var s = d.createElement('source'); s.src = u; s.type = t[1]; v.appendChild(s);
     });
     v.muted = true;
-    v.addEventListener('playing', function () { v.classList.add('on'); });
+    v.addEventListener('playing', function () {
+      if (v.classList.contains('on')) return;
+      v.classList.add('on');
+      // fondu terminé : on masque la photo dessous pour qu'elle ne transparaisse pas
+      setTimeout(function () { v.parentNode.classList.add('fx-vid-on'); }, 1000);
+    });
     v.load();
   }
   function play(v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }

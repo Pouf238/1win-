@@ -258,10 +258,12 @@ img[src*="/r3d-"]{mix-blend-mode:normal!important}
 .fx-vid{display:block;opacity:0;pointer-events:none;transition:opacity .9s var(--fx-ease),transform .5s var(--ease)}
 .fx-vid.on{opacity:1}
 .px-main-im .fx-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% center;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}
-.px-obj .fx-vid{position:absolute;right:4%;bottom:6%;width:52%;height:66%;object-fit:contain;object-position:right bottom;mix-blend-mode:multiply}
+.px-obj .fx-vid{position:absolute;right:4%;bottom:6%;width:52%;height:66%;object-fit:contain;object-position:right bottom}
+/* une fois la vidéo affichée, la photo dessous est masquée (sinon elle transparaît : fondu du bandeau, mélange des tuiles) */
+.fx-vid-on>img{visibility:hidden}
 .px-tile:hover .fx-vid{transform:scale(1.04)}
 @media (min-width:1400px){.px-obj .fx-vid{width:46%}}
 @media (max-width:680px){.px-main-im .fx-vid{-webkit-mask-image:linear-gradient(180deg,#000 62%,transparent);mask-image:linear-gradient(180deg,#000 62%,transparent)}}
 @media (max-width:640px){.px-tile:hover .fx-vid{transform:none}}
-@media (prefers-reduced-motion:reduce){.fx-vid{display:none!important}}
-@media print{.fx-vid{display:none!important}}
+@media (prefers-reduced-motion:reduce){.fx-vid{display:none!important}.fx-vid-on>img{visibility:visible!important}}
+@media print{.fx-vid{display:none!important}.fx-vid-on>img{visibility:visible!important}}
