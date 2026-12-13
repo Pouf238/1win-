@@ -47,7 +47,7 @@ Objectif : répondre à ce que Google regarde (contenu utile et vrai, pages rapi
 | Accessibilité | icônes Connexion/Aide/Favoris nommées (téléphone), titres du pied de page dans l'ordre (h2), onglets de la fiche conformes (`role=tab`, `aria-selected`), contraste des suppléments d'option. |
 | IndexNow (Bing, Copilot, ChatGPT…) | clé publique servie à `/indexnow-key.txt` (dérivée de la clé de l'application, rien à stocker). Après une mise en ligne : `php _app/cli/indexnow.php --send` (sans `--send` : aperçu). |
 
-## Visibilité dans les réponses IA (13 déc. 2026, préparé — publication sur accord du propriétaire)
+## Visibilité dans les réponses IA (13 déc. 2026 — en ligne depuis 15:58 UTC, commit `503d501`)
 Demande du propriétaire (vidéo d'exemple + « je veux que mon site soit vraiment accessible à l'IA… que l'IA sorte mon compte et dise je fais telle chose »).
 Référence : billet Google Search Central du 21 mai 2025, « Top ways to ensure your content performs well in Google's AI experiences on Search » (7 conseils : contenu unique et utile, bonne expérience de page, accès pour Google, contrôle des aperçus, données structurées identiques au texte visible, images et vidéos + fiche Google à jour, valeur des visites).
 
