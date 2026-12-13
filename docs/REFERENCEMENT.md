@@ -63,3 +63,16 @@ Audit du site en ligne (163 adresses, lecture seule) : toutes en 200, rien de bl
 | Test | `tests/platform` SEO-05. |
 
 À faire par le propriétaire (comptes à son nom, gratuits) : Google Search Console (coller la balise dans Réglages → « Référencement »), puis Bing Webmaster Tools (import depuis Search Console) ; fiche Google (catégorie « Imprimerie », horaires, photos réelles, lien du site, avis de vrais clients) ; liens Facebook / Instagram / TikTok dans les réglages (repris dans la fiche entreprise) ; dans hPanel, vérifier que la protection contre les robots ne bloque pas Bing.
+
+## « Produit + Abidjan / Côte d'Ivoire » (13 déc. 2026 — préparé, publication sur accord du propriétaire)
+Demande du propriétaire : la fiche Google sort sur « flyers Abobo » mais pas sur « flyers Abidjan » ni « flyers Côte d'Ivoire », pour tout le catalogue.
+
+Lecture seule de la fiche Google « SYMO PRINT » (Windsor.ai, `locations/10447108241982825671`) :
+- déjà très complète : catégorie principale « Imprimerie commerciale » + 9 catégories secondaires (le maximum), 31 services, description qui cite Abobo, Abidjan et la Côte d'Ivoire, horaires identiques au site, site `https://symoprint.com/` ;
+- **0 avis Google** (cause principale : sur « Abidjan », Google choisit parmi des centaines d'imprimeries celles qui sont proches de la personne et les plus connues, nombre d'avis compris ; sur « Abobo », la proximité suffit) ;
+- pas de zone desservie ; adresse « 326 Rue des Gares, Abidjan » (ne pas la modifier par l'API : risque de nouvelle validation de la fiche) ;
+- 30 derniers jours : 88 affichages dans la recherche, 25 dans Maps, 21 demandes d'itinéraire, 4 appels, 2 clics vers le site.
+
+Site (commit `7ce222b`, pas encore en ligne) : titres « … à Abidjan, Côte d'Ivoire » (0 titre sur 164 citait le pays), 18 descriptions de rubriques qui disaient « commandez en ligne » remplacées, descriptions produits « Dès X FCFA à Abidjan, livraison dans toute la Côte d'Ivoire », offre produit avec zone Côte d'Ivoire, « Reste de la Côte d'Ivoire » dans les délais. Test SEO-06.
+
+À faire par le propriétaire : demander un avis Google à chaque client (lien `https://search.google.com/local/writereview?placeid=ChIJOYF_qqiVwQ8RxKfv3CpirKY`, sans récompense ni tri des clients), répondre à chaque avis, ajouter la zone desservie (Abidjan, Côte d'Ivoire) dans l'appli Google Business, installer Google Search Console (balise à coller dans Réglages → Référencement), mêmes nom/adresse/téléphone sur Facebook, Instagram et les annuaires ivoiriens.
