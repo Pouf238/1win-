@@ -25,13 +25,13 @@ route('GET', '/', function () {
     $tests = DB::all('SELECT * FROM testimonials WHERE active=1 ORDER BY sort, id LIMIT 6');
     $vitrine = vitrine_products();
     $ld = [business_jsonld(), ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => shop('shop_name'), 'url' => abs_url('/'), 'inLanguage' => 'fr']];   // WebSite : nom du site affiché par Google
-    page('shop/home', compact('banners', 'cats', 'best', 'pop', 'promo', 'new', 'tests', 'vitrine'), ['title' => 'Imprimerie à Abidjan : flyers, cartes de visite, bâches', 'jsonld' => $ld, 'body' => 'home', 'scripts' => []]);   // araignée 3D retirée à la demande du propriétaire (9 nov. 2026) ; fichiers conservés, inactifs
+    page('shop/home', compact('banners', 'cats', 'best', 'pop', 'promo', 'new', 'tests', 'vitrine'), ['title' => "Imprimerie à Abidjan, Côte d'Ivoire : flyers, cartes de visite, bâches", 'jsonld' => $ld, 'body' => 'home', 'scripts' => []]);   // araignée 3D retirée à la demande du propriétaire (9 nov. 2026) ; fichiers conservés, inactifs
 });
 
 route('GET', '/catalogue', function () {
     $sort = get('sort'); [$w, $p] = filter_sql(); [$rows, $total, $pg, $pages] = product_list($w, $p, $sort, (int) get('page', 1), 16);
     page('shop/list', ['title' => 'Tous nos produits', 'intro' => "Découvrez tout le catalogue Symo Print : impression commerciale, grand format, autocollants, objets publicitaires et communication événementielle.", 'crumbs' => [['Catalogue', '']], 'tiles' => nav_tree(), 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => null, 'base' => '/catalogue'],
-        ['title' => 'Catalogue : tous nos produits d\'impression', 'desc' => "Tout le catalogue d'impression Symo Print à Abidjan : flyers, cartes de visite, bâches, roll-up, t-shirts, objets publicitaires. Prix en FCFA."]);
+        ['title' => "Tous nos produits d'impression à Abidjan, Côte d'Ivoire", 'desc' => "Tout le catalogue d'impression Symo Print à Abidjan : flyers, cartes de visite, bâches, roll-up, t-shirts, objets publicitaires. Prix en FCFA."]);
 });
 
 route('GET', '/produits-a-z', function () {
@@ -63,7 +63,7 @@ route('GET', '/c/{slug}', function ($a) {
     $seoTxt = $plain && !has_owner_text($c) ? seo_text('c', (string) $c['slug']) : null;
     $catLinks = $seoTxt ? DB::all('SELECT name, slug FROM products WHERE active=1 AND category_id IN (' . DB::in($allIds) . ') ORDER BY bestseller DESC, featured DESC, sort, name LIMIT 10', $allIds) : [];
     page('shop/list', ['seoTxt' => $seoTxt, 'catLinks' => $catLinks, 'title' => $c['name'], 'intro' => $c['short_desc'] ?: $c['description'], 'crumbs' => $crumbs, 'tiles' => $subs, 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => $c, 'subs' => $subs, 'sub' => $sub, 'base' => '/c/' . $c['slug'], 'side' => $side, 'guides' => $guides, 'faqs' => $faqs],
-        ['title' => $c['seo_title'] ?: seo_title_for((string) $c['name'], false), 'desc' => $c['seo_desc'] ?: meta_desc((string) $c['short_desc']), 'jsonld' => $ld, 'og_image' => og_path('c', $c)]);
+        ['title' => cat_meta_title($c), 'desc' => cat_meta_desc($c), 'jsonld' => $ld, 'og_image' => og_path('c', $c)]);
 });
 
 route('GET', '/recherche', function () {
@@ -91,7 +91,7 @@ route('GET', '/p/{slug}', function ($a) {
     $crumbs = [['Catalogue', '/catalogue']]; if ($parent) $crumbs[] = [$parent['name'], '/c/' . $parent['slug']]; if ($cat) $crumbs[] = [$cat['name'], '/c/' . $cat['slug']]; $crumbs[] = [$p['name'], ''];
     $img = ($pn = product_photo($p)) !== '' ? 'assets/img/produits/' . $pn . '.webp' : null;   // vraie photo, sinon visuel 3D
     $ld = [['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $p['name'], 'description' => $p['short_desc'], 'sku' => 'SP-' . $p['id'], 'brand' => ['@type' => 'Brand', 'name' => shop('shop_name')],
-            'image' => $img ? [abs_url($img)] : [abs_url('assets/img/og.png')], ] + (price_on_request($p) ? [] : ['offers' => ['@type' => 'Offer', 'priceCurrency' => 'XOF', 'price' => (int) $p['price_from'], 'availability' => 'https://schema.org/InStock', 'url' => abs_url('/p/' . $p['slug']), 'seller' => ['@type' => 'Organization', 'name' => shop('shop_name')]]]),
+            'image' => $img ? [abs_url($img)] : [abs_url('assets/img/og.png')], ] + (price_on_request($p) ? [] : ['offers' => ['@type' => 'Offer', 'priceCurrency' => 'XOF', 'price' => (int) $p['price_from'], 'availability' => 'https://schema.org/InStock', 'url' => abs_url('/p/' . $p['slug']), 'eligibleRegion' => ['@type' => 'Country', 'name' => "Côte d'Ivoire"], 'seller' => ['@type' => 'Organization', '@id' => abs_url('/#entreprise'), 'name' => shop('shop_name')]]]),
         breadcrumb_jsonld($crumbs)];
     if (price_on_request($p)) array_shift($ld);   // produit sur devis : pas de fiche « Product » sans prix (Google la signalerait comme incomplète dans la Search Console)
     $faq = product_faq($p, $x); $ld[] = faq_jsonld($faq);   // questions affichées sur la fiche (mêmes textes)
@@ -99,8 +99,7 @@ route('GET', '/p/{slug}', function ($a) {
     if (($real = product_real($p)) !== '') $gal = array_values(array_unique(array_merge([$real], $gal)));   // nouvelle photo du propriétaire en premier ; les anciennes photos restent ensuite dans la galerie (demande du 30 nov. 2026)
     if (!$gal && !isset(PRODUCT_VISUALS[$p['slug']]) && ($r3d = product_render($p)) !== '') $gal = [$r3d];   // produit sans photo : visuel 3D de présentation
     $seen = recent_products((int) $p['id']); recent_seen((int) $p['id']);
-    $pdesc = rtrim(trim((string) $p['short_desc']), '.') . (price_on_request($p) ? '. Sur devis à Abidjan' : '. Dès ' . money($p['price_from']) . ' à Abidjan');
-    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq'), ['title' => $p['seo_title'] ?: seo_title_for((string) $p['name']), 'desc' => $p['seo_desc'] ?: meta_desc($pdesc), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'mobbar' => feature('customization') && !price_on_request($p), 'scripts' => feature('customization') ? ['js/product.js', 'js/configurator.js'] : ['js/product.js'], 'body' => feature('customization') ? 'has-mob' : '', ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
+    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq'), ['title' => $p['seo_title'] ?: seo_title_for((string) $p['name']), 'desc' => product_meta_desc($p), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'mobbar' => feature('customization') && !price_on_request($p), 'scripts' => feature('customization') ? ['js/product.js', 'js/configurator.js'] : ['js/product.js'], 'body' => feature('customization') ? 'has-mob' : '', ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
 });
 
 // ---------------- API : prix (calcul serveur), fichiers, favoris

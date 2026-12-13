@@ -161,6 +161,23 @@ async function sendQuote(su, ref, validUntil) { const id = sh('qid', ref); await
     const okFaq = !!faq && /^Chez Symo Print, imprimerie à /.test(faq.mainEntity[0].acceptedAnswer.text);
     return { pass: okLlms && okBiz && okMap && okSvc && okFaq, note: `llms=${okLlms} fiche=${okBiz} plan=${okMap} services=${okSvc} réponse=${okFaq}` }; });
 
+  await t('SEO-06', 'Abidjan + Côte d\'Ivoire : titres et descriptions calculés (ancien titre « impression en ligne » et description copiée du résumé remplacés), texte du propriétaire gardé, zone de livraison dans l\'offre', async () => {
+    const cid = sh('getcol', 'products', 'id=7', 'category_id'), cslug = sh('getcol', 'categories', `id=${cid}`, 'slug'), cname = sh('getcol', 'categories', `id=${cid}`, 'name');
+    const keepT = sh('getcol', 'categories', `id=${cid}`, 'seo_title'), keepD = sh('getcol', 'categories', `id=${cid}`, 'seo_desc'), shortD = sh('getcol', 'categories', `id=${cid}`, 'short_desc');
+    const meta = h => ({ title: ((h.match(/<title>([^<]*)<\/title>/) || [])[1] || '').replace(/&#039;/g, "'"), desc: ((h.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '').replace(/&#039;/g, "'") });
+    sh('setcol', 'categories', `id=${cid}`, 'seo_title', cname + ' : impression en ligne à Abidjan'); sh('setcol', 'categories', `id=${cid}`, 'seo_desc', shortD);
+    const auto = meta((await new Client().r('GET', '/c/' + cslug)).body);
+    sh('setcol', 'categories', `id=${cid}`, 'seo_title', 'Titre du propriétaire'); sh('setcol', 'categories', `id=${cid}`, 'seo_desc', 'Description rédigée par le propriétaire.');
+    const own = meta((await new Client().r('GET', '/c/' + cslug)).body);
+    sh('setcol', 'categories', `id=${cid}`, 'seo_title', keepT); sh('setcol', 'categories', `id=${cid}`, 'seo_desc', keepD);
+    const slug = sh('getcol', 'products', 'id=7', 'slug'), ph = (await new Client().r('GET', '/p/' + slug)).body, pm = meta(ph);
+    const prod = ld(ph).find(x => x['@type'] === 'Product'), off = prod && prod.offers;
+    const okAuto = auto.title.startsWith(cname + ' à Abidjan') && !/impression en ligne/.test(auto.title) && /Côte d'Ivoire/.test(auto.desc);
+    const okOwn = own.title.startsWith('Titre du propriétaire') && own.desc === 'Description rédigée par le propriétaire.';
+    const okProd = / à Abidjan/.test(pm.title) && /à Abidjan, livraison dans toute la Côte d'Ivoire/.test(pm.desc) && pm.desc.length <= 160;
+    const okOffer = !off || (off.eligibleRegion && off.eligibleRegion.name === "Côte d'Ivoire" && /\/#entreprise$/.test(off.seller['@id'] || ''));
+    return { pass: okAuto && okOwn && okProd && okOffer, note: `auto=${okAuto} (${auto.title}) propriétaire=${okOwn} produit=${okProd} offre=${okOffer}` }; });
+
   const fails = results.filter(r => !r.pass); console.log(`\n=== ${results.length - fails.length}/${results.length} tests de la plateforme réussis`);
   if (process.env.RESULTS) fs.writeFileSync(process.env.RESULTS, JSON.stringify(results, null, 1)); process.exit(fails.length ? 1 : 0);
 })().catch(e => { console.error('CRASH', e); process.exit(2); });

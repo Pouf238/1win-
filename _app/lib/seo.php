@@ -7,11 +7,34 @@ function meta_cut(string $s, int $max = 160): string {
     $s = trim(preg_replace('/\s+/u', ' ', strip_tags($s))); if (mb_strlen($s) <= $max) return $s;
     $c = mb_substr($s, 0, $max - 1); $sp = mb_strrpos($c, ' '); return rtrim($sp > $max * 0.6 ? mb_substr($c, 0, $sp) : $c, ' ,;:.') . '…';
 }
-/** Description de page : le texte du produit/de la rubrique + l'appel à l'action réellement disponible (commande en ligne seulement si elle est ouverte). */
-function meta_desc(string $base): string {
-    $base = rtrim(trim(preg_replace('/\s+/u', ' ', strip_tags($base))), '.');
+/** Description de page : le texte du produit/de la rubrique + l'appel à l'action réellement disponible (commande en ligne seulement si elle est ouverte).
+ *  $keep (lieu, prix de départ…) est toujours gardé en entier : c'est le texte d'origine qui est raccourci s'il le faut, puis l'appel à l'action s'ajoute s'il reste la place. */
+function meta_desc(string $base, string $keep = ''): string {
+    $base = rtrim(trim(preg_replace('/\s+/u', ' ', strip_tags($base))), '.'); $keep = rtrim(trim($keep), '.');
+    if ($keep !== '') { $b = $base === '' ? '' : meta_cut($base, 158 - mb_strlen($keep)); $base = ($b === '' ? '' : (str_ends_with($b, '…') ? $b . ' ' : $b . '. ')) . $keep; }
     $cta = feature('orders') ? 'Commandez en ligne ou demandez un devis gratuit, prix en FCFA.' : 'Devis gratuit en ligne ou sur WhatsApp, prix en FCFA.';
     if ($base === '') return $cta; return mb_strlen($base . '. ' . $cta) <= 160 ? $base . '. ' . $cta : meta_cut($base . '.', 160);
+}
+/** Titre ou description enregistré (administration) utilisable tel quel ? Non s'il est vide, ou s'il promet la commande en ligne alors qu'elle est fermée. */
+function stored_meta_ok(?string $s): bool { $s = trim((string) $s); return $s !== '' && (feature('orders') || !preg_match('/command(ez|er) en ligne/iu', $s)); }
+/** Phrase de lieu reprise dans les descriptions : là où l'on imprime, là où l'on livre. */
+function geo_phrase(): string { return "livraison dans toute la Côte d'Ivoire"; }
+/** Titre d'une rubrique : celui saisi dans l'administration, sinon (vide, ou ancien titre automatique « … : impression en ligne à Abidjan ») le titre calculé. */
+function cat_meta_title(array $c): string {
+    $t = trim((string) ($c['seo_title'] ?? '')); $auto = $t === $c['name'] . ' : impression en ligne à Abidjan';   // titre posé automatiquement à l'installation
+    return !$auto && stored_meta_ok($t) ? $t : seo_title_for((string) $c['name'], false);
+}
+/** Description d'une rubrique : celle saisie dans l'administration si c'est un vrai texte à part (ni vide, ni simple copie du résumé, ni promesse de commande en ligne fermée),
+ *  sinon le résumé de la rubrique + « Imprimerie à Abidjan, livraison dans toute la Côte d'Ivoire ». */
+function cat_meta_desc(array $c): string {
+    $d = (string) ($c['seo_desc'] ?? ''); $short = (string) ($c['short_desc'] ?? '');
+    if (stored_meta_ok($d) && trim($d) !== trim($short)) return $d;
+    return meta_desc($short, 'Imprimerie à Abidjan, ' . geo_phrase());
+}
+/** Description d'un produit : celle saisie dans l'administration si elle est valable, sinon son résumé + « Dès X FCFA à Abidjan, livraison dans toute la Côte d'Ivoire ». */
+function product_meta_desc(array $p): string {
+    if (stored_meta_ok($p['seo_desc'] ?? '')) return (string) $p['seo_desc'];
+    return meta_desc((string) $p['short_desc'], (price_on_request($p) ? 'Sur devis à Abidjan, ' : 'Dès ' . money($p['price_from']) . ' à Abidjan, ') . geo_phrase());
 }
 
 // ---------------------------------------------------------------- images d'aperçu 1200 × 630 (JPEG : lu par WhatsApp, Facebook, X, LinkedIn…)
@@ -176,7 +199,7 @@ function product_specs(array $p, array $x): array {
     return $rows;
 }
 /** Délais de livraison affichés sur les fiches (et repris dans llms.txt). */
-function delivery_label(): string { return "Abidjan : 1 à 3 jours ouvrés · Intérieur du pays : 3 à 6 jours · Retrait gratuit à l'atelier d'Abobo"; }
+function delivery_label(): string { return "Abidjan : 1 à 3 jours ouvrés · Reste de la Côte d'Ivoire : 3 à 6 jours · Retrait gratuit à l'atelier d'Abobo"; }
 /** Fichier /llms.txt (format llmstxt.org) : qui est l'entreprise, comment la joindre et commander, ce qu'elle imprime, à partir de quel prix et en combien de temps.
  *  Tout vient des réglages, des pages actives et du catalogue en direct : rien d'inventé, et le fichier suit chaque changement de prix ou de produit. */
 function llms_txt(): string {
@@ -229,8 +252,12 @@ function product_faq(array $p, array $x): array {
 function faq_jsonld(array $faq): array {
     return ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[1]]], $faq)];
 }
-/** Titre de page « mot-clé d'abord » : « Cartes de visite à Abidjan : prix en FCFA ». */
-function seo_title_for(string $name, bool $price = true): string { $t = $name . ' à Abidjan'; return $price && mb_strlen($t) <= 36 ? $t . ' : prix en FCFA' : $t; }
+/** Titre de page « mot-clé d'abord » : « Flyers à Abidjan, Côte d'Ivoire : prix en FCFA ». Le pays, puis le prix, s'ajoutent tant que le titre reste
+ *  lisible dans Google (56 signes au plus avant « | Symo Print ») : on est trouvé sur « flyers Abidjan » comme sur « flyers Côte d'Ivoire ». */
+function seo_title_for(string $name, bool $price = true): string {
+    $t = $name . ' à Abidjan'; if (mb_strlen($t . ", Côte d'Ivoire") <= 56) $t .= ", Côte d'Ivoire";
+    return $price && mb_strlen($t . ' : prix en FCFA') <= 56 ? $t . ' : prix en FCFA' : $t;
+}
 /** Fil d'Ariane structuré (Google demande l'adresse de chaque étape sauf la dernière) : Accueil > … > page courante. */
 function breadcrumb_jsonld(array $crumbs): array {
     $all = array_merge([['Accueil', '/']], $crumbs); $items = [];
