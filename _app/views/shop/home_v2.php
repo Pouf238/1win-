@@ -3,7 +3,10 @@
  * Accueil « Atelier » (refonte déc. 2026, APERÇU) : servi uniquement quand apercu() est vrai.
  * But : qu'on sente tout de suite une IMPRIMERIE (machines, encre, papier, finitions), pas une simple boutique.
  * Contenu réel uniquement (bannière, catégories, produits, avis, textes SEO de la base) ; aucun chiffre, prix ni service inventé.
- * Photos : assets/img/atelier/* = illustrations générées (Canva) pour la maquette ; assets/img/photos/* = photos sous licence (voir /credits-photos).
+ * Photos : assets/img/atelier/* = images générées avec Higgsfield (déc. 2026) à partir du logo et de l'icône officiels :
+ *   chaque article montré porte la marque Symo Print (exemple de personnalisation). À remplacer par de vraies photos de l'atelier quand elles existeront.
+ * Relief : la photo « Votre logo, sur tous vos supports » s'incline en 3D (CSS) au défilement et à la souris, sans bibliothèque 3D.
+ * Icône officielle (assets/img/brand/favicon.svg) reprise dans le haut de page, la bande « étapes » et l'encadré « atelier ».
  * Animations : assets/js/ink.js (GSAP hébergé sur le site) ; sans JavaScript ou avec « réduire les animations », tout reste lisible et statique. */
 $b0 = $banners[0] ?? ['title' => 'Vos idées prennent forme', 'subtitle' => 'Impression sur tout type de support : cartes, flyers, bâches, textiles, objets personnalisés.', 'link' => '/catalogue'];
 $lead1 = trim((string) $b0['title']); $lead1 .= preg_match('/[.!?]$/u', $lead1) ? '' : '.';
@@ -18,12 +21,12 @@ $subs = []; foreach ($cats as $c) foreach ($c['children'] as $sc) { $sc['parent'
 $bySlug = []; foreach (array_merge($cats, $subs) as $c) $bySlug[$c['slug']] = $c;
 /* Un métier = une catégorie réelle + une photo de fabrication (pas une photo d'article). */
 $metierPhotos = [
-    'impression-commerciale'       => ['at', 'papier', 'Contrôle des couleurs d\'une feuille imprimée, à la loupe, à la sortie de la presse'],
-    'grand-format'                 => ['at', 'grand-format', 'Pose d\'œillets sur une bâche imprimée, sur la table de finition'],
-    'autocollants-etiquettes'      => ['at', 'autocollants', 'Découpe et échenillage d\'autocollants imprimés'],
-    'objets-publicitaires'         => ['ph', 'flatbed', 'Impression à plat sur un support rigide'],
-    'textiles'                     => ['ph', 'heatpress', 'Personnalisation d\'un t-shirt à la presse à chaud'],
-    'communication-evenementielle' => ['ph', 'digital', 'Machine d\'impression numérique grand format sur tissu'],
+    'impression-commerciale'       => ['at', 'papier', 'Papier à en-tête, enveloppes, cartes de visite et dépliants imprimés au logo Symo Print, devant la presse numérique'],
+    'grand-format'                 => ['at', 'grand-format', 'Bâche à œillets, roll-up et beach flag aux couleurs de Symo Print, dans l\'atelier grand format'],
+    'autocollants-etiquettes'      => ['at', 'autocollants', 'Autocollants ronds et carrés au logo Symo Print, en rouleau et découpés au plotter'],
+    'objets-publicitaires'         => ['at', 'objets', 'Mugs, gourdes, stylos et tote bag personnalisés au logo Symo Print'],
+    'textiles'                     => ['at', 'textile', 'T-shirts, polos et casquettes marqués au logo Symo Print, à côté de la presse à chaud'],
+    'communication-evenementielle' => ['at', 'evenement', 'Stand aux couleurs de Symo Print : mur d\'image, comptoir, roll-up et beach flags'],
 ];
 $metiers = [];
 foreach ($metierPhotos as $slug => [$kind, $file, $alt]) {
@@ -42,8 +45,6 @@ $price = fn(array $p) => price_on_request($p) ? 'Sur devis' : 'dès ' . money($p
 $pimg = fn(string $n, string $alt) => '<img src="' . e(asset("img/produits/$n.webp")) . '" alt="' . e($alt) . '" loading="lazy" decoding="async" width="600" height="600">';
 $facts = [['clock', 'Devis rapide', 'sur WhatsApp ou par e-mail'], ['shield', 'Fichier vérifié', 'et BAT validé avant impression'], ['truck', 'Livraison', 'à Abidjan et en Côte d\'Ivoire']];
 if (shop('pickup_enabled')) $facts[] = ['pin', 'Retrait', 'à l\'atelier d\'Abobo'];
-/* Repères d'imprimeur (mire de repérage) : décoratifs, masqués aux lecteurs d'écran. */
-$reg = '<svg class="ik-reg" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="9"/><circle cx="20" cy="20" r="3.2"/><path d="M20 2v36M2 20h36"/></svg>';
 ?>
 <div class="ik-home">
 
@@ -56,7 +57,7 @@ $reg = '<svg class="ik-reg" viewBox="0 0 40 40" aria-hidden="true" focusable="fa
   <span class="ik-crop ik-c1" aria-hidden="true"></span><span class="ik-crop ik-c2" aria-hidden="true"></span><span class="ik-crop ik-c3" aria-hidden="true"></span><span class="ik-crop ik-c4" aria-hidden="true"></span>
   <div class="wrap ik-hero-in">
     <div class="ik-hero-copy">
-      <p class="ik-kicker" data-ik="up"><?= $reg ?>Atelier d'impression à Abobo, Abidjan</p>
+      <p class="ik-kicker" data-ik="up"><img class="ik-ico" src="<?= e(asset('img/brand/favicon.svg')) ?>" alt="" width="26" height="26">Atelier d'impression à Abobo, Abidjan</p>
       <h1 id="ik-h1" class="ik-h1"><span class="ik-l"><span>Votre imprimerie</span></span> <span class="ik-l"><span>à Abidjan</span></span></h1>
       <p class="ik-lead" data-ik="up"><strong><?= e($lead1) ?></strong> <?= e($lead2) ?></p>
       <div class="ik-cta" data-ik="up">
@@ -100,19 +101,42 @@ $reg = '<svg class="ik-reg" viewBox="0 0 40 40" aria-hidden="true" focusable="fa
 </section>
 <?php endif; ?>
 
+<section class="ik-stage" aria-labelledby="ik-st-h">
+  <div class="wrap ik-stage-in">
+    <div class="ik-stage-tx">
+      <h2 id="ik-st-h" class="ik-h2">Votre logo, sur tous vos supports</h2>
+      <p class="ik-intro">Symo Print imprime votre logo, votre texte ou votre visuel sur tous les articles du site. Pas de maquette ? Notre studio de création réalise vos visuels.</p>
+      <div class="ik-cta">
+        <?php if ($quotes): ?><a class="ik-btn ik-btn-a" href="/devis"><span>Demander un devis</span><?= ic('arrow') ?></a><?php endif; ?>
+        <a class="ik-link" href="/catalogue">Voir tous les articles <?= ic('arrow') ?></a>
+      </div>
+    </div>
+    <div class="ik-3d-wrap">
+      <div class="ik-3d"><div class="ik-3d-tilt">
+        <figure class="ik-shot"><?= $at('marque', 'Cartes de visite, papier à en-tête, enveloppes, autocollants et mug personnalisés au logo Symo Print', '(min-width:900px) 55vw, 100vw') ?><span class="ik-shine" aria-hidden="true"></span></figure>
+      </div></div>
+      <span class="ik-3d-floor" aria-hidden="true"></span>
+    </div>
+  </div>
+</section>
+
 <section class="ik-how" aria-labelledby="ik-how-h">
+  <img class="ik-how-mark" src="<?= e(asset('img/brand/favicon.svg')) ?>" alt="" width="520" height="520" loading="lazy" aria-hidden="true">
   <div class="wrap ik-how-in">
     <div class="ik-how-l">
       <h2 id="ik-how-h" class="ik-h2">De votre fichier à l'impression</h2>
       <p class="ik-intro">Vous n'avez pas de fichier prêt ? Envoyez simplement votre logo : nous préparons la mise en page et vous montrons le rendu avant d'imprimer.</p>
       <?php if ($quotes): ?><a class="ik-btn ik-btn-a" href="/devis"><span>Demander un devis gratuit</span><?= ic('arrow') ?></a><?php endif; ?>
     </div>
+    <div class="ik-how-r">
     <ol class="ik-steps">
       <li><span class="ik-sn" aria-hidden="true">1</span><div><b>Vous envoyez votre logo</b><span>Sur WhatsApp, par e-mail ou sur le site.</span></div></li>
       <li><span class="ik-sn" aria-hidden="true">2</span><div><b>Vous validez le BAT</b><span>Nous vérifions le fichier et vous montrons le rendu avant impression.</span></div></li>
       <li><span class="ik-sn" aria-hidden="true">3</span><div><b>Nous imprimons</b><span>Papier, grand format, textile ou objets : sur le support que vous avez choisi.</span></div></li>
       <li><span class="ik-sn" aria-hidden="true">4</span><div><b>Retrait ou livraison</b><span>À notre atelier d'Abobo, à Abidjan ou partout en Côte d'Ivoire.</span></div></li>
     </ol>
+      <figure class="ik-how-ph"><?= $at('bat', 'Validation du BAT : le rendu est montré au client à l\'écran et sur une épreuve imprimée', '(min-width:900px) 45vw, 100vw') ?></figure>
+    </div>
   </div>
 </section>
 
@@ -138,6 +162,7 @@ $reg = '<svg class="ik-reg" viewBox="0 0 40 40" aria-hidden="true" focusable="fa
 <section class="ik-why" aria-labelledby="ik-why-h">
   <div class="wrap ik-why-in">
     <div class="ik-why-l">
+      <img class="ik-why-ico" src="<?= e(asset('img/brand/favicon.svg')) ?>" alt="" width="56" height="56" loading="lazy">
       <h2 id="ik-why-h" class="ik-h2">Un atelier d'impression, pas un simple revendeur.</h2>
       <div class="ik-cta">
         <?php if ($quotes): ?><a class="ik-btn ik-btn-a" href="/devis"><span>Demander un devis</span><?= ic('arrow') ?></a><?php endif; ?>
