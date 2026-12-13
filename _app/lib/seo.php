@@ -29,6 +29,7 @@ function cat_meta_title(array $c): string {
 function cat_meta_desc(array $c): string {
     $d = (string) ($c['seo_desc'] ?? ''); $short = (string) ($c['short_desc'] ?? '');
     if (stored_meta_ok($d) && trim($d) !== trim($short)) return $d;
+    if (trim($short) === '') return meta_desc('', $c['name'] . ' chez ' . shop('shop_name') . ', imprimerie à Abidjan, ' . geo_phrase());   // sans résumé : le nom de la rubrique ouvre la phrase
     return meta_desc($short, 'Imprimerie à Abidjan, ' . geo_phrase());
 }
 /** Description d'un produit : celle saisie dans l'administration si elle est valable, sinon son résumé + « Dès X FCFA à Abidjan, livraison dans toute la Côte d'Ivoire ». */

@@ -64,7 +64,7 @@ Audit du site en ligne (163 adresses, lecture seule) : toutes en 200, rien de bl
 
 À faire par le propriétaire (comptes à son nom, gratuits) : Google Search Console (coller la balise dans Réglages → « Référencement »), puis Bing Webmaster Tools (import depuis Search Console) ; fiche Google (catégorie « Imprimerie », horaires, photos réelles, lien du site, avis de vrais clients) ; liens Facebook / Instagram / TikTok dans les réglages (repris dans la fiche entreprise) ; dans hPanel, vérifier que la protection contre les robots ne bloque pas Bing.
 
-## « Produit + Abidjan / Côte d'Ivoire » (13 déc. 2026 — préparé, publication sur accord du propriétaire)
+## « Produit + Abidjan / Côte d'Ivoire » (13 déc. 2026 — site en ligne depuis 16:22 UTC, commit `7ce222b`)
 Demande du propriétaire : la fiche Google sort sur « flyers Abobo » mais pas sur « flyers Abidjan » ni « flyers Côte d'Ivoire », pour tout le catalogue.
 
 Lecture seule de la fiche Google « SYMO PRINT » (Windsor.ai, `locations/10447108241982825671`) :
@@ -73,6 +73,9 @@ Lecture seule de la fiche Google « SYMO PRINT » (Windsor.ai, `locations/104471
 - pas de zone desservie ; adresse « 326 Rue des Gares, Abidjan » (ne pas la modifier par l'API : risque de nouvelle validation de la fiche) ;
 - 30 derniers jours : 88 affichages dans la recherche, 25 dans Maps, 21 demandes d'itinéraire, 4 appels, 2 clics vers le site.
 
-Site (commit `7ce222b`, pas encore en ligne) : titres « … à Abidjan, Côte d'Ivoire » (0 titre sur 164 citait le pays), 18 descriptions de rubriques qui disaient « commandez en ligne » remplacées, descriptions produits « Dès X FCFA à Abidjan, livraison dans toute la Côte d'Ivoire », offre produit avec zone Côte d'Ivoire, « Reste de la Côte d'Ivoire » dans les délais. Test SEO-06.
+Site (commit `7ce222b`, en ligne depuis 16:22 UTC) : titres « … à Abidjan, Côte d'Ivoire » (0 titre sur 164 citait le pays), 18 descriptions de rubriques qui disaient « commandez en ligne » remplacées, descriptions produits « Dès X FCFA à Abidjan, livraison dans toute la Côte d'Ivoire », offre produit avec zone Côte d'Ivoire, « Reste de la Côte d'Ivoire » dans les délais. Test SEO-06.
 
 À faire par le propriétaire : demander un avis Google à chaque client (lien `https://search.google.com/local/writereview?placeid=ChIJOYF_qqiVwQ8RxKfv3CpirKY`, sans récompense ni tri des clients), répondre à chaque avis, ajouter la zone desservie (Abidjan, Côte d'Ivoire) dans l'appli Google Business, installer Google Search Console (balise à coller dans Réglages → Référencement), mêmes nom/adresse/téléphone sur Facebook, Instagram et les annuaires ivoiriens.
+
+Fiche Google, avec l'accord du propriétaire (« publie les deux ») : 5 annonces « Nouveautés » publiées le 13 déc. à 16:13 UTC, toutes acceptées (`LIVE`) : flyers (15 000 FCFA les 50), cartes de visite (7 500 FCFA les 50), bâches (15 250 FCFA), t-shirts (6 350 FCFA), stickers (3 000 FCFA les 10) ; image = carte d'aperçu du produit sur le site, bouton « En savoir plus » vers la fiche produit. Aucun avis inventé, aucune autre donnée de la fiche modifiée.
+Vidéo « Maison Filoré » (sacs en papier imprimés, 13 s) : l'outil relié à la fiche n'accepte que des photos ; le propriétaire l'ajoute lui-même depuis Google Maps.
