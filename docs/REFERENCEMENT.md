@@ -46,3 +46,20 @@ Objectif : répondre à ce que Google regarde (contenu utile et vrai, pages rapi
 | Vitesse (Core Web Vitals) | l'accueil ne déclarait aucun « plus grand affichage » (LCP) : le carrousel des catégories se recalait de 2 px au chargement (`scroll-snap`), ce que Chrome compte comme un défilement. Corrigé par `scroll-padding-inline:2px` sur `.cv`. |
 | Accessibilité | icônes Connexion/Aide/Favoris nommées (téléphone), titres du pied de page dans l'ordre (h2), onglets de la fiche conformes (`role=tab`, `aria-selected`), contraste des suppléments d'option. |
 | IndexNow (Bing, Copilot, ChatGPT…) | clé publique servie à `/indexnow-key.txt` (dérivée de la clé de l'application, rien à stocker). Après une mise en ligne : `php _app/cli/indexnow.php --send` (sans `--send` : aperçu). |
+
+## Visibilité dans les réponses IA (13 déc. 2026, préparé — publication sur accord du propriétaire)
+Demande du propriétaire (vidéo d'exemple + « je veux que mon site soit vraiment accessible à l'IA… que l'IA sorte mon compte et dise je fais telle chose »).
+Référence : billet Google Search Central du 21 mai 2025, « Top ways to ensure your content performs well in Google's AI experiences on Search » (7 conseils : contenu unique et utile, bonne expérience de page, accès pour Google, contrôle des aperçus, données structurées identiques au texte visible, images et vidéos + fiche Google à jour, valeur des visites).
+
+Audit du site en ligne (163 adresses, lecture seule) : toutes en 200, rien de bloqué pour Google (`robots.txt` ouvert, pas de `noindex`/`nosnippet`) ; fiches produits ≈ 6/7 (prix FCFA, délais, quantité minimale, FAQ identique aux données structurées) ; rubriques ≈ 6/7 ; faiblesse : les pages qui présentent l'entreprise (« À propos », « Nos services », « Contact ») n'avaient aucune donnée structurée, et la fiche entreprise n'avait ni horaires, ni lien Google Maps, ni liste des services. Le CDN de Hostinger répond 403 au robot de Bing et 429 à GPTBot quand ils sont imités depuis un serveur tiers (à vérifier par le propriétaire dans hPanel / Bing Webmaster Tools) ; Googlebot, OAI-SearchBot, ClaudeBot et PerplexityBot passent.
+
+| Élément | Détail |
+|---|---|
+| Fiche entreprise (`business_jsonld()`) | description factuelle (`business_summary()` : « Imprimerie à Abobo, Abidjan (Côte d'Ivoire) : » + vraies grandes catégories), logo, horaires (`opening_hours_spec()` lit le réglage « Horaires » ; rien si une ligne n'est pas comprise), lien Google Maps (`business_maps_url()` : repris des pages « À propos » / « Livraison »), catalogue des grandes catégories (`hasOfferCatalog`). Ajoutée aussi sur « À propos », « Nos services » et « Contact ». |
+| `/llms.txt` | présentation en texte simple pour les assistants IA (format llmstxt.org) : coordonnées, horaires, comment commander, livraison, chaque produit avec prix « à partir de », quantité minimale et délais — calculé en direct (`llms_txt()`), jamais figé. |
+| « Nos services » | bloc « Nos services en détail » calculé depuis le catalogue (`services_overview()`) sous le texte du propriétaire : nombre de produits, prix de départ réel, délais min–max, rubriques avec liens. |
+| Fiches produits | 1re question « <produit> à Abidjan : quel est le prix ? », réponse qui commence par « Chez Symo Print, imprimerie à Abobo, Abidjan : » (texte affiché = données structurées). |
+| Plan du site | ajout de `/livraison`, `/guide-fichiers`, `/guide-papiers` (pages actives). |
+| Test | `tests/platform` SEO-05. |
+
+À faire par le propriétaire (comptes à son nom, gratuits) : Google Search Console (coller la balise dans Réglages → « Référencement »), puis Bing Webmaster Tools (import depuis Search Console) ; fiche Google (catégorie « Imprimerie », horaires, photos réelles, lien du site, avis de vrais clients) ; liens Facebook / Instagram / TikTok dans les réglages (repris dans la fiche entreprise) ; dans hPanel, vérifier que la protection contre les robots ne bloque pas Bing.

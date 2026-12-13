@@ -150,6 +150,17 @@ async function sendQuote(su, ref, validUntil) { const id = sh('qid', ref); await
     const tiles = (h.match(/class="px-find-im"><img[^>]*>|<span class="ik-mimg"><img[^>]*>/g) || []); const emptyAlt = tiles.filter(x => /alt=""/.test(x)).length;
     return { pass: k.status === 200 && /^[a-f0-9]{32}$/.test(k.body.trim()) && tiles.length > 0 && emptyAlt === 0 && /href="\/compte\/favoris" aria-label="Favoris"/.test(h) && /<footer[\s\S]*<h2[^>]*>Catalogue<\/h2>/.test(h), note: `clé=${k.status} tuiles=${tiles.length} sans texte=${emptyAlt}` }; });
 
+  await t('SEO-05', 'réponses IA : llms.txt réel (catégories, produits, prix), fiche entreprise sur À propos / Contact / Nos services, plan du site complet, réponses qui citent l\'entreprise', async () => {
+    const l = await new Client().r('GET', '/llms.txt'); const name = sh('getcol', 'products', 'id=7', 'name'), slug = sh('getcol', 'products', 'id=7', 'slug');
+    const pages = {}; for (const u of ['/a-propos', '/contact', '/nos-services']) pages[u] = ld((await new Client().r('GET', u)).body).find(x => x['@type'] === 'LocalBusiness');
+    const s = (await new Client().r('GET', '/sitemap.xml')).body; const svc = (await new Client().r('GET', '/nos-services')).body;
+    const faq = ld((await new Client().r('GET', '/p/' + slug)).body).find(x => x['@type'] === 'FAQPage');
+    const okLlms = l.status === 200 && /text\/plain/.test(l.h.get('content-type') || '') && /^# Symo Print/.test(l.body) && /## Catalogue/.test(l.body) && l.body.includes('[' + name + '](') && /FCFA/.test(l.body) && !/commandez en ligne/i.test(l.body);
+    const okBiz = Object.values(pages).every(b => b && b.hasOfferCatalog && b.hasOfferCatalog.itemListElement.length >= 3 && /Imprimerie à/.test(b.description));
+    const okMap = /\/livraison<\/loc>/.test(s) && /\/guide-fichiers<\/loc>/.test(s); const okSvc = /id="en-detail"/.test(svc) && /à partir de/.test(svc);
+    const okFaq = !!faq && /^Chez Symo Print, imprimerie à /.test(faq.mainEntity[0].acceptedAnswer.text);
+    return { pass: okLlms && okBiz && okMap && okSvc && okFaq, note: `llms=${okLlms} fiche=${okBiz} plan=${okMap} services=${okSvc} réponse=${okFaq}` }; });
+
   const fails = results.filter(r => !r.pass); console.log(`\n=== ${results.length - fails.length}/${results.length} tests de la plateforme réussis`);
   if (process.env.RESULTS) fs.writeFileSync(process.env.RESULTS, JSON.stringify(results, null, 1)); process.exit(fails.length ? 1 : 0);
 })().catch(e => { console.error('CRASH', e); process.exit(2); });

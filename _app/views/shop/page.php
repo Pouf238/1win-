@@ -5,6 +5,12 @@ $lead = trim(preg_replace('/\s+/', ' ', strip_tags((string) preg_replace('/<(h[1
 ?>
 <section class="phead"><div class="wrap"><?= crumbs([[$pg['title'], '']]) ?><div class="ph-in ph-solo"><div><h1><?= e($pg['title']) ?></h1><?php if ($lead !== ''): ?><p><?= e(mb_strimwidth($lead, 0, 200, '…')) ?></p><?php endif; ?></div></div></div></section>
 <div class="wrap pg"><div class="prose"><?= html_clean($pg['content']) /* HTML administrateur filtré (liste blanche) */ ?>
+  <?php if ($pg['slug'] === 'nos-services' && ($ov = services_overview())): /* calculé en direct depuis le catalogue (13 déc. 2026) : répond à « que faites-vous, à quel prix, en combien de temps ? » */ ?>
+  <h2 id="en-detail">Nos services en détail</h2>
+  <?php foreach ($ov as $s): ?><h3><a href="/c/<?= e($s['slug']) ?>"><?= e($s['name']) ?></a></h3>
+  <p><?= $s['count'] ?> produit<?= $s['count'] > 1 ? 's' : '' ?> · <?= $s['from'] > 0 ? 'à partir de ' . e(money($s['from'])) : 'prix sur devis' ?><?= $s['days'] ? ' · fabrication en ' . e(days_label($s['days'])) : '' ?>.<?php if ($s['subs']): ?><br>Rubriques : <?= implode(', ', array_map(fn($r) => '<a href="/c/' . e($r['slug']) . '">' . e($r['name']) . '</a>', $s['subs'])) ?>.<?php endif; ?></p>
+  <?php endforeach; ?><p><small>Prix indicatifs en FCFA avec les options de base, calculés en direct depuis notre catalogue ; le prix définitif est confirmé avant la production. Les délais démarrent à la validation du bon à tirer.</small></p>
+  <?php endif; ?>
   <?php if ($pg['slug'] === 'guide-fichiers'): ?><h2>Formats courants</h2><div class="fmt">
     <?php foreach ([['A6', '10,5 × 14,8 cm', 36, 50], ['A5', '14,8 × 21 cm', 44, 62], ['A4', '21 × 29,7 cm', 54, 76], ['DL', '10 × 21 cm', 28, 62], ['Carte de visite', '85 × 55 mm', 66, 42]] as [$n, $d, $w, $h]): ?><div><i style="width:<?= $w ?>px;height:<?= $h ?>px"></i><b><?= e($n) ?></b><?= e($d) ?></div><?php endforeach; ?></div><?php endif; ?>
   <?php if ($pg['slug'] === 'confidentialite' && function_exists('stats_enabled') && stats_enabled()): ?><h2 id="mesure-audience">Mesure d'audience</h2>

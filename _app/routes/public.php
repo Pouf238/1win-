@@ -144,7 +144,7 @@ route('POST', '/newsletter', function () {
 foreach (['a-propos', 'nos-services', 'guide-fichiers', 'guide-papiers', 'cgv', 'livraison', 'remboursement', 'confidentialite', 'mentions-legales'] as $slug) {
     route('GET', "/$slug", function () use ($slug) {
         $pg = DB::row('SELECT * FROM pages WHERE slug=? AND active=1', [$slug]); if (!$pg) abort(404);
-        page('shop/page', ['pg' => $pg], ['title' => $pg['title'], 'desc' => $pg['seo_desc'], 'jsonld' => []]);
+        page('shop/page', ['pg' => $pg], ['title' => $pg['title'], 'desc' => $pg['seo_desc'], 'jsonld' => in_array($slug, ['a-propos', 'nos-services'], true) ? [business_jsonld()] : []]);   // pages qui présentent l'entreprise : même fiche que l'accueil
     });
 }
 route('GET', '/credits-photos', function () {
@@ -157,7 +157,7 @@ route('GET', '/faq', function () {
     $themes = []; foreach ($faqs as $f) $themes[help_theme((string) $f['question'])][] = $f;
     page('shop/faq', compact('faqs', 'themes'), ['scripts' => ['js/help.js'], 'title' => 'Aide et questions fréquentes', 'desc' => 'Réponses aux questions fréquentes : commande, paiement, fichiers, délais, livraison, devis.', 'jsonld' => $ld]);
 });
-route('GET', '/contact', fn() => page('shop/contact', [], ['title' => 'Contact', 'desc' => 'Contactez Symo Print à Abidjan : WhatsApp, téléphone, adresse. Réponse rapide.']));
+route('GET', '/contact', fn() => page('shop/contact', [], ['title' => 'Contact', 'desc' => 'Contactez Symo Print à Abidjan : WhatsApp, téléphone, adresse. Réponse rapide.', 'jsonld' => [business_jsonld()]]));
 route('POST', '/contact', function () {
     $ts = (int) post('ts'); $ok = empty($_POST['website']) && time() - intdiv($ts, 1000) >= 3;
     if (!$ok) { flash('error', 'Formulaire envoyé trop vite. Réessayez.'); redirect('/contact'); }
@@ -189,9 +189,13 @@ route('GET', '/og/{kind}/{file}', function ($a) {   // image d'aperçu d'un prod
 route('GET', '/robots.txt', function () {
     header('Content-Type: text/plain; charset=utf-8'); echo "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /compte\nDisallow: /panier\nDisallow: /commande\nDisallow: /api\nDisallow: /recherche\nDisallow: /go\n\nSitemap: " . abs_url('/sitemap.xml') . "\n"; exit;
 });
+route('GET', '/llms.txt', function () {   // présentation en texte simple pour les assistants IA (format llmstxt.org) : uniquement des données réelles du site
+    header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: public, max-age=3600'); echo llms_txt(); exit;
+});
 route('GET', '/indexnow-key.txt', function () { header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: public, max-age=86400'); echo indexnow_key(); exit; });   // fichier de clé IndexNow (public par nature)
 route('GET', '/sitemap.xml', function () {
     header('Content-Type: application/xml; charset=utf-8'); $u = [['/', '1.0'], ['/catalogue', '0.9'], ['/produits-a-z', '0.6'], ['/devis', '0.8'], ['/contact', '0.5'], ['/faq', '0.5'], ['/a-propos', '0.4'], ['/nos-services', '0.6']];
+    foreach (DB::all("SELECT slug FROM pages WHERE active=1 AND slug IN ('livraison', 'guide-fichiers', 'guide-papiers')") as $pg) $u[] = ['/' . $pg['slug'], '0.4'];   // pages utiles aux acheteurs (absentes avant le 13 déc. 2026)
     foreach (DB::all('SELECT slug FROM categories WHERE active=1') as $c) $u[] = ['/c/' . $c['slug'], '0.8'];
     foreach (DB::all('SELECT * FROM products WHERE active=1') as $p) { $pn = product_photo($p); $d = substr((string) ($p['updated_at'] ?: $p['created_at']), 0, 10); $u[] = ['/p/' . $p['slug'], '0.7', preg_match('/^\d{4}-\d\d-\d\d$/', $d) ? $d : '', $pn !== '' ? [abs_url('assets/img/produits/' . $pn . '.webp'), $p['name']] : null]; }
     echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">';

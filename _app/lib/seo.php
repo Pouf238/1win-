@@ -53,16 +53,96 @@ function site_verification_meta(): string {
 }
 
 // ---------------------------------------------------------------- données structurées de l'entreprise (fiche locale)
+// Visibilité dans les réponses IA (13 déc. 2026) : la fiche dit clairement QUI (nom, commune), QUOI (grandes catégories du catalogue, avec adresses),
+// OÙ (adresse, lien Google Maps de la fiche), QUAND (horaires) — tout vient des réglages, des pages rédigées par le propriétaire et du catalogue.
 function business_jsonld(): array {
     $same = array_values(array_filter(array_map(fn($k) => preg_match('#^https://[^\s"<>]+$#', (string) shop($k)) ? (string) shop($k) : '', ['facebook', 'instagram', 'tiktok'])));
     $wa = preg_replace('/\D+/', '', (string) shop('whatsapp')); $mail = (string) shop('email');
+    $cats = top_categories(); $hours = opening_hours_spec((string) shop('hours')); $map = business_maps_url();
     return ['@context' => 'https://schema.org', '@type' => 'LocalBusiness', '@id' => abs_url('/#entreprise'), 'name' => shop('shop_name'), 'url' => abs_url('/'), 'telephone' => shop('phone'),
-        'image' => abs_url('assets/img/og.png'), 'description' => shop('tagline') . '. Imprimerie à ' . shop('city', 'Abidjan') . ' : impression commerciale, grand format, textile et objets publicitaires.',
+        'image' => abs_url('assets/img/og.png'), 'logo' => abs_url('assets/img/brand/icon-512.png'), 'description' => business_summary(),
         'address' => ['@type' => 'PostalAddress', 'streetAddress' => shop('address'), 'addressLocality' => shop('city'), 'addressCountry' => 'CI'],
         'areaServed' => ['@type' => 'Country', 'name' => "Côte d'Ivoire"], 'priceRange' => 'FCFA', 'currenciesAccepted' => 'XOF']
         + (filter_var($mail, FILTER_VALIDATE_EMAIL) ? ['email' => $mail] : [])
         + ($wa !== '' ? ['contactPoint' => ['@type' => 'ContactPoint', 'telephone' => '+' . $wa, 'contactType' => 'customer service', 'availableLanguage' => 'French']] : [])
+        + ($hours ? ['openingHoursSpecification' => $hours] : [])
+        + ($map !== '' ? ['hasMap' => $map] : [])
+        + ($cats ? ['hasOfferCatalog' => ['@type' => 'OfferCatalog', 'name' => 'Catalogue ' . shop('shop_name'), 'url' => abs_url('/catalogue'),
+            'itemListElement' => array_map(fn($c) => ['@type' => 'OfferCatalog', 'name' => $c['name'], 'url' => abs_url('/c/' . $c['slug'])], $cats)]] : [])
         + ($same ? ['sameAs' => $same] : []);
+}
+/** Grandes catégories actives du catalogue (dans l'ordre du menu). */
+function top_categories(): array {
+    static $c = null; if ($c !== null) return $c;
+    try { return $c = DB::all('SELECT id, name, slug FROM categories WHERE active=1 AND (parent_id IS NULL OR parent_id=0) ORDER BY sort, name'); } catch (Throwable $e) { return $c = []; }
+}
+/** « Abobo, Abidjan » quand la commune figure dans l'adresse de l'atelier, sinon la ville seule. */
+function business_area(): string {
+    $city = (string) shop('city', 'Abidjan'); $addr = (string) shop('address');
+    foreach (['Abobo', 'Adjamé', 'Attécoubé', 'Cocody', 'Koumassi', 'Marcory', 'Port-Bouët', 'Treichville', 'Yopougon', 'Bingerville', 'Songon', 'Anyama', 'Plateau'] as $k) if (mb_stripos($addr, $k) !== false && mb_stripos($city, $k) === false) return $k . ', ' . $city;
+    return $city;
+}
+/** Phrase de présentation factuelle (fiche entreprise, llms.txt) : métier, lieu, catégories réelles du catalogue, devise du propriétaire. */
+function business_summary(): string {
+    $cats = array_map(fn($c) => mb_strtolower((string) $c['name']), top_categories());
+    $what = $cats ? implode(', ', array_slice($cats, 0, -1)) . (count($cats) > 1 ? ' et ' : '') . end($cats) : 'impression commerciale, grand format, textile et objets publicitaires';
+    $tag = trim((string) shop('tagline'));
+    return 'Imprimerie à ' . business_area() . " (Côte d'Ivoire) : " . $what . ". Devis gratuit, prix en FCFA, livraison dans toute la Côte d'Ivoire et retrait à l'atelier." . ($tag !== '' ? ' ' . rtrim($tag, '.') . '.' : '');
+}
+/** Lien Google Maps de la fiche de l'atelier, repris des pages rédigées par le propriétaire (« À propos », « Livraison ») ; '' si absent. */
+function business_maps_url(): string {
+    static $u = null; if ($u !== null) return $u; $u = '';
+    try {
+        foreach (DB::all("SELECT content FROM pages WHERE active=1 AND slug IN ('a-propos', 'livraison')") as $r)
+            if (preg_match('#https://(?:maps\.google\.com/maps\?cid=\d{5,25}|www\.google\.com/maps/place/[^"\'\s<>]{3,300}|maps\.app\.goo\.gl/[A-Za-z0-9_-]{4,60})#', html_entity_decode((string) $r['content'], ENT_QUOTES | ENT_HTML5), $m)) { $u = $m[0]; break; }
+    } catch (Throwable $e) {}
+    return $u;
+}
+/** Horaires (réglage « hours », texte libre : « Lundi à vendredi : 8h00 – 21h30 », « Samedi : 11h30 – 23h00 », « Dimanche : fermé ») en données structurées.
+ *  Renvoie [] dès qu'une ligne n'est pas comprise : mieux vaut aucun horaire qu'un horaire faux. */
+function opening_hours_spec(string $txt): array {
+    $days = ['lundi' => 'Monday', 'mardi' => 'Tuesday', 'mercredi' => 'Wednesday', 'jeudi' => 'Thursday', 'vendredi' => 'Friday', 'samedi' => 'Saturday', 'dimanche' => 'Sunday'];
+    $keys = array_keys($days); $out = [];
+    foreach (preg_split('/\R/u', $txt) as $line) {
+        $l = mb_strtolower(trim($line)); if ($l === '') continue;
+        if (!preg_match('/^(.+?)\s*:\s*(.+)$/u', $l, $m)) return [];
+        $sel = [];
+        foreach (preg_split('/\s*,\s*|\s+et\s+/u', trim($m[1])) as $seg) {
+            if (preg_match('/^(\p{L}+)\s*(?:à|au|-|–)\s*(\p{L}+)$/u', $seg, $r) && ($a = array_search($r[1], $keys, true)) !== false && ($b = array_search($r[2], $keys, true)) !== false && $a <= $b) { for ($i = $a; $i <= $b; $i++) $sel[] = $days[$keys[$i]]; }
+            elseif (isset($days[$seg])) $sel[] = $days[$seg];
+            elseif (preg_match('/^tous les jours|7 ?j(ours)? ?(sur|\/) ?7$/u', $seg)) array_push($sel, ...array_values($days));
+            else return [];
+        }
+        $t = trim($m[2], " .\t");
+        if (preg_match('/^ferm[ée]e?$/u', $t)) continue;
+        foreach (preg_split('/\s*\/\s*|\s*,\s*|\s+et\s+/u', $t) as $rng) {
+            if (!preg_match('/^(\d{1,2})\s*(?:h|:)\s*(\d{2})?\s*(?:–|—|-|à)\s*(\d{1,2})\s*(?:h|:)\s*(\d{2})?$/u', trim($rng), $h)) return [];
+            [$h1, $m1, $h2, $m2] = [(int) $h[1], (int) ($h[2] ?? 0), (int) $h[3], (int) ($h[4] ?? 0)];
+            if ($h1 > 23 || $h2 > 24 || $m1 > 59 || $m2 > 59) return [];
+            $out[] = ['@type' => 'OpeningHoursSpecification', 'dayOfWeek' => array_values(array_unique($sel)), 'opens' => sprintf('%02d:%02d', $h1, $m1), 'closes' => sprintf('%02d:%02d', $h2, $m2)];
+        }
+    }
+    return $out;
+}
+/** Vue d'ensemble du catalogue par grande catégorie, calculée en direct (page « Nos services », llms.txt) :
+ *  rubriques, produits, prix de départ réel (hors produits sur devis), délais de fabrication min–max. */
+function services_overview(): array {
+    static $o = null; if ($o !== null) return $o; $o = [];
+    foreach (top_categories() as $c) {
+        $subs = DB::all('SELECT id, name, slug FROM categories WHERE active=1 AND parent_id=? ORDER BY sort, name', [$c['id']]);
+        $ids = [(int) $c['id'], ...array_map(fn($s) => (int) $s['id'], $subs)];
+        $prods = DB::all('SELECT * FROM products WHERE active=1 AND category_id IN (' . DB::in($ids) . ') ORDER BY bestseller DESC, featured DESC, sort, name', $ids);
+        if (!$prods) continue;
+        $from = 0; $dmin = 0; $dmax = 0; $items = [];
+        foreach ($prods as $p) {
+            $x = Pricing::parse($p); $q = $x['qty'] ?? [];
+            if (!price_on_request($p)) $from = $from > 0 ? min($from, (float) $p['price_from']) : (float) $p['price_from'];
+            foreach ($x['delays'] ?? [] as $d) { $dd = (array) ($d['days'] ?? []); $a = (int) ($dd[0] ?? 0); $b = (int) ($dd[1] ?? $a); if ($a > 0) { $dmin = $dmin ? min($dmin, $a) : $a; $dmax = max($dmax, $b, $a); } }
+            $items[] = ['name' => $p['name'], 'slug' => $p['slug'], 'from' => price_on_request($p) ? 0 : (float) $p['price_from'], 'min' => (int) ($q['min'] ?? 0), 'unit' => trim((string) ($q['unit'] ?? '')), 'delays' => !empty($x['delays']) ? delays_label($x) : ''];
+        }
+        $o[] = ['name' => $c['name'], 'slug' => $c['slug'], 'subs' => $subs, 'count' => count($prods), 'from' => $from, 'days' => $dmin ? [$dmin, $dmax] : null, 'items' => $items];
+    }
+    return $o;
 }
 
 // ---------------------------------------------------------------- contenu utile des fiches et rubriques (27 nov. 2026)
@@ -92,8 +172,40 @@ function product_specs(array $p, array $x): array {
     if (!empty($q['min'])) $rows[] = ['Quantité minimale', nb((int) $q['min']) . ' ' . $q['unit']];
     if (!empty($x['delays'])) $rows[] = ['Délai de fabrication', delays_label($x)];
     $rows[] = ['Prix', price_on_request($p) ? 'Sur devis : notre équipe vous confirme le prix en FCFA' : 'À partir de ' . money($p['price_from']) . (feature('customization') ? ', calculé en direct selon vos options' : '')];
-    $rows[] = ['Livraison', "Abidjan : 1 à 3 jours ouvrés · Intérieur du pays : 3 à 6 jours · Retrait gratuit à l'atelier d'Abobo"];
+    $rows[] = ['Livraison', delivery_label()];
     return $rows;
+}
+/** Délais de livraison affichés sur les fiches (et repris dans llms.txt). */
+function delivery_label(): string { return "Abidjan : 1 à 3 jours ouvrés · Intérieur du pays : 3 à 6 jours · Retrait gratuit à l'atelier d'Abobo"; }
+/** Fichier /llms.txt (format llmstxt.org) : qui est l'entreprise, comment la joindre et commander, ce qu'elle imprime, à partir de quel prix et en combien de temps.
+ *  Tout vient des réglages, des pages actives et du catalogue en direct : rien d'inventé, et le fichier suit chaque changement de prix ou de produit. */
+function llms_txt(): string {
+    $L = ['# ' . shop('shop_name'), '', '> ' . business_summary(), ''];
+    $L[] = '## Coordonnées';
+    $L[] = '- Atelier : ' . implode(', ', array_filter([(string) shop('address'), (string) shop('city'), (string) shop('country')]));
+    if (shop('phone')) $L[] = '- Téléphone : ' . shop('phone');
+    if (shop('phone2')) $L[] = '- WhatsApp (le plus rapide) : ' . shop('phone2') . ' — ' . wa_link();
+    if (filter_var((string) shop('email'), FILTER_VALIDATE_EMAIL)) $L[] = '- E-mail : ' . shop('email');
+    if (trim((string) shop('hours')) !== '') $L[] = '- Horaires : ' . implode(' ; ', array_filter(array_map('trim', preg_split('/\R/u', (string) shop('hours')))));
+    if (($map = business_maps_url()) !== '') $L[] = '- Google Maps : ' . $map;
+    $L[] = '- Site : ' . abs_url('/');
+    $L[] = ''; $L[] = '## Commander';
+    if (feature('quotes')) $L[] = '- Devis gratuit : ' . abs_url('/devis');
+    $L[] = '- Devis et questions sur WhatsApp : ' . wa_link();
+    $L[] = "- Prix : tarifs indicatifs « à partir de » en FCFA avec les options de base ; le prix définitif est confirmé par notre équipe avant la production.";
+    $L[] = "- Fichiers : PDF haute définition de préférence (JPG, PNG, AI, EPS ou SVG acceptés) ; chaque fichier est vérifié et un bon à tirer est validé avec le client avant l'impression. Création graphique possible.";
+    $L[] = '- Livraison : ' . str_replace(' · ', ' ; ', delivery_label()) . '.';
+    $L[] = ''; $L[] = '## Catalogue';
+    foreach (services_overview() as $s) {
+        $L[] = ''; $L[] = '### [' . $s['name'] . '](' . abs_url('/c/' . $s['slug']) . ')';
+        foreach ($s['items'] as $i) $L[] = '- [' . $i['name'] . '](' . abs_url('/p/' . $i['slug']) . ') : ' . ($i['from'] > 0 ? 'à partir de ' . money($i['from']) : 'sur devis')
+            . ($i['min'] > 1 ? ' ; minimum ' . nb($i['min']) . ($i['unit'] !== '' ? ' ' . $i['unit'] : '') : '') . ($i['delays'] !== '' ? ' ; fabrication : ' . $i['delays'] : '');
+    }
+    $titles = ['a-propos' => 'À propos', 'nos-services' => 'Nos services', 'livraison' => 'Livraison', 'guide-fichiers' => 'Préparer son fichier'];
+    $L[] = ''; $L[] = '## Pages utiles';
+    foreach (DB::all("SELECT slug FROM pages WHERE active=1 AND slug IN ('a-propos', 'nos-services', 'livraison', 'guide-fichiers')") as $r) $L[] = '- [' . $titles[$r['slug']] . '](' . abs_url('/' . $r['slug']) . ')';
+    $L[] = '- [Questions fréquentes](' . abs_url('/faq') . ')'; $L[] = '- [Contact](' . abs_url('/contact') . ')'; $L[] = '- [Tous les produits de A à Z](' . abs_url('/produits-a-z') . ')';
+    return implode("\n", $L) . "\n";
 }
 /** Questions fréquentes d'un produit, construites à partir de ses vraies données : [[question, réponse texte, lien facultatif], …]. */
 function product_faq(array $p, array $x): array {
@@ -102,9 +214,10 @@ function product_faq(array $p, array $x): array {
     $presets = (array) ($q['presets'] ?? []); $for = $presets ? (int) min($presets) : $min;
     $hasCreation = (bool) array_filter($x['groups'] ?? [], fn($g) => ($g['key'] ?? '') === 'creation');
     $f = [];
-    $f[] = [$n . ' : quel est le prix ?', price_on_request($p)
-        ? "Ce produit est vendu sur devis. Indiquez la quantité et votre visuel : notre équipe vous confirme le prix en FCFA sur WhatsApp ou par e-mail, avant toute production."
-        : 'À partir de ' . money($p['price_from']) . ($for > 1 && ($p['pricing_model'] ?? '') !== 'area' ? ' pour ' . nb($for) . ' ' . $unit : '') . ' avec les options de base.' . (feature('customization') ? " Le prix exact s'affiche en direct quand vous choisissez vos options et la quantité ;" : ' Le prix exact dépend de vos options et de la quantité ;') . " il est confirmé par notre équipe avant la production."];
+    $at = 'Chez ' . shop('shop_name') . ', imprimerie à ' . business_area() . ' : ';   // l'IA qui reprend la réponse cite aussi qui et où (13 déc. 2026)
+    $f[] = [$n . ' à ' . shop('city', 'Abidjan') . ' : quel est le prix ?', price_on_request($p)
+        ? $at . "ce produit est vendu sur devis. Indiquez la quantité et votre visuel : notre équipe vous confirme le prix en FCFA sur WhatsApp ou par e-mail, avant toute production."
+        : $at . 'à partir de ' . money($p['price_from']) . ($for > 1 && ($p['pricing_model'] ?? '') !== 'area' ? ' pour ' . nb($for) . ' ' . $unit : '') . ' avec les options de base.' . (feature('customization') ? " Le prix exact s'affiche en direct quand vous choisissez vos options et la quantité ;" : ' Le prix exact dépend de vos options et de la quantité ;') . " il est confirmé par notre équipe avant la production."];
     $f[] = ['Quelle quantité minimale puis-je commander ?', nb($min) . ' ' . rtrim($unit, '.') . '.' . ($degressive ? ' Plus la quantité est grande, plus le prix unitaire baisse.' : '')];
     if (!empty($x['delays'])) $f[] = ['Quel est le délai de fabrication ?', delays_label($x) . ". Le délai démarre à la validation de votre fichier (bon à tirer) ; la livraison s'ajoute."];
     $f[] = ['Livrez-vous partout en Côte d\'Ivoire ?', "Oui. Comptez en général 1 à 3 jours ouvrés à Abidjan selon la commune, et 3 à 6 jours vers l'intérieur du pays. Le retrait à notre atelier d'Abobo est gratuit."];
