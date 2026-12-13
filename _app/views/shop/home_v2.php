@@ -1,6 +1,6 @@
 <?php
 /** @var array $banners @var array $cats @var array $best @var array $pop @var array $promo @var array $new @var array $tests
- * Accueil « Atelier » (refonte déc. 2026, APERÇU) : servi uniquement quand apercu() est vrai.
+ * Accueil « Atelier » (refonte déc. 2026) : PUBLIC depuis le 13 déc. 2026 (voir _app/views/_apercu.php ; ?apercu=0 = ancien accueil).
  * But : qu'on sente tout de suite une IMPRIMERIE (machines, encre, papier, finitions), pas une simple boutique.
  * Contenu réel uniquement (bannière, catégories, produits, avis, textes SEO de la base) ; aucun chiffre, prix ni service inventé.
  * Photos : assets/img/atelier/* = images générées avec Higgsfield (déc. 2026) à partir du logo et de l'icône officiels :
@@ -8,6 +8,7 @@
  * Relief : la photo « Votre logo, sur tous vos supports » s'incline en 3D (CSS) au défilement et à la souris, sans bibliothèque 3D.
  * Icône officielle (assets/img/brand/favicon.svg) reprise dans le haut de page, la bande « étapes » et l'encadré « atelier ».
  * Animations : assets/js/ink.js (GSAP hébergé sur le site) ; sans JavaScript ou avec « réduire les animations », tout reste lisible et statique. */
+$GLOBALS['ik_home'] = true;   // le gabarit (rendu après la page) ne charge GSAP et ink.js que sur l'accueil
 $b0 = $banners[0] ?? ['title' => 'Vos idées prennent forme', 'subtitle' => 'Impression sur tout type de support : cartes, flyers, bâches, textiles, objets personnalisés.', 'link' => '/catalogue'];
 $lead1 = trim((string) $b0['title']); $lead1 .= preg_match('/[.!?]$/u', $lead1) ? '' : '.';
 $lead2 = trim((string) preg_replace('/^(.+?[.!?])\s.*$/su', '$1', trim((string) $b0['subtitle'])));   // 1re phrase seulement (la suite promet un suivi de commande qui n'est pas ouvert)

@@ -1,17 +1,13 @@
 <?php
 /**
- * Aperçu de la refonte « Encre et lumière » (déc. 2026).
- * Visible seulement par qui ouvre le site avec ?apercu=1 (cookie 7 jours) ; ?apercu=0 revient au site actuel.
- * Les clients ne voient rien tant que la refonte n'est pas publiée.
+ * Nouveau design « Atelier » (déc. 2026) — PUBLIC depuis le 13 déc. 2026 (demande du propriétaire : « Montre-la public à tout le monde »).
+ * Tout le monde voit le nouvel accueil. ?apercu=0 affiche encore l'ancien accueil pour cette seule page (comparaison, secours) :
+ * rien n'est mémorisé, et l'ancien cookie d'aperçu (sp_apercu) n'a plus d'effet.
+ * Retour complet à l'ancien accueil pour tous : faire renvoyer false à apercu() (ou ops.sh rollback pre-public).
  */
 if (!function_exists('apercu')) {
     function apercu(): bool {
         static $on = null; if ($on !== null) return $on;
-        $q = $_GET['apercu'] ?? null;
-        if ($q === '1' || $q === '0') {
-            if (!headers_sent()) setcookie('sp_apercu', $q === '1' ? '1' : '', ['expires' => $q === '1' ? time() + 7 * 86400 : time() - 3600, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-            return $on = ($q === '1');
-        }
-        return $on = (($_COOKIE['sp_apercu'] ?? '') === '1');
+        return $on = (($_GET['apercu'] ?? '') !== '0');
     }
 }

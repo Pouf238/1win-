@@ -25,7 +25,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <link rel="stylesheet" href="<?= e(asset('css/pro.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/futur.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/symo-print.css')) ?>">
-<?php if (apercu()): ?><link rel="stylesheet" href="<?= e(asset('css/ink.css')) ?>"><meta name="robots" content="noindex,nofollow"><?php endif; ?>
+<?php if (apercu()): ?><link rel="stylesheet" href="<?= e(asset('css/ink.css')) ?>"><?php endif; ?>
 <?php foreach ($meta['jsonld'] as $j): ?><script type="application/ld+json"><?= jsafe($j) ?></script>
 <?php endforeach; ?>
 </head>
@@ -100,7 +100,6 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <script src="<?= e(asset('js/site.js')) ?>" defer></script>
 <script src="<?= e(asset('js/futur.js')) ?>" defer></script>
 <?php if (!empty($meta['scripts'])) foreach ($meta['scripts'] as $s): ?><script src="<?= e(asset($s)) ?>" defer></script><?php endforeach; ?>
-<?php if (apercu()): ?><div class="ik-apercu" role="status"><b>Aperçu</b> nouveau design · <a href="?apercu=0">revenir au site actuel</a></div>
-<script src="<?= e(asset('vendor/gsap/gsap.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/ScrollTrigger.min.js')) ?>" defer></script><script src="<?= e(asset('js/ink.js')) ?>" defer></script><?php endif; ?>
+<?php if (apercu() && !empty($GLOBALS['ik_home'])): /* animations : accueil seulement */ ?><script src="<?= e(asset('vendor/gsap/gsap.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/ScrollTrigger.min.js')) ?>" defer></script><script src="<?= e(asset('js/ink.js')) ?>" defer></script><?php endif; ?>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* Symo Print — refonte « Atelier » (déc. 2026) — APERÇU.
+/* Symo Print — refonte « Atelier » (déc. 2026) — PUBLIQUE depuis le 13 déc. 2026.
    Animations (GSAP + ScrollTrigger hébergés sur le site, assets/vendor/gsap) :
    1. arrivée sur la page : la photo de l'atelier se pose, une « tête d'impression » balaie l'image, le titre monte ligne par ligne ;
    2. photo « Votre logo, sur tous vos supports » : elle s'incline en 3D au défilement et suit la souris ;

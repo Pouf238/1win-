@@ -143,10 +143,11 @@ async function sendQuote(su, ref, validUntil) { const id = sh('qid', ref); await
     const cs = sh('getcol', 'categories', "slug='impression-commerciale'", 'slug') || sh('getcol', 'categories', 'id=1', 'slug'); const c = txt((await new Client().r('GET', '/c/' + cs)).body);
     const filtered = txt((await new Client().r('GET', '/c/' + cs + '?promo=1')).body); const h = await new Client().r('GET', '/'); const hb = txt(h.body); const types = ld(h.body).map(x => x['@type']);
     const links = (c.match(/class="cg-links"[\s\S]*?<\/ul>/) || [''])[0].match(/href="\/p\/[a-z0-9-]+"/g) || [];
-    return { pass: /class="cg cg-txt"/.test(c) && links.length >= 3 && !/cg-txt/.test(filtered) && /<title>Imprimerie à Abidjan/.test(hb) && /class="seo-home"/.test(hb) && types.includes('LocalBusiness') && types.includes('WebSite'), note: `liens rubrique=${links.length} types accueil=${types.join(',')}` }; });
+    return { pass: /class="cg cg-txt"/.test(c) && links.length >= 3 && !/cg-txt/.test(filtered) && /<title>Imprimerie à Abidjan/.test(hb) && /class="(seo-home|ik-sec ik-seo)"/.test(hb) && types.includes('LocalBusiness') && types.includes('WebSite'), note: `liens rubrique=${links.length} types accueil=${types.join(',')}` }; });
+  // images décrites : ancien accueil = tuiles « Trouvez le produit » ; accueil « Atelier » = photos des métiers
   await t('SEO-04', 'IndexNow et accessibilité : clé publique servie, images de rubriques décrites, icônes d\'en-tête nommées', async () => {
     const k = await new Client().r('GET', '/indexnow-key.txt'); const h = (await new Client().r('GET', '/')).body;
-    const tiles = (h.match(/class="px-find-im"><img[^>]*>/g) || []); const emptyAlt = tiles.filter(x => /alt=""/.test(x)).length;
+    const tiles = (h.match(/class="px-find-im"><img[^>]*>|<span class="ik-mimg"><img[^>]*>/g) || []); const emptyAlt = tiles.filter(x => /alt=""/.test(x)).length;
     return { pass: k.status === 200 && /^[a-f0-9]{32}$/.test(k.body.trim()) && tiles.length > 0 && emptyAlt === 0 && /href="\/compte\/favoris" aria-label="Favoris"/.test(h) && /<footer[\s\S]*<h2[^>]*>Catalogue<\/h2>/.test(h), note: `clé=${k.status} tuiles=${tiles.length} sans texte=${emptyAlt}` }; });
 
   const fails = results.filter(r => !r.pass); console.log(`\n=== ${results.length - fails.length}/${results.length} tests de la plateforme réussis`);
