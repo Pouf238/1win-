@@ -145,3 +145,8 @@
 .ps-card.light { color: #0B1A3D; }
 .ps-card.light .muted, .ps-card.light .soft { color: #5F6D8F; }
 .ps-card.light .ps-big { color: #0B1A3D; }
+
+/* Grille des durées (tarifs) */
+.duration-grid { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { .duration-grid { grid-template-columns: repeat(2, 1fr); gap: 14px; } }
+@media (max-width: 380px) { .duration-grid { grid-template-columns: 1fr; } }

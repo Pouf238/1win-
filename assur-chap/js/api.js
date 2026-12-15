@@ -1,26 +1,38 @@
 /* ==========================================================================
    Amas Assurances — Couche d'accès aux données (window.DB)
    - MODE PRODUCTION : Supabase (Auth + PostgreSQL + Storage + Edge Functions)
-   - MODE DÉMO       : repli local (js/store.js) si Supabase non configuré
-   Les vues lisent un cache synchrone (DB.db) ; les mutations sont asynchrones.
+   - MODE DÉMO       : repli local (js/store.js) si Supabase n'est pas configuré
+   Les vues lisent un cache synchrone ; toutes les actions renvoient une Promise.
    ========================================================================== */
 (function (global) {
   "use strict";
 
-  var demo = global.Store;            // store local (fallback)
+  var demo = global.Store;            // store local (repli)
   var SBX = global.SB || { enabled: false, ready: Promise.resolve(false) };
-  var supaMode = !!SBX.enabled;
+  var BAD_CODE = "Code incorrect. Vérifiez que l'heure de votre téléphone est à jour, puis réessayez.";
+  function R(v) { return Promise.resolve(v); }
+  function toB64(blob) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result).split(",")[1] || ""); };
+      fr.onerror = function () { reject(new Error("Lecture de l'image impossible.")); };
+      fr.readAsDataURL(blob);
+    });
+  }
 
   // ----------------------------------------------------------- normaliseurs
-  function nUser(r) {
+  function nUser(r, meta) {
     if (!r) return null;
+    meta = meta || {};
     return { id: r.id, name: r.full_name, email: r.email, phone: r.phone, role: r.role,
-      referralCode: r.referral_code, createdAt: r.created_at };
+      referralCode: r.referral_code, createdAt: r.created_at,
+      prefs: Object.assign({ whatsapp: true, email: true, autoRenew: true }, meta.prefs || {}) };
   }
   function nVehicle(r) {
+    var fuel = String(r.fuel || "").toLowerCase();
     return { id: r.id, userId: r.user_id, brand: r.brand, model: r.model, year: r.year,
-      plate: r.plate, vin: r.vin, power: r.fiscal_power, fuel: r.fuel, value: Number(r.value),
-      usage: r.usage, createdAt: r.created_at };
+      plate: r.plate, vin: r.vin, power: r.fiscal_power, value: Number(r.value), usage: r.usage, createdAt: r.created_at,
+      fuel: fuel === "diesel" ? "Diesel" : fuel === "hybride" ? "Hybride" : fuel.indexOf("lectri") > -1 ? "Électrique" : "Essence" };
   }
   function nContract(r, companies) {
     var comp = (companies || []).filter(function (c) { return c.id === r.company_id; })[0];
@@ -32,74 +44,125 @@
       createdAt: r.created_at };
   }
   function nClaim(r) {
+    var media = (r.media_urls || []).map(function (m) { return typeof m === "string" ? { path: m, kind: "image" } : m; });
     return { id: r.id, userId: r.user_id, contractId: r.contract_id, vehicleId: r.vehicle_id,
       type: r.type, description: r.description, location: r.location, status: claimStatusLabel(r.status),
-      photos: (r.media_urls || []).length, updates: r.updates || [], createdAt: r.created_at };
+      lat: r.latitude, lng: r.longitude, media: media, photos: media.length,
+      updates: r.updates || [], createdAt: r.created_at };
   }
-  function nPayment(r) { return { id: r.id, contractId: r.contract_id, method: r.method || r.provider, amount: Number(r.amount), status: r.status, createdAt: r.created_at }; }
-  function nNotif(r) { return { id: r.id, userId: r.user_id, title: r.title, body: r.body, icon: r.icon, read: r.read, createdAt: r.created_at }; }
+  function nPayment(r) { return { id: r.id, contractId: r.contract_id, method: r.method || r.provider, amount: Number(r.amount), status: r.status === "success" || r.status === "paid" ? "réussi" : r.status, createdAt: r.paid_at || r.created_at }; }
+  function nNotif(r) { return { id: r.id, userId: r.user_id, title: r.title, body: r.body, icon: r.icon, link: (r.data && r.data.link) || "", read: r.read, createdAt: r.created_at }; }
   function claimStatusLabel(s) {
     return ({ received: "Déclaration reçue", reviewing: "En cours d'expertise", expert_assigned: "Expert mandaté",
       approved: "Approuvé", rejected: "Rejeté", paid: "Indemnisé", closed: "Clôturé" })[s] || s;
   }
-  function slugToCompanyId(slug) {
-    var c = (DB.db.companies || []).filter(function (x) { return x.slug === slug; })[0];
-    return c ? c.id : null;
+
+  // Vérification publique d'un contrat (mode démo)
+  function demoVerify(num, token) {
+    var c = demo.contractByNumber(num);
+    if (!c || c.verifyToken !== String(token || "").trim().toUpperCase()) return null;
+    var v = demo.vehicle(c.vehicleId) || {};
+    var u = demo.userById(c.userId) || {};
+    return { valid: new Date(c.endDate) >= new Date() && c.status === "active",
+      contract_number: c.number, insurer: c.insurer, coverage_name: c.coverageName,
+      insured_name: u.name, vehicle: ((v.brand || "") + " " + (v.model || "")).trim(), plate: v.plate,
+      start_date: c.startDate, end_date: c.endDate, status: c.status };
   }
 
-  // =========================================================== DÉMO (fallback)
+  // =========================================================== DÉMO (repli)
   function demoLayer() {
     demo.init();
+    function me() { return demo.currentUser(); }
     return {
       mode: "demo",
       db: demo.db,
-      bootstrap: function () { demo.init(); this.db = demo.db; return Promise.resolve(); },
-      bootstrapAdmin: function () { demo.init(); this.db = demo.db; return Promise.resolve(); },
-      currentUser: function () { return demo.currentUser(); },
-      vehicles: function (uid) { return demo.vehicles(uid); },
+      bootstrap: function () { demo.init(); this.db = demo.db; return R(); },
+      bootstrapAdmin: function () { demo.init(); this.db = demo.db; return R(); },
+      currentUser: function () { return me(); },
+      vehicles: function () { return demo.vehicles(); },
       vehicle: function (id) { return demo.vehicle(id); },
-      contracts: function (uid) { return demo.contracts(uid); },
-      payments: function (uid) { return demo.payments(uid); },
-      claims: function (uid) { return demo.claims(uid); },
-      notifications: function (uid) { return demo.notifications(uid); },
-      markAllRead: function () { demo.markAllRead(); return Promise.resolve(); },
-      login: function (id, pw) { return Promise.resolve(demo.login(id, pw)); },
-      register: function (d) { return Promise.resolve(demo.register(d)); },
-      loginDemo: function () { demo.loginDemo(); return Promise.resolve(demo.currentUser()); },
-      logout: function () { demo.logout(); return Promise.resolve(); },
-      addVehicle: function (d) { return Promise.resolve(demo.addVehicle(d)); },
-      removeVehicle: function (id) { demo.removeVehicle(id); return Promise.resolve(); },
-      createContract: function (offer, vId, method) { return Promise.resolve(demo.createContract(offer, vId, method)); },
-      renewContract: function (id) { return Promise.resolve(demo.renewContract(id)); },
-      addClaim: function (d) { return Promise.resolve(demo.addClaim(d)); },
-      updateProfile: function (d) { var u = demo.currentUser(); if (u) { u.name = d.name; u.email = d.email; u.phone = d.phone; demo._save(); } return Promise.resolve(u); },
-      reset: function () { demo.reset(); this.db = demo.db; return Promise.resolve(); },
-      adminStats: function () { return Promise.resolve(demo.adminStats()); },
+      contracts: function () { return demo.contracts(); },
+      contract: function (id) { return demo.contracts().filter(function (c) { return c.id === id; })[0] || null; },
+      payments: function () { return demo.payments(); },
+      claims: function () { return demo.claims(); },
+      notifications: function () { return demo.notifications(); },
+      referredUsers: function () { var u = me(); return u ? demo.referredUsers(u.referralCode) : []; },
+      markAllRead: function () { demo.markAllRead(); return R(); },
+
+      /* ---- Connexion ---- */
+      oauthAvailable: false,
+      login: function (id, pw) { return R(demo.login(id, pw)); },
+      register: function (d) { return R(demo.register(d)); },
+      loginDemo: function () { return R(demo.loginDemo()); },
+      signInWithProvider: function () { return R({ error: "La connexion Google / Apple est disponible sur le site en production." }); },
+      verifySecondFactor: function (pending, code) {
+        var u = demo.userById(pending && pending.userId);
+        if (!u || !u.twoFactor || !u.twoFactor.enabled) return R({ error: "Session expirée : reconnectez-vous." });
+        return global.TOTP.verify(u.twoFactor.secret, code).then(function (ok) {
+          return ok ? { user: demo.completeLogin(u.id) } : { error: BAD_CODE };
+        });
+      },
+      logout: function () { demo.logout(); return R(); },
+
+      /* ---- Double authentification (TOTP) ---- */
+      twoFactorEnabled: function () { var u = me(); return !!(u && u.twoFactor && u.twoFactor.enabled); },
+      twoFactorStart: function () {
+        var secret = global.TOTP.randomSecret();
+        return R({ secret: secret, uri: global.TOTP.uri(secret, me().email) });
+      },
+      twoFactorConfirm: function (state, code) {
+        return global.TOTP.verify(state.secret, code).then(function (ok) {
+          if (!ok) return { error: BAD_CODE };
+          demo.setTwoFactor({ enabled: true, secret: state.secret });
+          return { ok: true };
+        });
+      },
+      twoFactorDisable: function (code) {
+        var u = me();
+        if (!u || !u.twoFactor || !u.twoFactor.enabled) return R({ ok: true });
+        return global.TOTP.verify(u.twoFactor.secret, code).then(function (ok) {
+          if (!ok) return { error: BAD_CODE };
+          demo.setTwoFactor({ enabled: false });
+          return { ok: true };
+        });
+      },
+
+      /* ---- Profil ---- */
+      updateProfile: function (d) { return R(demo.updateProfile(d)); },
+      updatePrefs: function (p) { return R(demo.updatePrefs(p)); },
+
+      /* ---- Véhicules, contrats, sinistres ---- */
+      ocrVehicleCard: function () { return R(null); },
+      addVehicle: function (d) { return R(demo.addVehicle(d)); },
+      removeVehicle: function (id) {
+        var r = demo.removeVehicle(id);
+        return r && r.error ? Promise.reject(new Error(r.error)) : R();
+      },
+      createContract: function (offer, vId, method) { return R(demo.createContract(offer, vId, method)); },
+      renewContract: function (id, method) { return R(demo.renewContract(id, method)); },
+      addClaim: function (d) { return R(demo.addClaim(d)); },
+
+      reset: function () { demo.reset(); this.db = demo.db; return R(); },
+      adminStats: function () { return R(demo.adminStats()); },
       contractByNumber: function (n) { return demo.contractByNumber(n); },
-      verifyContract: function (num, token) {
-        var c = demo.contractByNumber(num);
-        if (!c || c.verifyToken !== (token || "").toUpperCase()) return Promise.resolve(null);
-        var v = demo.vehicle(c.vehicleId) || {};
-        var u = (demo.db.users.filter(function (x) { return x.id === c.userId; })[0]) || {};
-        return Promise.resolve({ valid: new Date(c.endDate) >= new Date() && c.status === "active",
-          contract_number: c.number, insurer: c.insurer, coverage_name: c.coverageName,
-          insured_name: u.name, vehicle: (v.brand || "") + " " + (v.model || ""), plate: v.plate,
-          end_date: c.endDate, status: c.status });
-      }
+      verifyContract: function (num, token) { return R(demoVerify(num, token)); }
     };
   }
 
   // ====================================================== SUPABASE (production)
   function supaLayer() {
     var sb = function () { return SBX.client; };
-    var cache = { user: null, users: [], vehicles: [], contracts: [], payments: [], claims: [], notifications: [], companies: [], plans: [] };
+    var cache = { user: null, users: [], vehicles: [], contracts: [], payments: [], claims: [], notifications: [],
+      referrals: [], companies: [], mfa: false };
 
     async function token() { var s = await sb().auth.getSession(); return s.data.session ? s.data.session.access_token : null; }
     async function callFn(name, body, useAuth) {
       var headers = { "Content-Type": "application/json", apikey: global.AC_CONFIG.SUPABASE_ANON_KEY };
       if (useAuth !== false) { var t = await token(); if (t) headers.Authorization = "Bearer " + t; }
       var res = await fetch(SBX.fnUrl + "/" + name, { method: "POST", headers: headers, body: JSON.stringify(body || {}) });
-      return res.json();
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok && !data.error) data.error = "Erreur serveur (" + res.status + ")";
+      return data;
     }
 
     async function loadCompanies() {
@@ -107,6 +170,10 @@
       var r = await sb().from("insurance_companies").select("*").eq("is_active", true);
       cache.companies = r.data || [];
       return cache.companies;
+    }
+    function slugToCompanyId(slug) {
+      var c = cache.companies.filter(function (x) { return x.slug === slug; })[0];
+      return c ? c.id : null;
     }
     async function reload(what) {
       var uid = cache.user ? cache.user.id : null;
@@ -117,7 +184,8 @@
         contracts: function () { return sb().from("contracts").select("*").order("created_at", { ascending: false }); },
         payments: function () { return sb().from("payments").select("*").order("created_at", { ascending: false }); },
         claims: function () { return sb().from("claims").select("*").order("created_at", { ascending: false }); },
-        notifications: function () { return sb().from("notifications").select("*").order("created_at", { ascending: false }); }
+        notifications: function () { return sb().from("notifications").select("*").order("created_at", { ascending: false }); },
+        referrals: function () { return sb().from("referrals").select("*").eq("referrer_id", uid).order("created_at", { ascending: false }); }
       };
       var keys = what ? [what] : Object.keys(tasks);
       await Promise.all(keys.map(async function (k) {
@@ -128,18 +196,31 @@
         else if (k === "payments") cache.payments = rows.map(nPayment);
         else if (k === "claims") cache.claims = rows.map(nClaim);
         else if (k === "notifications") cache.notifications = rows.map(nNotif);
+        else if (k === "referrals") cache.referrals = rows.map(function (x) { return { id: x.id, name: "Filleul", status: x.status, reward: Number(x.reward_amount || 0), createdAt: x.created_at }; });
       }));
     }
     async function loadProfile() {
       var au = await sb().auth.getUser();
       if (!au.data.user) { cache.user = null; return null; }
       var r = await sb().from("users").select("*").eq("id", au.data.user.id).single();
-      cache.user = nUser(r.data) || { id: au.data.user.id, name: au.data.user.email, email: au.data.user.email };
+      cache.user = nUser(r.data, au.data.user.user_metadata) || { id: au.data.user.id, name: au.data.user.email, email: au.data.user.email, prefs: {} };
+      var f = await sb().auth.mfa.listFactors();
+      cache.mfa = !!(f.data && f.data.totp && f.data.totp.length);
       return cache.user;
+    }
+    // Après le mot de passe : un 2e facteur est-il exigé ?
+    async function needsSecondFactor() {
+      var a = await sb().auth.mfa.getAuthenticatorAssuranceLevel();
+      return !!(a.data && a.data.nextLevel === "aal2" && a.data.currentLevel !== "aal2");
+    }
+    async function verifiedFactor() {
+      var f = await sb().auth.mfa.listFactors();
+      return f.data && f.data.totp && f.data.totp[0];
     }
 
     // pipeline d'achat : initiation paiement -> webhook -> contrat (+PDF+notifs)
     async function purchase(params) {
+      await loadCompanies();
       var companyId = slugToCompanyId(params.insurerId) || params.companyId;
       var init = await callFn("cinetpay-initiate", {
         vehicleId: params.vehicleId, companyId: companyId, coverage: params.coverageId,
@@ -147,24 +228,26 @@
       });
       if (init.error) throw new Error(init.error);
       if (init.payment_url && !init.simulated) { global.location.href = init.payment_url; return null; }
-      // mode simulation (clés CinetPay non configurées) : on finalise via webhook
       var hook = await callFn("cinetpay-webhook", { transaction_id: init.transaction_id, simulated: true }, false);
       if (hook.error) throw new Error(hook.error);
       await reload();
       return cache.contracts.filter(function (c) { return c.number === hook.contract_number; })[0] || cache.contracts[0];
     }
 
-    return {
+    var layer = {
       mode: "supabase",
       db: cache,
+      oauthAvailable: true,
       async bootstrap() {
-        await SBX.ready;
+        var ok = await SBX.ready;
+        if (!ok || !SBX.client) return fallbackToDemo();
         await loadProfile();
+        if (cache.user && await needsSecondFactor()) cache.user = null;
         if (cache.user) await reload();
-        this.db = cache;
       },
       async bootstrapAdmin() {
-        await SBX.ready;
+        var ok = await SBX.ready;
+        if (!ok || !SBX.client) return fallbackToDemo();
         await loadProfile();
         await loadCompanies();
         var res = await Promise.all([
@@ -174,27 +257,31 @@
           sb().from("vehicles").select("*")
         ]);
         cache.contracts = (res[0].data || []).map(function (x) { return nContract(x, cache.companies); });
-        cache.users = (res[1].data || []).map(nUser);
+        cache.users = (res[1].data || []).map(function (u) { return nUser(u); });
         cache.claims = (res[2].data || []).map(nClaim);
         cache.vehicles = (res[3].data || []).map(nVehicle);
-        this.db = cache;
       },
       currentUser() { return cache.user; },
       vehicles() { return cache.vehicles; },
       vehicle(id) { return cache.vehicles.filter(function (v) { return v.id === id; })[0]; },
       contracts() { return cache.contracts; },
+      contract(id) { return cache.contracts.filter(function (c) { return c.id === id; })[0] || null; },
       payments() { return cache.payments; },
       claims() { return cache.claims; },
       notifications() { return cache.notifications; },
+      referredUsers() { return cache.referrals; },
       async markAllRead() {
         if (!cache.user) return;
         await sb().from("notifications").update({ read: true }).eq("user_id", cache.user.id).eq("read", false);
         cache.notifications.forEach(function (n) { n.read = true; });
       },
+
+      /* ---- Connexion ---- */
       async login(id, pw) {
         var isEmail = id.indexOf("@") > -1;
-        var r = await sb().auth.signInWithPassword(isEmail ? { email: id, password: pw } : { phone: id, password: pw });
+        var r = await sb().auth.signInWithPassword(isEmail ? { email: id, password: pw } : { phone: id.replace(/\s/g, ""), password: pw });
         if (r.error) return { error: r.error.message };
+        if (await needsSecondFactor()) return { pending2fa: true };
         await this.bootstrap();
         return { user: cache.user };
       },
@@ -202,45 +289,109 @@
         var r = await sb().auth.signUp({ email: d.email, password: d.password,
           options: { data: { full_name: d.name, phone: d.phone, referral_code: d.referredBy || null } } });
         if (r.error) return { error: r.error.message };
-        if (!r.data.session) return { error: "Vérifiez votre email pour confirmer votre compte." };
+        if (!r.data.session) return { error: "Vérifiez votre e-mail pour confirmer votre compte." };
         await this.bootstrap();
         return { user: cache.user };
       },
       async loginDemo() { return this.login("demo@amas-assurances.com", "demo"); },
+      async signInWithProvider(provider) {
+        var r = await sb().auth.signInWithOAuth({ provider: provider, options: { redirectTo: SBX.appUrl + "/app.html#dashboard" } });
+        return r.error ? { error: r.error.message } : { redirecting: true };
+      },
+      async verifySecondFactor(pending, code) {
+        var f = await verifiedFactor();
+        if (!f) return { error: "Aucune application d'authentification n'est liée à ce compte." };
+        var v = await sb().auth.mfa.challengeAndVerify({ factorId: f.id, code: String(code || "").replace(/\D/g, "") });
+        if (v.error) return { error: BAD_CODE };
+        await this.bootstrap();
+        return { user: cache.user };
+      },
       async logout() { await sb().auth.signOut(); cache.user = null; },
+
+      /* ---- Double authentification (Supabase MFA) ---- */
+      twoFactorEnabled() { return cache.mfa; },
+      async twoFactorStart() {
+        var r = await sb().auth.mfa.enroll({ factorType: "totp", friendlyName: "Amas Assurances " + Date.now() });
+        if (r.error) throw new Error(r.error.message);
+        return { factorId: r.data.id, secret: r.data.totp.secret, uri: r.data.totp.uri };
+      },
+      async twoFactorConfirm(state, code) {
+        var v = await sb().auth.mfa.challengeAndVerify({ factorId: state.factorId, code: String(code || "").replace(/\D/g, "") });
+        if (v.error) return { error: BAD_CODE };
+        cache.mfa = true;
+        return { ok: true };
+      },
+      async twoFactorDisable(code) {
+        var f = await verifiedFactor();
+        if (!f) { cache.mfa = false; return { ok: true }; }
+        var v = await sb().auth.mfa.challengeAndVerify({ factorId: f.id, code: String(code || "").replace(/\D/g, "") });
+        if (v.error) return { error: BAD_CODE };
+        var u = await sb().auth.mfa.unenroll({ factorId: f.id });
+        if (u.error) return { error: u.error.message };
+        cache.mfa = false;
+        return { ok: true };
+      },
+
+      /* ---- Profil ---- */
+      async updateProfile(d) {
+        var r = await sb().from("users").update({ full_name: d.name, email: d.email, phone: d.phone }).eq("id", cache.user.id).select().single();
+        if (r.error) return { error: r.error.message };
+        cache.user = Object.assign(nUser(r.data), { prefs: cache.user.prefs });
+        return { user: cache.user };
+      },
+      async updatePrefs(p) {
+        var prefs = Object.assign({}, cache.user.prefs || {}, p || {});
+        var r = await sb().auth.updateUser({ data: { prefs: prefs } });
+        if (r.error) throw new Error(r.error.message);
+        cache.user.prefs = prefs;
+        return prefs;
+      },
+
+      /* ---- Véhicules, contrats, sinistres ---- */
+      async ocrVehicleCard(blob) {
+        var r = await callFn("ocr-document", { imageBase64: await toB64(blob), mimeType: blob.type || "image/jpeg", docType: "carte_grise" });
+        if (r.error) throw new Error(r.error);
+        return Object.assign({ simulated: !!r.simulated }, r.fields || {});
+      },
       async addVehicle(d) {
         var row = { user_id: cache.user.id, brand: d.brand, model: d.model, year: d.year, plate: d.plate,
-          vin: d.vin, fiscal_power: d.power, fuel: (d.fuel || "essence").toLowerCase().replace("é", "e"), value: d.value, usage: d.usage };
+          vin: d.vin, fiscal_power: d.power, fuel: String(d.fuel || "essence").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""), value: d.value, usage: d.usage };
         var r = await sb().from("vehicles").insert(row).select().single();
         if (r.error) throw new Error(r.error.message);
         var v = nVehicle(r.data); cache.vehicles.unshift(v); return v;
       },
       async removeVehicle(id) {
-        await sb().from("vehicles").delete().eq("id", id);
+        var r = await sb().from("vehicles").delete().eq("id", id);
+        if (r.error) throw new Error(r.error.message);
         cache.vehicles = cache.vehicles.filter(function (v) { return v.id !== id; });
       },
       async createContract(offer, vehicleId, method) {
         return purchase({ insurerId: offer.insurerId, vehicleId: vehicleId, coverageId: offer.coverageId, months: offer.months, payMethod: method });
       },
-      async renewContract(id) {
+      async renewContract(id, method) {
         var c = cache.contracts.filter(function (x) { return x.id === id; })[0];
         if (!c) return null;
-        return purchase({ insurerId: c.insurerId, vehicleId: c.vehicleId, coverageId: c.coverageId, months: c.months, payMethod: "cinetpay" });
+        return purchase({ insurerId: c.insurerId, vehicleId: c.vehicleId, coverageId: c.coverageId, months: c.months, payMethod: method || "cinetpay" });
       },
+      // Les photos sont envoyées dans le stockage privé « claims/<id utilisateur>/… »
       async addClaim(d) {
-        var row = { user_id: cache.user.id, contract_id: d.contractId, vehicle_id: d.vehicleId || null,
+        var uid = cache.user.id, stamp = Date.now(), media = [];
+        for (var i = 0; i < (d.uploads || []).length; i++) {
+          var f = d.uploads[i];
+          var path = uid + "/" + stamp + "-" + i + "." + (f.ext || "jpg");
+          var up = await sb().storage.from("claims").upload(path, f.blob, { contentType: f.blob.type || "image/jpeg", upsert: false });
+          if (up.error) throw new Error("Envoi de la photo " + (i + 1) + " impossible : " + up.error.message);
+          media.push({ path: path, kind: f.kind || "image", name: f.name || "" });
+        }
+        var row = { user_id: uid, contract_id: d.contractId, vehicle_id: d.vehicleId || null,
           type: d.type, description: d.description, location: d.location,
-          media_urls: Array.from({ length: d.photos || 0 }).map(function (_, i) { return "media_" + i; }) };
+          latitude: d.lat || null, longitude: d.lng || null, media_urls: media };
         var r = await sb().from("claims").insert(row).select().single();
         if (r.error) throw new Error(r.error.message);
         var cl = nClaim(r.data); cache.claims.unshift(cl); return cl;
       },
-      async updateProfile(d) {
-        var r = await sb().from("users").update({ full_name: d.name, email: d.email, phone: d.phone }).eq("id", cache.user.id).select().single();
-        if (!r.error) cache.user = nUser(r.data);
-        return cache.user;
-      },
-      reset() { UI.toast("Réinitialisation indisponible en mode production", "info"); return Promise.resolve(); },
+
+      reset() { return R(); },
       contractByNumber(n) { return cache.contracts.filter(function (c) { return c.number === n; })[0]; },
       async adminStats() {
         var r = await sb().rpc("admin_dashboard_stats");
@@ -249,14 +400,23 @@
           expiring: s.expiring || 0, claims: s.claims || 0, revenueAll: Number(s.revenue_all || 0),
           revenueMonth: Number(s.revenue_month || 0), revenueDay: Number(s.revenue_day || 0), conversion: 38 };
       },
-      async verifyContract(num, token) {
-        var r = await sb().rpc("verify_contract", { p_number: num, p_token: token });
+      async verifyContract(num, tok) {
+        var r = await sb().rpc("verify_contract", { p_number: num, p_token: tok });
         if (r.error || !r.data || !r.data.length) return null;
         return r.data[0];
       }
     };
+
+    // Supabase injoignable : on bascule sur les données locales sans casser l'application
+    function fallbackToDemo() {
+      console.warn("[Amas Assurances] Supabase indisponible : passage en mode démo.");
+      var d = demoLayer();
+      Object.keys(layer).forEach(function (k) { delete layer[k]; });
+      Object.assign(layer, d);
+      return R();
+    }
+    return layer;
   }
 
-  var DB = supaMode ? supaLayer() : demoLayer();
-  global.DB = DB;
+  global.DB = SBX.enabled ? supaLayer() : demoLayer();
 })(window);

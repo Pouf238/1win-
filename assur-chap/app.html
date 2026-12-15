@@ -23,10 +23,14 @@
   <script src="js/pricing.js"></script>
   <script src="js/store.js"></script>
   <script src="js/qr.js"></script>
+  <script src="js/pdf.js"></script>
+  <script src="js/docs.js"></script>
+  <script src="js/totp.js"></script>
   <script src="config.js"></script>
   <script src="js/supabaseClient.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/ai.js"></script>
   <script src="js/app.js"></script>
-  <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}</script>
+  <script>(function(){if(!('serviceWorker' in navigator))return;var f;try{f=window.self!==window.top;}catch(e){f=true;}if(f){if(navigator.serviceWorker.getRegistrations)navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});}).catch(function(){});return;}navigator.serviceWorker.register('sw.js').catch(function(){});})();</script>
 </body>
 </html>

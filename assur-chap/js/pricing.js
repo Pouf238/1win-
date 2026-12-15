@@ -62,7 +62,7 @@
     var dur = DURATIONS.filter(function (d) { return d.months === months; })[0] || DURATIONS[3];
     var base = annualBase(vehicle, coverageId);
     var cov = COVERAGES[coverageId];
-    var offers = INSURERS.map(function (ins) {
+    var offers = allInsurers().map(function (ins) {
       var annual = base * ins.mult;
       var price = Math.round(annual * (months / 12) * dur.surcharge / 100) * 100;
       // Score IA : qualité de couverture vs prix (plus haut = meilleur rapport)
@@ -79,6 +79,13 @@
     return offers;
   }
 
+  // Catalogue complet : partenaires d'origine + assureurs ajoutés par l'administrateur
+  function allInsurers() {
+    var extra = (global.Store && global.Store.db && global.Store.db.insurers) || [];
+    return INSURERS.concat(extra);
+  }
+  function insurer(id) { return allInsurers().filter(function (i) { return i.id === id; })[0] || null; }
+
   function sortOffers(offers, mode) {
     var a = offers.slice();
     if (mode === "coverage") a.sort(function (x, y) { return y.rating - x.rating || x.price - y.price; });
@@ -88,7 +95,7 @@
   }
 
   global.PRICING = {
-    COVERAGES: COVERAGES, INSURERS: INSURERS, DURATIONS: DURATIONS,
+    COVERAGES: COVERAGES, INSURERS: INSURERS, DURATIONS: DURATIONS, allInsurers: allInsurers, insurer: insurer,
     computeQuotes: computeQuotes, sortOffers: sortOffers,
     annualBase: annualBase, franchise: franchise
   };

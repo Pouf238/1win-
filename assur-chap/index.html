@@ -29,11 +29,11 @@
         <a href="#partners" data-i18n="nav.partners">Partenaires</a>
       </nav>
       <div class="nav-actions">
-        <button class="btn btn-ghost btn-icon btn-sm" id="langBtn" title="Langue / Language"></button>
-        <button class="btn btn-ghost btn-icon btn-sm" id="themeBtn" title="Thème"></button>
+        <button class="btn btn-ghost btn-icon btn-sm" id="langBtn" type="button" data-i18n-title="ui.lang" title="English version" aria-label="English version"></button>
+        <button class="btn btn-ghost btn-icon btn-sm" id="themeBtn" type="button" data-i18n-title="ui.theme" title="Thème clair / sombre" aria-label="Thème clair / sombre"></button>
         <a href="app.html#login" class="btn btn-ghost btn-sm hide-sm" data-i18n="nav.login">Se connecter</a>
         <a href="app.html#signup" class="btn btn-accent btn-sm" data-i18n="nav.cta">Demander un devis</a>
-        <button class="btn btn-ghost btn-icon btn-sm nav-toggle" id="menuBtn"></button>
+        <button class="btn btn-ghost btn-icon btn-sm nav-toggle" id="menuBtn" type="button" data-i18n-title="ui.menu" title="Menu" aria-label="Menu"></button>
       </div>
     </div>
   </header>
@@ -76,11 +76,11 @@
               <div class="ps-row" style="margin-top:6px"><b>NSIA Assurances</b><span class="badge badge-success"><span class="dot"></span>-18%</span></div>
               <div style="height:7px;background:var(--bg-alt);border-radius:99px;margin-top:10px;overflow:hidden"><span style="display:block;height:100%;width:82%;background:var(--accent)"></span></div>
             </div>
-            <button class="btn btn-accent btn-block" style="margin-top:16px">Payer & recevoir le contrat</button>
+            <a href="app.html#demo" class="btn btn-accent btn-block" style="margin-top:16px" data-i18n="mock.pay">Essayer la démo</a>
           </div>
         </div>
         <div class="float-badge b1"><span class="ico" style="background:var(--accent-50);color:var(--accent-600)" data-ic="bolt"></span> 2 min 14s</div>
-        <div class="float-badge b2"><span class="ico" style="background:var(--success-bg);color:var(--success)" data-ic="checkCircle"></span> Contrat émis</div>
+        <div class="float-badge b2"><span class="ico" style="background:var(--success-bg);color:var(--success)" data-ic="checkCircle"></span> <span data-i18n="mock.issued">Contrat émis</span></div>
       </div>
     </div>
   </section>
@@ -88,7 +88,7 @@
   <!-- TRUST -->
   <section class="trust" id="partners">
     <div class="container trust-inner">
-      <span class="muted" style="font-size:.82rem;font-weight:600">Nos assureurs partenaires</span>
+      <span class="muted" style="font-size:.82rem;font-weight:600" data-i18n="partners.label">Nos assureurs partenaires</span>
       <span class="ins">NSIA</span><span class="ins">SUNU</span><span class="ins">Saham</span>
       <span class="ins">AXA</span><span class="ins">Allianz</span><span class="ins">Sanlam</span>
     </div>
@@ -110,7 +110,7 @@
   <section class="section" id="features">
     <div class="container">
       <div class="sec-head">
-        <span class="eyebrow">Plateforme</span>
+        <span class="eyebrow" data-i18n="feat.eyebrow">Plateforme</span>
         <h2 data-i18n="feat.title">Tout ce qu'il faut, au même endroit</h2>
         <p data-i18n="feat.sub">Une plateforme pensée pour la rapidité, la transparence et la tranquillité d'esprit.</p>
       </div>
@@ -122,7 +122,7 @@
   <section class="section how" id="how">
     <div class="container">
       <div class="sec-head">
-        <span class="eyebrow">Simple & rapide</span>
+        <span class="eyebrow" data-i18n="how.eyebrow">Simple & rapide</span>
         <h2 data-i18n="how.title">Souscrire n'a jamais été aussi simple</h2>
       </div>
       <div class="how-grid">
@@ -138,12 +138,12 @@
   <section class="section" id="pricing">
     <div class="container">
       <div class="sec-head">
-        <span class="eyebrow">Tarifs flexibles</span>
-        <h2>Payez seulement la durée qu'il vous faut</h2>
-        <p>1, 3, 6 ou 12 mois. Calcul automatique selon votre véhicule et votre usage.</p>
+        <span class="eyebrow" data-i18n="pricing.eyebrow">Tarifs flexibles</span>
+        <h2 data-i18n="pricing.title">Payez seulement la durée qu'il vous faut</h2>
+        <p data-i18n="pricing.sub">1, 3, 6 ou 12 mois. Calcul automatique selon votre véhicule et votre usage.</p>
       </div>
-      <div class="grid" style="grid-template-columns:repeat(4,1fr)" id="durationGrid"></div>
-      <p class="center muted" style="margin-top:18px;font-size:.86rem">Estimations indicatives · le tarif exact dépend de votre véhicule et de l'assureur choisi.</p>
+      <div class="grid duration-grid" id="durationGrid"></div>
+      <p class="center muted" style="margin-top:18px;font-size:.86rem" data-i18n="pricing.note">Estimations indicatives · le tarif exact dépend de votre véhicule et de l'assureur choisi.</p>
     </div>
   </section>
 
@@ -167,13 +167,13 @@
           <a href="index.html" class="logo" aria-label="Amas Assurances — accueil"><img class="logo-img on-light" src="assets/logo.png" alt="Amas Assurances" width="1214" height="476" /><img class="logo-img on-dark" src="assets/logo-white.png" alt="" aria-hidden="true" width="1214" height="476" /></a>
           <p class="soft" style="margin-top:14px;max-width:34ch" data-i18n="footer.tag">L'assurance auto digitale de l'Afrique francophone.</p>
         </div>
-        <div><h4>Produit</h4><a href="#features">Fonctionnalités</a><a href="#how">Comment ça marche</a><a href="#pricing">Tarifs</a><a href="verify.html">Vérifier un contrat</a></div>
-        <div><h4>Espace</h4><a href="app.html#login">Connexion client</a><a href="app.html#signup">Créer un compte</a><a href="admin.html">Espace administrateur</a><a href="app.html#agent">Espace agent</a></div>
-        <div><h4>Contact</h4><a href="#">support@amas-assurances.com</a><a href="#">WhatsApp</a><a href="#">+225 07 00 00 00</a></div>
+        <div><h4 data-i18n="footer.product">Produit</h4><a href="#features" data-i18n="nav.features">Fonctionnalités</a><a href="#how" data-i18n="nav.how">Comment ça marche</a><a href="#pricing" data-i18n="nav.pricing">Tarifs</a><a href="verify.html" data-i18n="footer.verify">Vérifier un contrat</a></div>
+        <div><h4 data-i18n="footer.space">Espace</h4><a href="app.html#login" data-i18n="footer.clientLogin">Connexion client</a><a href="app.html#signup" data-i18n="footer.signup">Créer un compte</a><a href="admin.html" data-i18n="footer.admin">Espace administrateur</a><a href="app.html#agent" data-i18n="footer.agent">Espace agent</a></div>
+        <div><h4 data-i18n="footer.contact">Contact</h4><a href="mailto:support@amas-assurances.com" data-ext="mail">support@amas-assurances.com</a><a href="https://wa.me/2250700000000" data-ext="wa" target="_blank" rel="noopener">WhatsApp</a><a href="tel:+2250700000000" data-ext="tel">+225 07 00 00 00</a></div>
       </div>
       <div class="footer-bottom">
-        <span>© <span id="year"></span> Amas Assurances. Tous droits réservés.</span>
-        <span>Démo / MVP — données simulées</span>
+        <span>© <span id="year"></span> Amas Assurances. <span data-i18n="footer.rights">Tous droits réservés.</span></span>
+        <span data-i18n="footer.demo">Démo / MVP — données simulées</span>
       </div>
     </div>
   </footer>
@@ -181,7 +181,8 @@
   <script src="js/i18n.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/pricing.js"></script>
+  <script src="js/qr.js"></script>
   <script src="js/landing.js"></script>
-  <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){});}</script>
+  <script>(function(){if(!('serviceWorker' in navigator))return;var f;try{f=window.self!==window.top;}catch(e){f=true;}if(f){if(navigator.serviceWorker.getRegistrations)navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister();});}).catch(function(){});return;}navigator.serviceWorker.register('sw.js').catch(function(){});})();</script>
 </body>
 </html>

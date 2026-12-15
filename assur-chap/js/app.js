@@ -1,5 +1,8 @@
 /* ==========================================================================
    Amas Assurances — Application client (SPA)
+   Chaque bouton déclenche une action réelle : appareil photo et lecture de la
+   carte grise par l'IA, attestation PDF avec QR code, double authentification,
+   photos de sinistre, reçus, parrainage, assistant IA…
    ========================================================================== */
 (function () {
   "use strict";
@@ -8,267 +11,394 @@
   var I = UI.icon, esc = UI.escapeHtml, fcfa = UI.fcfa, fdate = UI.fdate;
   var root = document.getElementById("root");
 
-  // Wizard draft (souscription)
-  var wiz = null;
-  function newWiz() { return { step: 0, vehicleId: null, coverageId: "tiers_plus", months: 12, sort: "ai", offer: null, payMethod: "orange" }; }
+  var wiz = null;                       // souscription en cours
+  var pending2fa = null;                // connexion en attente du code à 6 chiffres
+  var afterLogin = null;                // page demandée avant la connexion
+  var chat = { turns: [], busy: false, controller: null, aiOff: false, gen: 0 };
+
+  var METHODS = [
+    ["orange", "Orange Money", "#ff6600", "mm"], ["mtn", "MTN MoMo", "#ffcc00", "mm"], ["moov", "Moov Money", "#00a0e3", "mm"],
+    ["wave", "Wave", "#1dc9ff", "mm"], ["visa", "Visa", "#1a1f71", "card"], ["mastercard", "Mastercard", "#eb001b", "card"]
+  ];
+  function method(id) { return METHODS.filter(function (m) { return m[0] === id; })[0] || METHODS[0]; }
+  function newWiz() { return { step: 0, vehicleId: null, coverageId: "tiers_plus", months: 12, sort: "ai", offer: null, payMethod: "orange", payNumber: null }; }
+  function errMsg(e) { return (e && e.message) || "Une erreur est survenue. Réessayez."; }
+  function fail(e) { UI.toast(errMsg(e), "error"); }
+  function aiError(e) { return e && e.code === "cancelled" ? "" : errMsg(e); }
+  function busy(btn, on, html) {
+    if (!btn) return;
+    if (on) { btn._html = btn.innerHTML; btn.classList.add("is-loading"); btn.disabled = true; if (html) btn.innerHTML = html; }
+    else { btn.classList.remove("is-loading"); btn.disabled = false; if (btn._html != null) btn.innerHTML = btn._html; }
+  }
+  function spin(label) { return '<span class="spinner" aria-hidden="true"></span>' + (label ? " " + label : ""); }
+  function insurerOf(c) { return PRICING.insurer(c.insurerId) || { accent: "#1B42A1", name: c.insurer }; }
+  function firstName(u) { return String((u && u.name) || "").split(" ")[0]; }
+  function initials(name) { return (name || "?").split(" ").filter(Boolean).map(function (w) { return w[0]; }).slice(0, 2).join("").toUpperCase(); }
+  function digits(s) { return String(s || "").replace(/\D/g, ""); }
 
   /* ---------------------------------------------------------------- Router */
+  function parseHash() {
+    var h = location.hash.replace(/^#/, ""), q = "", i = h.indexOf("?");
+    if (i > -1) { q = h.slice(i + 1); h = h.slice(0, i); }
+    var parts = h.split("/"), query = {};
+    q.split("&").forEach(function (kv) {
+      if (!kv) return;
+      var p = kv.split("=");
+      try { query[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || "").replace(/\+/g, " ")); } catch (e) { /* ignoré */ }
+    });
+    var param = null;
+    try { param = parts[1] ? decodeURIComponent(parts[1]) : null; } catch (e) { param = parts[1]; }
+    return { route: parts[0] || "", param: param, query: query };
+  }
   function nav(hash) { if (location.hash === hash) render(); else location.hash = hash; }
   window.addEventListener("hashchange", render);
 
   function render() {
-    var h = location.hash.replace(/^#/, "") || "login";
+    var r = parseHash();
     var user = DB.currentUser();
+    if (pending2fa && !user) return viewTwoFactor();
+    if (r.route === "demo") return user ? nav("#dashboard") : startDemo();
+    if (r.route === "" || r.route === "login") return user ? nav("#dashboard") : viewAuth("login", r);
+    if (r.route === "signup") return user ? nav("#dashboard") : viewAuth("signup", r);
+    if (r.route === "agent") return user ? nav("#dashboard") : viewAuth("login", r, true);
+    if (!user) { afterLogin = location.hash; return viewAuth("login", r); }
 
-    // Public auth routes
-    if (h === "login") return user ? nav("#dashboard") : viewAuth("login");
-    if (h === "signup") return user ? nav("#dashboard") : viewAuth("signup");
-    if (h === "agent") return user ? nav("#dashboard") : viewAuth("login");
-    if (h === "demo") { DB.loginDemo().then(function () { nav("#dashboard"); }); return; }
-
-    if (!user) return viewAuth("login");
-
-    var route = h.split("/")[0];
-    var param = h.split("/")[1];
-    switch (route) {
+    switch (r.route) {
       case "dashboard": return viewDashboard(user);
-      case "vehicles": return viewVehicles(user);
+      case "vehicles": return viewVehicles();
       case "vehicle-add": return viewVehicleAdd();
-      case "quote": return viewQuote(user);
-      case "contracts": return viewContracts(user);
-      case "contract": return viewContract(param);
-      case "claims": return viewClaims(user);
-      case "claim-new": return viewClaimNew(user);
-      case "assistant": return viewAssistant();
+      case "quote": return viewQuote();
+      case "contracts": return viewContracts();
+      case "contract": return viewContract(r.param, r.query);
+      case "claims": return viewClaims();
+      case "claim-new": return viewClaimNew(r.query);
+      case "payments": return viewPayments();
+      case "assistant": return viewAssistant(user);
       case "referral": return viewReferral(user);
-      case "notifications": return viewNotifications(user);
+      case "notifications": return viewNotifications();
       case "profile": return viewProfile(user);
       default: return viewDashboard(user);
     }
+  }
+
+  // Résultat d'une connexion (mot de passe, démo, 2FA ou inscription)
+  function handleLogin(r, welcome) {
+    if (!r) return false;
+    if (r.error) { UI.toast(r.error, "error"); return false; }
+    if (r.pending2fa) { pending2fa = r; render(); return true; }
+    pending2fa = null;
+    UI.toast(welcome || ("Bon retour, " + firstName(r.user || DB.currentUser()) + " !"), "success");
+    var target = afterLogin && !/^#(login|signup|agent|demo)?(\?.*)?$/.test(afterLogin) ? afterLogin : "#dashboard";
+    afterLogin = null;
+    nav(target);
+    return true;
+  }
+  function startDemo() {
+    root.innerHTML = '<div class="boot">' + spin() + '<span>Ouverture du compte de démonstration…</span></div>';
+    DB.loginDemo().then(function (r) { if (!handleLogin(r, "Bienvenue dans la démo, " + firstName(r && r.user) + " !")) nav("#login"); },
+      function (e) { fail(e); nav("#login"); });
+  }
+  function logout() {
+    DB.logout().then(function () {
+      wiz = null; chat.turns = []; pending2fa = null;
+      UI.toast("Vous êtes déconnecté", "info");
+      nav("#login");
+    }, fail);
   }
 
   /* ------------------------------------------------------------------ Shell */
   var NAVS = [
     { key: "dashboard", icon: "home", label: "Accueil" },
     { key: "vehicles", icon: "car", label: "Véhicules" },
-    { key: "quote", icon: "plus", label: "Devis" },
+    { key: "quote", icon: "plus", label: "Devis", pill: "3 min" },
     { key: "contracts", icon: "file", label: "Contrats" },
     { key: "claims", icon: "warning", label: "Sinistres" },
-    { key: "assistant", icon: "robot", label: "Assistant IA" },
-    { key: "referral", icon: "gift", label: "Parrainage" }
+    { key: "payments", icon: "wallet", label: "Paiements" },
+    { key: "assistant", icon: "robot", label: "Assistant IA" }
   ];
+  var MORE = [{ key: "referral", icon: "gift", label: "Parrainage" }, { key: "profile", icon: "settings", label: "Profil" }];
 
+  function sideLink(n, active) {
+    return '<a class="side-link ' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '">' + I(n.icon, 20) + "<span>" + n.label + "</span>" +
+      (n.pill ? '<span class="pill">' + n.pill + "</span>" : "") + "</a>";
+  }
   function shell(opts) {
     var user = DB.currentUser();
     var active = opts.active;
     var unread = DB.notifications().filter(function (n) { return !n.read; }).length;
-    var sideLinks = NAVS.map(function (n) {
-      return '<a class="side-link ' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '">' +
-        I(n.icon, 20) + "<span>" + n.label + "</span>" +
-        (n.key === "quote" ? '<span class="pill">3 min</span>' : "") + "</a>";
-    }).join("");
-
+    var pro = user.role === "admin" || user.role === "agent";
     var bottomItems = [
-      { key: "dashboard", icon: "home", label: "Accueil" },
-      { key: "contracts", icon: "file", label: "Contrats" },
-      { key: "quote", icon: "plus", label: "Devis", fab: true },
-      { key: "claims", icon: "warning", label: "Sinistres" },
-      { key: "assistant", icon: "robot", label: "Assistant" }
+      { key: "dashboard", icon: "home", label: "Accueil" }, { key: "contracts", icon: "file", label: "Contrats" }, { fab: true },
+      { key: "claims", icon: "warning", label: "Sinistres" }, { key: "assistant", icon: "robot", label: "Assistant" }
     ];
-    var bottom = bottomItems.map(function (n) {
-      if (n.fab) return '<a href="#quote" style="visibility:hidden">·</a>';
-      return '<a class="' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '">' + I(n.icon, 22) + "<span>" + n.label + "</span></a>";
-    }).join("");
-
     root.innerHTML =
       '<div class="app">' +
-        '<aside class="sidebar">' +
-          UI.logo("#dashboard") +
-          sideLinks +
-          '<div class="side-sep"></div>' +
-          '<a class="side-link" href="#referral">' + I("gift", 20) + "Parrainage</a>" +
-          '<a class="side-link" href="#profile">' + I("settings", 20) + "Profil</a>" +
-          '<div class="side-foot">' +
-            '<div class="side-sep"></div>' +
-            '<div class="row" style="padding:8px 10px"><span class="avatar">' + initials(user.name) + '</span>' +
-            '<div style="min-width:0"><div style="font-weight:600;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(user.name) + '</div><div class="muted" style="font-size:.78rem">' + esc(user.email) + '</div></div></div>' +
-            '<button class="side-link" id="logoutBtn">' + I("logout", 20) + "Déconnexion</button>" +
+        '<aside class="sidebar">' + UI.logo("#dashboard") +
+          NAVS.map(function (n) { return sideLink(n, active); }).join("") +
+          '<div class="side-sep"></div>' + MORE.map(function (n) { return sideLink(n, active); }).join("") +
+          (pro ? '<a class="side-link" href="admin.html">' + I("chart", 20) + "<span>Espace pro</span></a>" : "") +
+          '<div class="side-foot"><div class="side-sep"></div>' +
+            '<a class="side-user" href="#profile"><span class="avatar">' + esc(initials(user.name)) + '</span>' +
+            '<span class="su-txt"><span class="su-name">' + esc(user.name) + '</span><span class="su-mail">' + esc(user.email) + '</span></span></a>' +
+            '<button class="side-link" type="button" data-logout>' + I("logout", 20) + "<span>Déconnexion</span></button>" +
           '</div>' +
         '</aside>' +
         '<div class="main">' +
           '<header class="topbar">' +
-            '<button class="icon-btn show-mobile-only" id="mLogo" style="display:none">' + I("shield", 22) + '</button>' +
+            '<button class="icon-btn only-mobile" type="button" id="menuBtn" aria-label="Menu">' + I("menu", 22) + '</button>' +
             '<h1>' + esc(opts.title) + "</h1>" +
             '<div class="spacer"></div>' +
-            '<button class="icon-btn" id="langBtn" title="Langue"><span style="font-size:.78rem;font-weight:700">' + I18N.t("lang") + '</span></button>' +
-            '<button class="icon-btn" id="themeBtn" title="Thème">' + I(UI.Theme.get() === "dark" ? "sun" : "moon", 20) + '</button>' +
-            '<button class="icon-btn" id="notifBtn" title="Notifications">' + I("bell", 20) + (unread ? '<span class="ndot"></span>' : "") + '</button>' +
-            '<a class="icon-btn show-desktop" href="#profile" title="Profil"><span class="avatar" style="width:32px;height:32px;font-size:.78rem">' + initials(user.name) + '</span></a>' +
+            '<button class="icon-btn" type="button" id="themeBtn" aria-label="Changer de thème" title="Thème clair / sombre">' + I(UI.Theme.get() === "dark" ? "sun" : "moon", 20) + '</button>' +
+            '<a class="icon-btn" href="#notifications" aria-label="Notifications" title="Notifications">' + I("bell", 20) + (unread ? '<span class="ndot"></span>' : "") + '</a>' +
+            '<a class="icon-btn" href="#profile" aria-label="Mon profil" title="Profil"><span class="avatar" style="width:32px;height:32px;font-size:.78rem">' + esc(initials(user.name)) + '</span></a>' +
           '</header>' +
           '<main class="page">' + opts.content + "</main>" +
         '</div>' +
       '</div>' +
-      '<nav class="bottomnav">' + bottom + "</nav>" +
-      '<a class="fab" href="#quote" title="Nouveau devis">' + I("plus", 26) + "</a>";
+      '<nav class="bottomnav">' + bottomItems.map(function (n) {
+        if (n.fab) return '<span class="bn-gap" aria-hidden="true"></span>';
+        return '<a class="' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '">' + I(n.icon, 22) + "<span>" + n.label + "</span></a>";
+      }).join("") + "</nav>" +
+      '<a class="fab" href="#quote" aria-label="Nouveau devis" title="Nouveau devis">' + I("plus", 26) + "</a>";
 
-    // bindings
-    var lo = document.getElementById("logoutBtn");
-    if (lo) lo.addEventListener("click", function () { DB.logout(); UI.toast("Déconnecté", "info"); nav("#login"); });
+    root.querySelectorAll("[data-logout]").forEach(function (b) { b.addEventListener("click", logout); });
     document.getElementById("themeBtn").addEventListener("click", function () { UI.Theme.toggle(); render(); });
-    document.getElementById("langBtn").addEventListener("click", function () { I18N.toggle(); render(); });
-    document.getElementById("notifBtn").addEventListener("click", function () { nav("#notifications"); });
+    document.getElementById("menuBtn").addEventListener("click", function () { mobileMenu(active, pro); });
     if (opts.onMount) opts.onMount();
     window.scrollTo(0, 0);
   }
+  function mobileMenu(active, pro) {
+    UI.modal({
+      title: "Menu",
+      body: '<nav class="menu-list">' + NAVS.concat(MORE).concat([{ key: "notifications", icon: "bell", label: "Notifications" }]).map(function (n) {
+        return '<a class="side-link ' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '" data-close>' + I(n.icon, 20) + "<span>" + n.label + "</span></a>";
+      }).join("") + (pro ? '<a class="side-link" href="admin.html">' + I("chart", 20) + "<span>Espace pro</span></a>" : "") +
+        '<div class="side-sep"></div><button class="side-link" type="button" data-close data-logout>' + I("logout", 20) + "<span>Déconnexion</span></button></nav>",
+      onMount: function (bd) { bd.querySelector("[data-logout]").addEventListener("click", logout); }
+    });
+  }
 
-  function initials(name) { return (name || "?").split(" ").map(function (w) { return w[0]; }).slice(0, 2).join("").toUpperCase(); }
-
-  /* --------------------------------------------------------------- Auth view */
-  function viewAuth(mode) {
-    var isSignup = mode === "signup";
+  /* --------------------------------------------------------------- Connexion */
+  function authLayout(inner) {
     root.innerHTML =
       '<div class="auth-wrap">' +
         '<aside class="auth-aside">' +
           '<div class="a-top">' + UI.logo("index.html", true) + '</div>' +
           '<div class="a-mid"><h2>L\'assurance auto, simple et instantanée.</h2>' +
-            '<p>Souscrivez en moins de 3 minutes, payez par Mobile Money et recevez votre contrat immédiatement.</p>' +
-            '<div class="auth-feat"><span class="ic-c">' + I("bolt", 18) + '</span> Devis en temps réel</div>' +
+            '<p>Souscrivez en moins de 3 minutes, payez par Mobile Money et recevez votre attestation immédiatement.</p>' +
+            '<div class="auth-feat"><span class="ic-c">' + I("camera", 18) + '</span> Carte grise lue par l\'IA</div>' +
             '<div class="auth-feat"><span class="ic-c">' + I("wallet", 18) + '</span> Orange Money, Wave, MTN, carte…</div>' +
-            '<div class="auth-feat"><span class="ic-c">' + I("file", 18) + '</span> Contrat PDF avec QR code sécurisé</div>' +
+            '<div class="auth-feat"><span class="ic-c">' + I("file", 18) + '</span> Attestation PDF avec QR code vérifiable</div>' +
           '</div>' +
-          '<div class="a-bot muted" style="color:rgba(255,255,255,.7);font-size:.84rem">© ' + new Date().getFullYear() + ' Amas Assurances</div>' +
+          '<div class="a-bot" style="color:rgba(255,255,255,.7);font-size:.84rem">© ' + new Date().getFullYear() + ' Amas Assurances</div>' +
         '</aside>' +
         '<main class="auth-main"><div class="auth-card">' +
-          '<div class="auth-logo">' + UI.logo("index.html") + '</div>' +
-          '<div class="segment" style="margin-bottom:22px"><button data-m="login" class="' + (!isSignup ? "is-active" : "") + '">Se connecter</button><button data-m="signup" class="' + (isSignup ? "is-active" : "") + '">Créer un compte</button></div>' +
-          (isSignup ? signupForm() : loginForm()) +
+          '<div class="auth-logo">' + UI.logo("index.html") + '</div>' + inner +
         '</div></main>' +
       '</div>';
+  }
+  function field(label, inner, cls) { return '<label class="field ' + (cls || "") + '"><span class="label">' + label + "</span>" + inner + "</label>"; }
+  function pwField(name, value, placeholder, autocomplete) {
+    return '<div class="input-group pw-group"><input class="input" name="' + name + '" type="password" ' + (value ? 'value="' + esc(value) + '" ' : "") +
+      'placeholder="' + (placeholder || "••••••••") + '" autocomplete="' + autocomplete + '" required />' +
+      '<button type="button" class="pw-toggle" data-pw aria-label="Afficher le mot de passe" title="Afficher / masquer">' + I("eye", 18) + '</button></div>';
+  }
+  function bindPwToggles(scope) {
+    scope.querySelectorAll("[data-pw]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var inp = b.parentNode.querySelector("input");
+        var show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        b.setAttribute("aria-label", show ? "Masquer le mot de passe" : "Afficher le mot de passe");
+        b.classList.toggle("is-on", show);
+      });
+    });
+  }
+
+  function viewAuth(mode, r, agent) {
+    var isSignup = mode === "signup";
+    var ref = String((r && r.query && r.query.ref) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    authLayout(
+      '<div class="segment" style="margin-bottom:22px"><button type="button" data-m="login" class="' + (!isSignup ? "is-active" : "") + '">Se connecter</button>' +
+      '<button type="button" data-m="signup" class="' + (isSignup ? "is-active" : "") + '">Créer un compte</button></div>' +
+      (isSignup ? signupForm(ref) : loginForm(agent)));
 
     root.querySelectorAll(".segment [data-m]").forEach(function (b) {
-      b.addEventListener("click", function () { nav("#" + b.getAttribute("data-m")); });
+      b.addEventListener("click", function () { nav("#" + b.getAttribute("data-m") + (ref && b.getAttribute("data-m") === "signup" ? "?ref=" + ref : "")); });
+    });
+    bindPwToggles(root);
+    root.querySelectorAll("[data-oauth]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        busy(b, true);
+        DB.signInWithProvider(b.getAttribute("data-oauth")).then(function (res) { busy(b, false); if (res && res.error) UI.toast(res.error, "error"); }, function (e) { busy(b, false); fail(e); });
+      });
     });
 
     if (isSignup) {
-      document.getElementById("suForm").addEventListener("submit", async function (e) {
+      document.getElementById("suForm").addEventListener("submit", function (e) {
         e.preventDefault();
-        var f = e.target; var btn = f.querySelector("button");
-        btn.classList.add("is-loading");
-        var r = await DB.register({ name: f.name.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim(), password: f.password.value });
-        btn.classList.remove("is-loading");
-        if (r.error) return UI.toast(r.error, "error");
-        UI.toast("Compte créé. Bienvenue !", "success");
-        nav("#dashboard");
+        var f = e.target, btn = f.querySelector("[type=submit]");
+        busy(btn, true, spin("Création du compte…"));
+        DB.register({ name: f.name.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim(), password: f.password.value, referredBy: f.ref.value.trim() })
+          .then(function (res) { busy(btn, false); handleLogin(res, "Compte créé. Bienvenue " + firstName(res && res.user) + " ! Ajoutez votre véhicule pour commencer."); },
+            function (err) { busy(btn, false); fail(err); });
       });
     } else {
-      document.getElementById("liForm").addEventListener("submit", async function (e) {
+      document.getElementById("liForm").addEventListener("submit", function (e) {
         e.preventDefault();
-        var f = e.target; var btn = f.querySelector("button");
-        btn.classList.add("is-loading");
-        var r = await DB.login(f.id.value.trim(), f.password.value);
-        btn.classList.remove("is-loading");
-        if (r.error) return UI.toast(r.error, "error");
-        UI.toast("Bon retour, " + r.user.name.split(" ")[0] + " !", "success");
-        nav("#dashboard");
+        var f = e.target, btn = f.querySelector("[type=submit]");
+        busy(btn, true, spin("Connexion…"));
+        DB.login(f.id.value.trim(), f.password.value).then(function (res) { busy(btn, false); handleLogin(res); }, function (err) { busy(btn, false); fail(err); });
       });
-      var demo = document.getElementById("demoBtn");
-      if (demo) demo.addEventListener("click", async function () { demo.classList.add("is-loading"); await DB.loginDemo(); nav("#dashboard"); });
+      document.getElementById("demoBtn").addEventListener("click", startDemo);
     }
   }
-
   function socialButtons() {
-    return '<div class="social-btns">' +
-      '<button type="button" class="btn btn-ghost" onclick="UI.toast(\'Connexion Google — à brancher (OAuth)\',\'info\')">' + googleSvg() + ' Google</button>' +
-      '<button type="button" class="btn btn-ghost" onclick="UI.toast(\'Connexion Apple — à brancher\',\'info\')">' + appleSvg() + ' Apple</button>' +
-      '</div>';
+    if (!DB.oauthAvailable) return "";
+    return '<div class="divider">ou continuer avec</div><div class="social-btns">' +
+      '<button type="button" class="btn btn-ghost" data-oauth="google">' + googleSvg() + ' Google</button>' +
+      '<button type="button" class="btn btn-ghost" data-oauth="apple">' + appleSvg() + ' Apple</button></div>';
   }
-  function loginForm() {
-    return '<form id="liForm" class="stack" style="--gap:14px">' +
-      field("Email ou téléphone", '<input class="input" name="id" placeholder="demo@amas-assurances.com" value="demo@amas-assurances.com" required />') +
-      field("Mot de passe", '<input class="input" name="password" type="password" value="demo" required />') +
-      '<button class="btn btn-primary btn-block btn-lg">Se connecter</button>' +
+  function loginForm(agent) {
+    var id = agent ? "agent@amas-assurances.com" : "demo@amas-assurances.com", pw = agent ? "agent" : "demo";
+    return (agent ? '<div class="note-card">' + I("users", 18) + '<div><b>Espace agent</b><div class="muted" style="font-size:.86rem">Compte de démonstration agent pré-rempli ci-dessous.</div></div></div>' : "") +
+      '<form id="liForm" class="stack" style="--gap:14px" novalidate>' +
+      field("E-mail ou téléphone", '<input class="input" name="id" autocomplete="username" placeholder="vous@email.com" value="' + id + '" required />') +
+      field("Mot de passe", pwField("password", pw, "", "current-password")) +
+      '<button type="submit" class="btn btn-primary btn-block btn-lg">Se connecter</button>' +
       '<button type="button" class="btn btn-soft btn-block" id="demoBtn">' + I("bolt", 18) + ' Essayer la démo (compte pré-rempli)</button>' +
-      '<div class="divider">ou continuer avec</div>' + socialButtons() +
-      '<p class="center muted" style="font-size:.82rem">OTP par SMS / WhatsApp & 2FA disponibles en production.</p>' +
+      socialButtons() +
+      '<p class="center muted" style="font-size:.82rem">' + I("lock", 13) + ' Protégez votre compte avec la double authentification (Profil › Sécurité).</p>' +
       '</form>';
   }
-  function signupForm() {
+  function signupForm(ref) {
     return '<form id="suForm" class="stack" style="--gap:14px">' +
-      field("Nom complet", '<input class="input" name="name" placeholder="Awa Traoré" required />') +
-      field("Email", '<input class="input" name="email" type="email" placeholder="vous@email.com" required />') +
-      field("Téléphone (WhatsApp)", '<input class="input" name="phone" placeholder="+225 07 00 00 00" />') +
-      field("Mot de passe", '<input class="input" name="password" type="password" placeholder="••••••••" required />') +
-      '<button class="btn btn-accent btn-block btn-lg">Créer mon compte</button>' +
-      '<div class="divider">ou s\'inscrire avec</div>' + socialButtons() +
+      field("Nom complet", '<input class="input" name="name" autocomplete="name" placeholder="Awa Traoré" required />') +
+      field("E-mail", '<input class="input" name="email" type="email" autocomplete="email" placeholder="vous@email.com" required />') +
+      field("Téléphone (WhatsApp)", '<input class="input" name="phone" type="tel" autocomplete="tel" placeholder="+225 07 00 00 00" />') +
+      field("Mot de passe (6 caractères minimum)", pwField("password", "", "••••••••", "new-password")) +
+      field("Code de parrainage (facultatif)", '<input class="input mono" name="ref" placeholder="AWA2048" value="' + esc(ref) + '" />') +
+      (ref ? '<div class="note-card ok">' + I("gift", 18) + '<div>Code <b>' + esc(ref) + '</b> appliqué : votre parrain sera récompensé.</div></div>' : "") +
+      '<button type="submit" class="btn btn-accent btn-block btn-lg">Créer mon compte</button>' +
+      socialButtons() +
       '</form>';
   }
-  function field(label, inner) { return '<label class="field"><span class="label">' + label + "</span>" + inner + "</label>"; }
-  function googleSvg() { return '<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#4285F4" d="M45 24c0-1.6-.1-2.8-.4-4H24v7.6h12c-.2 2-1.6 5-4.6 7l7 5.4C42.8 42 45 33.8 45 24z"/><path fill="#34A853" d="M24 46c6 0 11-2 14.6-5.4l-7-5.4c-2 1.4-4.6 2.2-7.6 2.2-5.8 0-10.8-3.9-12.6-9.2l-7.2 5.6C7.8 41 15.2 46 24 46z"/><path fill="#FBBC05" d="M11.4 28.2c-.5-1.4-.8-2.8-.8-4.2s.3-2.8.8-4.2l-7.2-5.6C2.8 17 2 20.4 2 24s.8 7 2.2 9.8l7.2-5.6z"/><path fill="#EA4335" d="M24 10.6c3.2 0 6.2 1.1 8.5 3.3l6.3-6.3C35 4 30 2 24 2 15.2 2 7.8 7 4.2 14.2l7.2 5.6C13.2 14.5 18.2 10.6 24 10.6z"/></svg>'; }
-  function appleSvg() { return '<svg width="16" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.7c0-2.6 2.1-3.9 2.2-4-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.3-.9C6 6.7 4.4 7.7 3.5 9.3c-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.3 2.5 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8 2.3-1.2 3.2-2.4c1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.8-4.2zM14 4.4c.7-.9 1.2-2.1 1-3.4-1 .1-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.2.1 2.4-.6 3.1-1.4z"/></svg>'; }
+  function googleSvg() { return '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24c0-1.6-.1-2.8-.4-4H24v7.6h12c-.2 2-1.6 5-4.6 7l7 5.4C42.8 42 45 33.8 45 24z"/><path fill="#34A853" d="M24 46c6 0 11-2 14.6-5.4l-7-5.4c-2 1.4-4.6 2.2-7.6 2.2-5.8 0-10.8-3.9-12.6-9.2l-7.2 5.6C7.8 41 15.2 46 24 46z"/><path fill="#FBBC05" d="M11.4 28.2c-.5-1.4-.8-2.8-.8-4.2s.3-2.8.8-4.2l-7.2-5.6C2.8 17 2 20.4 2 24s.8 7 2.2 9.8l7.2-5.6z"/><path fill="#EA4335" d="M24 10.6c3.2 0 6.2 1.1 8.5 3.3l6.3-6.3C35 4 30 2 24 2 15.2 2 7.8 7 4.2 14.2l7.2 5.6C13.2 14.5 18.2 10.6 24 10.6z"/></svg>'; }
+  function appleSvg() { return '<svg width="16" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.7c0-2.6 2.1-3.9 2.2-4-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.3-.9C6 6.7 4.4 7.7 3.5 9.3c-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.3 2.5 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8 2.3-1.2 3.2-2.4c1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.8-4.2zM14 4.4c.7-.9 1.2-2.1 1-3.4-1 .1-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.2.1 2.4-.6 3.1-1.4z"/></svg>'; }
 
-  /* -------------------------------------------------------------- Dashboard */
+  // Étape 2 de la connexion : code de l'application d'authentification
+  function viewTwoFactor() {
+    var u = pending2fa.user || {};
+    authLayout(
+      '<div class="otp-head"><span class="icon-tile lg">' + I("lock", 26) + '</span>' +
+      '<h2>Vérification en deux étapes</h2>' +
+      '<p class="muted">Ouvrez votre application d\'authentification (Google Authenticator, Microsoft Authenticator…) et saisissez le code à 6 chiffres' +
+      (u.email ? ' du compte <b>' + esc(u.email) + '</b>' : "") + '.</p></div>' +
+      '<form id="otpForm" class="stack" style="--gap:14px">' +
+        '<input class="input otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Code à 6 chiffres" required />' +
+        '<button type="submit" class="btn btn-primary btn-block btn-lg">Vérifier</button>' +
+        '<button type="button" class="btn btn-ghost btn-block" id="otpCancel">' + I("arrowLeft", 16) + ' Revenir à la connexion</button>' +
+        (DB.mode === "demo" ? '<p class="center muted" style="font-size:.84rem">Code perdu ? <button type="button" class="link-btn" id="otpReset">Réinitialiser la démo</button></p>' : "") +
+      '</form>');
+    var form = document.getElementById("otpForm"), input = form.code;
+    input.focus();
+    function submit() {
+      var btn = form.querySelector("[type=submit]");
+      if (digits(input.value).length !== 6) { UI.toast("Saisissez les 6 chiffres du code.", "error"); input.focus(); return; }
+      busy(btn, true, spin("Vérification…"));
+      DB.verifySecondFactor(pending2fa, input.value).then(function (res) {
+        busy(btn, false);
+        if (res && res.error) { UI.toast(res.error, "error"); input.value = ""; input.classList.add("shake"); setTimeout(function () { input.classList.remove("shake"); }, 500); input.focus(); return; }
+        handleLogin(res);
+      }, function (e) { busy(btn, false); fail(e); });
+    }
+    input.addEventListener("input", function () {
+      input.value = input.value.replace(/[^\d ]/g, "");
+      if (digits(input.value).length === 6) submit();
+    });
+    form.addEventListener("submit", function (e) { e.preventDefault(); submit(); });
+    document.getElementById("otpCancel").addEventListener("click", function () {
+      pending2fa = null;
+      if (DB.mode !== "demo") DB.logout();
+      nav("#login");
+    });
+    var reset = document.getElementById("otpReset");
+    if (reset) reset.addEventListener("click", function () {
+      UI.confirm({ title: "Réinitialiser la démo ?", body: "<p>Toutes les données de démonstration seront remises à zéro, double authentification comprise.</p>", okLabel: "Réinitialiser", danger: true })
+        .then(function (ok) {
+          if (!ok) return;
+          DB.reset().then(function () { pending2fa = null; UI.toast("Démo réinitialisée : connectez-vous avec le compte démo.", "success"); nav("#login"); });
+        });
+    });
+  }
+
+  /* -------------------------------------------------------------- Accueil */
   function viewDashboard(user) {
-    var vehicles = DB.vehicles();
-    var contracts = DB.contracts();
+    var vehicles = DB.vehicles(), contracts = DB.contracts(), claims = DB.claims(), payments = DB.payments();
     var active = contracts.filter(function (c) { return c.status === "active"; });
-    var claims = DB.claims();
-    var expiringSoon = active.filter(function (c) { return UI.daysBetween(new Date(), c.endDate) <= 30; });
-    var firstName = user.name.split(" ")[0];
+    var expiring = active.filter(function (c) { return UI.daysBetween(new Date(), c.endDate) <= 30; })
+      .sort(function (a, b) { return new Date(a.endDate) - new Date(b.endDate); });
+    var openClaims = claims.filter(function (c) { return !/indemnis|clôtur|rejet/i.test(c.status); });
 
     var content =
-      '<div class="hello"><div><h2>Bonjour ' + esc(firstName) + ' 👋</h2><p class="muted">Voici un aperçu de vos assurances.</p></div>' +
+      '<div class="hello"><div><h2>Bonjour ' + esc(firstName(user)) + ' 👋</h2><p class="muted">Voici un aperçu de vos assurances.</p></div>' +
         '<a href="#quote" class="btn btn-accent">' + I("plus", 18) + ' Nouveau devis</a></div>' +
-      (expiringSoon.length ? expiringBanner(expiringSoon[0]) : "") +
+      (expiring.length ? expiringBanner(expiring[0]) : "") +
       '<div class="kpi-grid">' +
-        kpi("shield", "brand", active.length, "Contrats actifs") +
-        kpi("car", "brand", vehicles.length, "Véhicules") +
-        kpi("warning", "accent", claims.length, "Sinistres") +
-        kpi("wallet", "brand", DB.payments().length, "Paiements") +
+        kpi("shield", active.length, "Contrats actifs", "#contracts") +
+        kpi("car", vehicles.length, "Véhicules", "#vehicles") +
+        kpi("warning", openClaims.length, "Sinistres en cours", "#claims") +
+        kpi("wallet", payments.length, "Paiements", "#payments") +
       '</div>' +
       '<div class="dash-grid">' +
         '<div class="card card-pad-lg">' +
           '<div class="section-title"><h3>Vos contrats actifs</h3><a href="#contracts" class="btn btn-soft btn-sm">Tout voir</a></div>' +
-          (active.length ? active.slice(0, 2).map(contractMini).join("") : emptyMini("Aucun contrat actif", "Demandez un devis pour assurer un véhicule.")) +
+          (active.length ? active.slice(0, 3).map(contractMini).join("") : emptyMini("Aucun contrat actif", "Demandez un devis pour assurer un véhicule.", "#quote", "Faire un devis")) +
         '</div>' +
         '<div class="card card-pad-lg">' +
           '<div class="section-title"><h3>Actions rapides</h3></div>' +
           quickAction("plus", "Souscrire une assurance", "#quote") +
-          quickAction("car", "Ajouter un véhicule", "#vehicle-add") +
+          quickAction("camera", "Ajouter un véhicule (scan carte grise)", "#vehicle-add") +
           quickAction("warning", "Déclarer un sinistre", "#claim-new") +
           quickAction("robot", "Parler à l'assistant IA", "#assistant") +
         '</div>' +
       '</div>';
-
     shell({ title: "Tableau de bord", active: "dashboard", content: content });
   }
-  function kpi(icon, tone, value, label) {
-    return '<div class="card kpi card-hover"><div class="top"><span class="icon-tile ' + (tone === "accent" ? "accent" : "") + '" style="width:40px;height:40px">' + I(icon, 20) + '</span></div>' +
-      '<div class="v">' + value + '</div><div class="l">' + label + '</div></div>';
+  function kpi(icon, value, label, href) {
+    return '<a class="card kpi card-hover" href="' + href + '"><div class="top"><span class="icon-tile" style="width:40px;height:40px">' + I(icon, 20) + '</span>' + I("chevron", 16, "muted") + '</div>' +
+      '<div class="v">' + value + '</div><div class="l">' + label + '</div></a>';
   }
   function expiringBanner(c) {
     var days = UI.daysBetween(new Date(), c.endDate);
-    return '<div class="card" style="border-color:var(--warning);background:var(--warning-bg);margin-bottom:18px"><div class="row-between" style="flex-wrap:wrap;gap:12px">' +
-      '<div class="row"><span class="icon-tile accent" style="background:#fff">' + I("clock", 20) + '</span><div><b>Contrat ' + esc(c.number) + ' expire dans ' + days + ' jours</b><div class="muted" style="font-size:.86rem">Renouvelez en un clic pour rester couvert.</div></div></div>' +
-      '<a href="#contract/' + c.id + '" class="btn btn-accent btn-sm">Renouveler</a></div></div>';
+    return '<div class="card banner-warn"><div class="row-between" style="flex-wrap:wrap;gap:12px">' +
+      '<div class="row"><span class="icon-tile accent" style="background:#fff">' + I("clock", 20) + '</span><div><b>Le contrat ' + esc(c.number) + ' expire dans ' + days + ' jour' + (days > 1 ? "s" : "") + '</b>' +
+      '<div class="muted" style="font-size:.86rem">Renouvelez en un clic pour rester couvert.</div></div></div>' +
+      '<a href="#contract/' + encodeURIComponent(c.id) + '?renew=1" class="btn btn-accent btn-sm">' + I("refresh", 16) + ' Renouveler</a></div></div>';
   }
   function quickAction(icon, label, href) {
-    return '<a href="' + href + '" class="list-row" style="text-decoration:none"><span class="icon-tile" style="width:40px;height:40px">' + I(icon, 20) + '</span><span style="flex:1;font-weight:600;color:var(--text)">' + label + '</span>' + I("chevron", 18, "muted") + '</a>';
+    return '<a href="' + href + '" class="list-row link-row"><span class="icon-tile" style="width:40px;height:40px">' + I(icon, 20) + '</span><span style="flex:1;font-weight:600;color:var(--text)">' + label + '</span>' + I("chevron", 18, "muted") + '</a>';
   }
-  function emptyMini(t, d) { return '<div class="empty" style="padding:26px 10px"><div class="muted">' + t + '</div><div class="muted" style="font-size:.85rem;margin-top:4px">' + d + '</div></div>'; }
+  function emptyMini(t, d, href, cta) {
+    return '<div class="empty" style="padding:26px 10px"><div style="font-weight:600">' + t + '</div><div class="muted" style="font-size:.85rem;margin-top:4px">' + d + '</div>' +
+      (href ? '<a href="' + href + '" class="btn btn-soft btn-sm" style="margin-top:12px">' + cta + '</a>' : "") + '</div>';
+  }
   function contractMini(c) {
-    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1B42A1" };
-    var v = DB.vehicle(c.vehicleId) || {};
+    var ins = insurerOf(c), v = DB.vehicle(c.vehicleId) || {};
     var days = UI.daysBetween(new Date(), c.endDate);
-    return '<a href="#contract/' + c.id + '" class="list-row" style="text-decoration:none">' +
-      '<span class="cc-logo" style="background:' + ins.accent + ';width:42px;height:42px">' + esc((c.insurer || "?").slice(0, 1)) + '</span>' +
+    return '<a href="#contract/' + encodeURIComponent(c.id) + '" class="list-row link-row">' +
+      '<span class="cc-logo" style="background:' + esc(ins.accent) + ';width:42px;height:42px">' + esc((c.insurer || "?").slice(0, 1)) + '</span>' +
       '<div style="flex:1;min-width:0"><div style="font-weight:700;color:var(--text)">' + esc(c.coverageName) + '</div>' +
-      '<div class="muted" style="font-size:.84rem">' + esc(v.brand + " " + v.model) + ' · ' + esc(v.plate || "") + '</div></div>' +
-      '<div style="text-align:right"><span class="badge ' + (c.status === "active" ? "badge-success" : "badge-danger") + '"><span class="dot"></span>' + (c.status === "active" ? "Actif" : "Expiré") + '</span>' +
-      '<div class="muted" style="font-size:.78rem;margin-top:3px">' + (days > 0 ? days + " j restants" : "expiré") + '</div></div></a>';
+      '<div class="muted ellipsis" style="font-size:.84rem">' + esc((v.brand || "") + " " + (v.model || "")) + ' · ' + esc(v.plate || "") + '</div></div>' +
+      '<div style="text-align:right">' + statusBadge(c) + '<div class="muted" style="font-size:.78rem;margin-top:3px">' + (days > 0 ? days + " j restants" : "expiré") + '</div></div></a>';
+  }
+  function statusBadge(c) {
+    var on = c.status === "active";
+    return '<span class="badge ' + (on ? "badge-success" : "badge-danger") + '"><span class="dot"></span>' + (on ? "Actif" : "Expiré") + '</span>';
   }
 
-  /* --------------------------------------------------------------- Vehicles */
-  function viewVehicles(user) {
+  /* ------------------------------------------------------------ Véhicules */
+  function viewVehicles() {
     var vehicles = DB.vehicles();
     var content =
       '<div class="hello"><div><h2>Mes véhicules</h2><p class="muted">' + vehicles.length + ' véhicule(s) enregistré(s).</p></div>' +
@@ -277,20 +407,32 @@
         : emptyState("car", "Aucun véhicule", "Ajoutez votre premier véhicule pour obtenir un devis.", "#vehicle-add", "Ajouter un véhicule"));
     shell({ title: "Véhicules", active: "vehicles", content: content, onMount: function () {
       root.querySelectorAll("[data-del]").forEach(function (b) {
-        b.addEventListener("click", function (e) {
-          e.preventDefault(); e.stopPropagation();
-          var id = b.getAttribute("data-del");
-          DB.removeVehicle(id); UI.toast("Véhicule supprimé", "info"); render();
+        b.addEventListener("click", function () {
+          var v = DB.vehicle(b.getAttribute("data-del"));
+          if (!v) return;
+          var hasActive = DB.contracts().some(function (c) { return c.vehicleId === v.id && c.status === "active"; });
+          if (hasActive) return UI.toast("Ce véhicule a un contrat actif : il ne peut pas être supprimé.", "error");
+          UI.confirm({ title: "Supprimer ce véhicule ?", body: "<p><b>" + esc(v.brand + " " + v.model) + "</b> (" + esc(v.plate) + ") sera retiré de votre compte.</p>", okLabel: "Supprimer", danger: true })
+            .then(function (ok) {
+              if (!ok) return;
+              DB.removeVehicle(v.id).then(function () { UI.toast("Véhicule supprimé", "info"); render(); }, fail);
+            });
         });
       });
       root.querySelectorAll("[data-quote]").forEach(function (b) {
         b.addEventListener("click", function () { wiz = newWiz(); wiz.vehicleId = b.getAttribute("data-quote"); wiz.step = 1; nav("#quote"); });
       });
+      root.querySelectorAll("[data-docphoto]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var v = DB.vehicle(b.getAttribute("data-docphoto"));
+          if (v && v.docPhoto) UI.modal({ title: "Carte grise · " + esc(v.plate), body: '<img class="photo-full" src="' + esc(v.docPhoto) + '" alt="Photo de la carte grise" />' });
+        });
+      });
     }});
   }
   function vehicleCard(v) {
-    var age = new Date().getFullYear() - (+v.year);
-    return '<div class="card card-hover"><div class="vehicle-card"><span class="veh-ic">' + I("car", 26) + '</span>' +
+    return '<div class="card card-hover"><div class="vehicle-card">' +
+      (v.docPhoto ? '<button type="button" class="veh-ic veh-photo" data-docphoto="' + esc(v.id) + '" title="Voir la carte grise"><img src="' + esc(v.docPhoto) + '" alt="" /></button>' : '<span class="veh-ic">' + I("car", 26) + '</span>') +
       '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:1.05rem">' + esc(v.brand + " " + v.model) + '</div>' +
       '<div class="muted" style="font-size:.86rem">' + esc(v.year) + ' · ' + esc(v.fuel) + ' · ' + esc(v.power) + ' CV</div></div>' +
       '<span class="badge ' + (v.usage === "professionnel" ? "badge-accent" : "badge-brand") + '">' + esc(v.usage) + '</span></div>' +
@@ -298,197 +440,300 @@
         '<div class="m"><div class="k">Immatriculation</div><div class="val mono">' + esc(v.plate) + '</div></div>' +
         '<div class="m"><div class="k">Valeur</div><div class="val">' + fcfa(v.value) + '</div></div>' +
       '</div>' +
-      '<div class="row" style="margin-top:14px;gap:8px"><button class="btn btn-soft btn-sm" style="flex:1" data-quote="' + v.id + '">' + I("shield", 16) + ' Assurer</button>' +
-      '<button class="btn btn-ghost btn-icon btn-sm" data-del="' + v.id + '" title="Supprimer">' + I("x", 16) + '</button></div></div>';
+      '<div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn btn-soft btn-sm" style="flex:1" data-quote="' + esc(v.id) + '">' + I("shield", 16) + ' Assurer</button>' +
+      '<button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="' + esc(v.id) + '" title="Supprimer le véhicule" aria-label="Supprimer le véhicule">' + I("trash", 16) + '</button></div></div>';
   }
 
+  // Ajout d'un véhicule : photo de la carte grise -> lecture par l'IA -> formulaire pré-rempli
   function viewVehicleAdd() {
+    var draft = { thumb: null, source: null, seq: 0 };
+    var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    var maxYear = new Date().getFullYear() + 1;
     var content =
       '<a href="#vehicles" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
-      '<div class="wizard-head"><h2>Ajouter un véhicule</h2><p class="muted">Prenez en photo votre carte grise — l\'IA pré-remplit le formulaire.</p></div>' +
-      '<div class="grid" style="grid-template-columns:1fr;gap:18px;max-width:720px">' +
-        '<div class="card"><div class="upload-zone" id="ocrZone"><span class="icon-tile accent lg">' + I("camera", 26) + '</span>' +
-          '<div style="font-weight:700">Scanner la carte grise</div>' +
-          '<div class="muted" style="font-size:.88rem;margin-top:4px">OCR & IA — extraction automatique des informations</div>' +
-          '<button class="btn btn-soft btn-sm" style="margin-top:12px">Simuler le scan IA</button></div>' +
-          '<div id="ocrStatus" style="margin-top:14px"></div></div>' +
-        '<form id="vForm" class="card"><div class="form-grid">' +
-          field2("Marque", '<input class="input" name="brand" placeholder="Toyota" required />') +
-          field2("Modèle", '<input class="input" name="model" placeholder="Corolla" required />') +
-          field2("Année", '<input class="input" name="year" type="number" min="1980" max="2026" placeholder="2019" required />') +
-          field2("Immatriculation", '<input class="input" name="plate" placeholder="AB-1234-CI" required />') +
-          field2("Numéro de châssis (VIN)", '<input class="input" name="vin" placeholder="JTDBR32E..." />') +
-          field2("Puissance fiscale (CV)", '<input class="input" name="power" type="number" min="2" max="40" placeholder="8" required />') +
-          field2("Carburant", select("fuel", ["Essence", "Diesel", "Hybride", "Électrique"])) +
-          field2("Usage", select("usage", ["personnel", "professionnel"])) +
-          field2("Valeur du véhicule (FCFA)", '<input class="input" name="value" type="number" min="0" step="50000" placeholder="7500000" required />', "full") +
-        '</div><button class="btn btn-primary btn-block btn-lg" style="margin-top:18px">' + I("check", 18) + ' Enregistrer le véhicule</button></form>' +
+      '<div class="wizard-head"><h2>Ajouter un véhicule</h2><p class="muted">Photographiez votre carte grise : l\'IA lit le document et remplit le formulaire pour vous.</p></div>' +
+      '<div class="stack" style="--gap:18px;max-width:760px">' +
+        '<div class="card scan-card" id="scanCard">' +
+          '<div class="row" style="gap:14px;align-items:flex-start"><span class="icon-tile accent lg">' + I("camera", 26) + '</span>' +
+            '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:1.05rem">Scanner la carte grise</div>' +
+            '<div class="muted" style="font-size:.88rem;margin-top:3px">Recto, bien à plat, sans reflet. Vous vérifiez tout avant d\'enregistrer.</div></div></div>' +
+          '<div class="scan-actions">' +
+            '<label class="btn btn-primary" for="camInput">' + I("camera", 18) + (touch ? " Prendre une photo" : " Choisir une photo") + '</label>' +
+            '<label class="btn btn-ghost" for="fileInput">' + I("upload", 18) + ' Importer une image</label>' +
+          '</div>' +
+          (touch ? "" : '<div class="muted drop-hint">ou glissez-déposez l\'image de la carte grise ici</div>') +
+          '<input type="file" id="camInput" class="sr-only" accept="image/*" capture="environment" />' +
+          '<input type="file" id="fileInput" class="sr-only" accept="image/*" />' +
+          '<div id="scanResult"></div>' +
+        '</div>' +
+        '<form id="vForm" class="card" novalidate><div class="form-grid">' +
+          field("Marque", '<input class="input" name="brand" placeholder="Toyota" required />') +
+          field("Modèle", '<input class="input" name="model" placeholder="Corolla" required />') +
+          field("Année de mise en circulation", '<input class="input" name="year" type="number" inputmode="numeric" min="1950" max="' + maxYear + '" placeholder="2019" required />') +
+          field("Immatriculation", '<input class="input mono" name="plate" placeholder="AB-1234-CI" required />') +
+          field("Numéro de châssis (VIN)", '<input class="input mono" name="vin" placeholder="JTDBR32E…" />') +
+          field("Puissance fiscale (CV)", '<input class="input" name="power" type="number" inputmode="numeric" min="1" max="60" placeholder="8" required />') +
+          field("Carburant", select("fuel", ["Essence", "Diesel", "Hybride", "Électrique"])) +
+          field("Usage", select("usage", ["personnel", "professionnel"])) +
+          field("Valeur actuelle du véhicule (FCFA)", '<input class="input" name="value" type="number" inputmode="numeric" min="100000" step="50000" placeholder="7500000" required /><span class="hint">Non indiquée sur la carte grise : estimez la valeur de revente.</span>', "full") +
+        '</div><button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:18px">' + I("check", 18) + ' Enregistrer et obtenir un devis</button></form>' +
       '</div>';
+
     shell({ title: "Nouveau véhicule", active: "vehicles", content: content, onMount: function () {
-      document.getElementById("ocrZone").addEventListener("click", simulateOCR);
-      document.getElementById("vForm").addEventListener("submit", function (e) {
-        e.preventDefault(); var f = e.target;
-        var v = DB.addVehicle({ brand: f.brand.value.trim(), model: f.model.value.trim(), year: +f.year.value, plate: f.plate.value.trim().toUpperCase(), vin: f.vin.value.trim().toUpperCase(), power: +f.power.value, fuel: f.fuel.value, usage: f.usage.value, value: +f.value.value });
-        UI.toast("Véhicule ajouté ✅", "success");
-        wiz = newWiz(); wiz.vehicleId = v.id; wiz.step = 1; nav("#quote");
+      var form = document.getElementById("vForm"), out = document.getElementById("scanResult"), card = document.getElementById("scanCard");
+      ["camInput", "fileInput"].forEach(function (id) {
+        var inp = document.getElementById(id);
+        inp.addEventListener("change", function () { var f = inp.files && inp.files[0]; inp.value = ""; if (f) readCard(f); });
+      });
+      card.addEventListener("dragover", function (e) { e.preventDefault(); card.classList.add("is-drag"); });
+      card.addEventListener("dragleave", function () { card.classList.remove("is-drag"); });
+      card.addEventListener("drop", function (e) {
+        e.preventDefault(); card.classList.remove("is-drag");
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) readCard(f);
+      });
+      form.querySelectorAll(".input").forEach(function (inp) { inp.addEventListener("input", function () { inp.classList.remove("is-filled"); inp.closest(".field").classList.remove("has-error"); }); });
+
+      function status(kind, html) {
+        out.querySelector(".scan-status").className = "scan-status " + kind;
+        out.querySelector(".scan-status").innerHTML = html;
+      }
+      function readCard(file) {
+        if (!/^image\//.test(file.type || "") && !/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(file.name || "")) {
+          return UI.toast("Ce fichier n'est pas une image. Choisissez une photo (JPEG, PNG…).", "error");
+        }
+        var seq = ++draft.seq;
+        draft.thumb = null; draft.source = null;
+        out.innerHTML = '<div class="scan-preview"><div class="sp-img"><div class="sp-ph">' + spin() + '</div></div>' +
+          '<div class="sp-body"><div class="scan-status pending">' + spin("Préparation de la photo…") + '</div>' +
+          '<label class="btn btn-ghost btn-sm" for="fileInput" style="margin-top:10px">' + I("refresh", 15) + ' Changer de photo</label></div></div>';
+        Promise.all([UI.imageToJpeg(file, 1600, 0.86), UI.imageToJpeg(file, 480, 0.7)]).then(function (imgs) {
+          if (seq !== draft.seq) return null;
+          draft.thumb = imgs[1].dataUrl;
+          out.querySelector(".sp-img").innerHTML = '<img src="' + imgs[1].dataUrl + '" alt="Carte grise" />';
+          status("pending", spin("Lecture de la carte grise par l'IA…"));
+          return AI.readVehicleCard(imgs[0].blob);
+        }).then(function (res) {
+          if (!res || seq !== draft.seq) return;
+          draft.source = res.source;
+          if (!res.fields) {
+            status("info", I("image", 16) + " <span>Photo ajoutée. La lecture automatique n'est pas disponible ici : complétez les champs en vous aidant de la photo.</span>");
+            form.brand.focus();
+            return;
+          }
+          var f = res.fields;
+          if (!f.isCard) {
+            status("warn", I("warning", 16) + " <span>Cette image ne ressemble pas à une carte grise" + (f.notes ? " (" + esc(f.notes) + ")" : "") + ". Reprenez une photo du recto de la carte grise.</span>");
+            return;
+          }
+          var map = { brand: f.brand, model: f.model, year: f.year, plate: f.plate, vin: f.vin, power: f.power, fuel: f.fuel, usage: f.usage };
+          var filled = [];
+          Object.keys(map).forEach(function (k) {
+            if (map[k] == null || map[k] === "") return;
+            form[k].value = map[k];
+            if (form[k].classList) form[k].classList.add("is-filled");
+            filled.push(k);
+          });
+          var missing = ["brand", "model", "year", "plate", "power"].filter(function (k) { return filled.indexOf(k) < 0; });
+          var labels = { brand: "marque", model: "modèle", year: "année", plate: "immatriculation", power: "puissance fiscale" };
+          status(filled.length ? "ok" : "warn", I(filled.length ? "checkCircle" : "warning", 16) + " <span><b>" + filled.length + " champ" + (filled.length > 1 ? "s" : "") + " rempli" + (filled.length > 1 ? "s" : "") + " par l'IA</b> — vérifiez-les." +
+            (missing.length ? " À compléter : " + missing.map(function (k) { return labels[k]; }).join(", ") + "." : "") +
+            (f.notes ? '<br><span class="muted">' + esc(f.notes) + "</span>" : "") + "</span>");
+          UI.toast(filled.length ? "Carte grise lue : formulaire pré-rempli" : "Aucune information lisible sur la photo", filled.length ? "success" : "info");
+          var next = missing.length ? form[missing[0]] : form.value;
+          next.focus();
+        }).catch(function (e) {
+          if (seq !== draft.seq) return;
+          if (!draft.thumb) out.querySelector(".sp-img").innerHTML = I("image", 28);
+          var msg = aiError(e);
+          if (msg) status("warn", I("warning", 16) + " <span>" + esc(msg) + " Vous pouvez remplir le formulaire à la main.</span>");
+          else status("info", I("image", 16) + " <span>Analyse annulée. Complétez les champs à la main.</span>");
+        });
+      }
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var d = { brand: form.brand.value.trim(), model: form.model.value.trim(), year: +form.year.value, plate: form.plate.value.trim().toUpperCase(),
+          vin: form.vin.value.trim().toUpperCase(), power: +form.power.value, fuel: form.fuel.value, usage: form.usage.value, value: +form.value.value };
+        var errors = [];
+        if (!d.brand) errors.push(["brand", "Indiquez la marque."]);
+        if (!d.model) errors.push(["model", "Indiquez le modèle."]);
+        if (!(d.year >= 1950 && d.year <= maxYear)) errors.push(["year", "Année invalide (entre 1950 et " + maxYear + ")."]);
+        if (d.plate.length < 4) errors.push(["plate", "Immatriculation invalide."]);
+        if (!(d.power >= 1 && d.power <= 60)) errors.push(["power", "Puissance fiscale invalide (1 à 60 CV)."]);
+        if (!(d.value >= 100000)) errors.push(["value", "Indiquez la valeur du véhicule (au moins 100 000 FCFA)."]);
+        form.querySelectorAll(".field.has-error").forEach(function (x) { x.classList.remove("has-error"); });
+        if (errors.length) {
+          errors.forEach(function (er) { form[er[0]].closest(".field").classList.add("has-error"); });
+          form[errors[0][0]].focus();
+          return UI.toast(errors[0][1], "error");
+        }
+        if (DB.vehicles().some(function (v) { return String(v.plate).replace(/\W/g, "") === d.plate.replace(/\W/g, ""); })) {
+          form.plate.closest(".field").classList.add("has-error");
+          return UI.toast("Un véhicule avec cette immatriculation existe déjà.", "error");
+        }
+        if (draft.thumb) { d.docPhoto = draft.thumb; d.ocr = draft.source; }
+        var btn = form.querySelector("[type=submit]");
+        busy(btn, true, spin("Enregistrement…"));
+        DB.addVehicle(d).then(function (v) {
+          UI.toast("Véhicule enregistré ✅ Choisissez votre formule.", "success");
+          wiz = newWiz(); wiz.vehicleId = v.id; wiz.step = 1; nav("#quote");
+        }, function (er) { busy(btn, false); fail(er); });
       });
     }});
   }
-  function simulateOCR() {
-    var status = document.getElementById("ocrStatus");
-    status.innerHTML = '<div class="ocr-pending">' + I("refresh", 18) + ' Analyse du document par l\'IA…</div>';
-    setTimeout(function () {
-      var sample = { brand: "Toyota", model: "Yaris", year: 2020, plate: "EF-3092-CI", vin: "VF1RFB00X66123456", power: 6, fuel: "Essence", usage: "personnel", value: 5800000 };
-      var f = document.getElementById("vForm");
-      Object.keys(sample).forEach(function (k) { if (f[k]) f[k].value = sample[k]; });
-      status.innerHTML = '<div class="badge badge-success" style="font-size:.84rem"><span class="dot"></span>Document analysé — champs pré-remplis · cohérence vérifiée</div>';
-      UI.toast("Carte grise analysée par l'IA", "success");
-    }, 1500);
-  }
-  function field2(label, inner, cls) { return '<label class="field ' + (cls || "") + '"><span class="label">' + label + "</span>" + inner + "</label>"; }
-  function select(name, opts) { return '<select class="select" name="' + name + '">' + opts.map(function (o) { return '<option value="' + o + '">' + o + "</option>"; }).join("") + "</select>"; }
+  function select(name, opts) { return '<select class="select" name="' + name + '">' + opts.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + "</option>"; }).join("") + "</select>"; }
 
-  /* ----------------------------------------------------------------- Quote */
-  function viewQuote(user) {
+  /* ---------------------------------------------------------------- Devis */
+  function viewQuote() {
     if (!wiz) wiz = newWiz();
     var vehicles = DB.vehicles();
     if (!vehicles.length) {
       return shell({ title: "Devis", active: "quote", content:
-        emptyState("car", "Ajoutez d'abord un véhicule", "Vous devez enregistrer un véhicule avant d'obtenir un devis.", "#vehicle-add", "Ajouter un véhicule") });
+        emptyState("car", "Ajoutez d'abord un véhicule", "Photographiez votre carte grise : le formulaire se remplit tout seul.", "#vehicle-add", "Ajouter un véhicule") });
     }
-    if (!wiz.vehicleId) wiz.vehicleId = vehicles[0].id;
-
-    var stepsBar = wizardSteps(wiz.step);
-    var body = "";
-    if (wiz.step === 0) body = quoteStepVehicle(vehicles);
-    else if (wiz.step === 1) body = quoteStepCoverage();
-    else if (wiz.step === 2) body = quoteStepCompare();
-    else if (wiz.step === 3) body = quoteStepPayment();
-
+    if (!wiz.vehicleId || !DB.vehicle(wiz.vehicleId)) { wiz.vehicleId = vehicles[0].id; wiz.step = Math.min(wiz.step, 1); }
+    if (wiz.step === 3 && !wiz.offer) wiz.step = 2;
+    var body = [quoteStepVehicle, quoteStepCoverage, quoteStepCompare, quoteStepPayment][wiz.step](vehicles);
     var content =
-      '<div class="wizard-head"><h2>Souscrire une assurance</h2><p class="muted">En moins de 3 minutes, comparez et payez.</p></div>' +
-      '<div style="max-width:760px">' + stepsBar + '<div style="margin-top:22px">' + body + '</div></div>';
-
+      '<div class="wizard-head"><h2>Souscrire une assurance</h2><p class="muted">En moins de 3 minutes : comparez, payez, recevez votre attestation.</p></div>' +
+      '<div style="max-width:780px">' + wizardSteps(wiz.step) + '<div style="margin-top:22px">' + body + '</div></div>';
     shell({ title: "Nouveau devis", active: "quote", content: content, onMount: quoteBindings });
   }
   function wizardSteps(step) {
     var labels = ["Véhicule", "Formule", "Comparer", "Paiement"];
     return '<div class="steps">' + labels.map(function (l, i) {
       var cls = i < step ? "done" : i === step ? "active" : "";
-      return '<div class="step ' + cls + '"><span class="dot">' + (i < step ? "✓" : (i + 1)) + '</span><span class="muted ' + (i <= step ? "" : "") + '" style="font-size:.84rem;font-weight:600;color:' + (i <= step ? "var(--text)" : "var(--text-muted)") + '">' + l + '</span>' + (i < 3 ? '<span class="line"></span>' : "") + "</div>";
+      var inner = '<span class="dot">' + (i < step ? "✓" : (i + 1)) + '</span><span class="st-label" style="color:' + (i <= step ? "var(--text)" : "var(--text-muted)") + '">' + l + '</span>';
+      return '<div class="step ' + cls + '">' + (i < step ? '<button type="button" class="step-btn" data-goto="' + i + '" title="Revenir à « ' + l + ' »">' + inner + '</button>' : inner) +
+        (i < 3 ? '<span class="line"></span>' : "") + "</div>";
     }).join("") + "</div>";
   }
   function quoteStepVehicle(vehicles) {
     return '<div class="card"><h3 style="margin-bottom:14px">Quel véhicule assurer ?</h3>' +
       '<div class="stack" style="--gap:10px">' + vehicles.map(function (v) {
         var on = v.id === wiz.vehicleId;
-        return '<button class="cover-opt ' + (on ? "is-active" : "") + '" data-veh="' + v.id + '" style="display:flex;align-items:center;gap:13px;text-align:left;width:100%">' +
+        return '<button type="button" class="cover-opt veh-opt ' + (on ? "is-active" : "") + '" data-veh="' + esc(v.id) + '">' +
           '<span class="veh-ic">' + I("car", 24) + '</span><div style="flex:1"><div style="font-weight:700">' + esc(v.brand + " " + v.model) + '</div><div class="muted" style="font-size:.85rem">' + esc(v.plate) + ' · ' + esc(v.year) + ' · ' + fcfa(v.value) + '</div></div>' + (on ? I("checkCircle", 22, "brand-blue") : "") + '</button>';
       }).join("") + '</div>' +
       '<a href="#vehicle-add" class="btn btn-ghost btn-sm" style="margin-top:14px">' + I("plus", 16) + ' Ajouter un autre véhicule</a>' +
-      '<div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn btn-primary" data-next="1">Continuer ' + I("arrowRight", 16) + '</button></div></div>';
+      '<div class="row" style="justify-content:flex-end;margin-top:18px"><button type="button" class="btn btn-primary" data-next="1">Continuer ' + I("arrowRight", 16) + '</button></div></div>';
   }
   function quoteStepCoverage() {
     var covers = ["tiers", "tiers_plus", "tous_risques"].map(function (id) {
-      var c = PRICING.COVERAGES[id]; var on = id === wiz.coverageId;
-      return '<div class="cover-opt ' + (on ? "is-active" : "") + '" data-cover="' + id + '"><div class="row-between"><h4>' + c.short + '</h4>' + (on ? I("checkCircle", 20, "brand-blue") : "") + '</div>' +
-        '<div class="muted" style="font-size:.82rem">' + c.name + '</div>' +
-        c.guarantees.slice(0, 4).map(function (g) { return '<div class="g">' + I("check", 14) + esc(g) + '</div>'; }).join("") +
-        (c.guarantees.length > 4 ? '<div class="muted" style="font-size:.8rem;margin-top:6px">+ ' + (c.guarantees.length - 4) + ' garanties</div>' : "") + '</div>';
+      var c = PRICING.COVERAGES[id], on = id === wiz.coverageId;
+      return '<button type="button" class="cover-opt ' + (on ? "is-active" : "") + '" data-cover="' + id + '"><div class="row-between"><h4>' + esc(c.short) + '</h4>' + (on ? I("checkCircle", 20, "brand-blue") : "") + '</div>' +
+        '<div class="muted" style="font-size:.82rem">' + esc(c.name) + '</div>' +
+        c.guarantees.map(function (g) { return '<div class="g">' + I("check", 14) + esc(g) + '</div>'; }).join("") + '</button>';
     }).join("");
     var durations = PRICING.DURATIONS.map(function (d) {
-      return '<button class="chip ' + (d.months === wiz.months ? "is-active" : "") + '" data-dur="' + d.months + '">' + d.label + '</button>';
+      return '<button type="button" class="chip ' + (d.months === wiz.months ? "is-active" : "") + '" data-dur="' + d.months + '">' + esc(d.label) + '</button>';
     }).join("");
-    return '<div class="card"><h3 style="margin-bottom:6px">Choisissez votre formule</h3><p class="muted" style="margin-bottom:16px;font-size:.9rem">Vous pourrez comparer les assureurs à l\'étape suivante.</p>' +
+    return '<div class="card"><h3 style="margin-bottom:6px">Choisissez votre formule</h3><p class="muted" style="margin-bottom:16px;font-size:.9rem">Vous comparerez les assureurs à l\'étape suivante.</p>' +
       '<div class="cover-grid">' + covers + '</div>' +
       '<h3 style="margin:22px 0 12px;font-size:1.05rem">Durée de couverture</h3><div class="row" style="flex-wrap:wrap;gap:8px">' + durations + '</div>' +
-      '<div class="row" style="justify-content:space-between;margin-top:22px"><button class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Retour</button><button class="btn btn-primary" data-next="2">Comparer les offres ' + I("arrowRight", 16) + '</button></div></div>';
+      '<div class="row" style="justify-content:space-between;margin-top:22px"><button type="button" class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Retour</button><button type="button" class="btn btn-primary" data-next="2">Comparer les offres ' + I("arrowRight", 16) + '</button></div></div>';
+  }
+  function currentOffers() {
+    return PRICING.sortOffers(PRICING.computeQuotes(DB.vehicle(wiz.vehicleId), wiz.coverageId, wiz.months), wiz.sort);
   }
   function quoteStepCompare() {
     var v = DB.vehicle(wiz.vehicleId);
-    var offers = PRICING.sortOffers(PRICING.computeQuotes(v, wiz.coverageId, wiz.months), wiz.sort);
+    var offers = currentOffers();
     var recommendedId = PRICING.sortOffers(offers, "ai")[0].insurerId;
-    var sorts = [["ai", "Recommandé IA", "robot"], ["cheapest", "Moins cher", "wallet"], ["coverage", "Meilleure couverture", "shield"]];
-    var toolbar = '<div class="offer-toolbar"><span class="muted" style="font-size:.86rem">Trier :</span>' +
-      sorts.map(function (s) { return '<button class="chip ' + (wiz.sort === s[0] ? "is-active" : "") + '" data-sort="' + s[0] + '">' + I(s[2], 15) + s[1] + '</button>'; }).join("") + '</div>';
-    var cards = offers.map(function (o) {
-      var rec = o.insurerId === recommendedId;
-      return '<div class="card offer-card ' + (rec ? "recommended" : "") + '">' +
-        '<span class="o-logo" style="background:' + o.accent + '">' + esc(o.insurer.slice(0, 1)) + '</span>' +
-        '<div style="min-width:0"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="o-name">' + esc(o.insurer) + '</span>' +
-          (rec ? '<span class="badge badge-accent">' + I("star", 13) + ' Recommandé IA</span>' : "") +
-          '<span class="rating">' + I("star", 13) + o.rating.toFixed(1) + '</span></div>' +
-        '<div class="o-guar">' + o.guarantees.slice(0, 3).map(function (g) { return '<span class="badge">' + esc(g) + '</span>'; }).join("") + (o.guarantees.length > 3 ? '<span class="badge">+' + (o.guarantees.length - 3) + '</span>' : "") + '</div>' +
-        '<div class="muted" style="font-size:.8rem;margin-top:6px">Franchise ' + fcfa(o.franchise) + ' · Indemnisation ~' + o.claimDays + ' j</div></div>' +
-        '<div class="o-price"><div class="p">' + fcfa(o.price).replace(" FCFA", "") + '</div><div class="muted" style="font-size:.76rem">FCFA · ' + o.durationLabel + '</div>' +
-        '<button class="btn btn-accent btn-sm" style="margin-top:8px" data-pick="' + o.insurerId + '">Choisir</button></div></div>';
-    }).join("");
-    return '<div>' + toolbar + '<div class="stack" style="--gap:12px">' + cards + '</div>' +
-      '<div class="row" style="margin-top:18px"><button class="btn btn-ghost" data-prev="1">' + I("arrowLeft", 16) + ' Modifier la formule</button></div></div>';
+    var sorts = [["ai", "Recommandé IA", "robot"], ["cheapest", "Moins cher", "wallet"], ["coverage", "Mieux noté", "star"]];
+    return '<div><div class="card card-2 quote-recap">' + I("car", 18) + '<span><b>' + esc(v.brand + " " + v.model) + '</b> · ' + esc(PRICING.COVERAGES[wiz.coverageId].short) + ' · ' + esc(PRICING.DURATIONS.filter(function (d) { return d.months === wiz.months; })[0].label) + '</span>' +
+      '<button type="button" class="link-btn" data-prev="1">Modifier</button></div>' +
+      '<div class="offer-toolbar"><span class="muted" style="font-size:.86rem">Trier :</span>' +
+      sorts.map(function (s) { return '<button type="button" class="chip ' + (wiz.sort === s[0] ? "is-active" : "") + '" data-sort="' + s[0] + '">' + I(s[2], 15) + s[1] + '</button>'; }).join("") + '</div>' +
+      '<div class="stack" style="--gap:12px">' + offers.map(function (o) {
+        var rec = o.insurerId === recommendedId;
+        return '<div class="card offer-card ' + (rec ? "recommended" : "") + '">' +
+          '<span class="o-logo" style="background:' + esc(o.accent) + '">' + esc(o.insurer.slice(0, 1)) + '</span>' +
+          '<div style="min-width:0"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="o-name">' + esc(o.insurer) + '</span>' +
+            (rec ? '<span class="badge badge-accent">' + I("star", 13) + ' Recommandé IA</span>' : "") +
+            '<span class="rating">' + I("star", 13) + o.rating.toFixed(1) + '</span></div>' +
+          '<div class="o-guar">' + o.guarantees.slice(0, 3).map(function (g) { return '<span class="badge">' + esc(g) + '</span>'; }).join("") + (o.guarantees.length > 3 ? '<span class="badge">+' + (o.guarantees.length - 3) + '</span>' : "") + '</div>' +
+          '<div class="muted" style="font-size:.8rem;margin-top:6px">Franchise ' + fcfa(o.franchise) + ' · Indemnisation ~' + o.claimDays + ' j</div></div>' +
+          '<div class="o-price"><div><div class="p">' + fcfa(o.price).replace(" FCFA", "") + '</div><div class="muted" style="font-size:.76rem">FCFA · ' + esc(o.durationLabel) + '</div></div>' +
+          '<button type="button" class="btn btn-accent btn-sm" data-pick="' + esc(o.insurerId) + '">Choisir</button></div></div>';
+      }).join("") + '</div>' +
+      '<div class="row" style="margin-top:18px"><button type="button" class="btn btn-ghost" data-prev="1">' + I("arrowLeft", 16) + ' Modifier la formule</button></div></div>';
   }
   function quoteStepPayment() {
-    var v = DB.vehicle(wiz.vehicleId);
-    var o = wiz.offer;
-    var methods = [
-      ["orange", "Orange Money", "#ff6600"], ["mtn", "MTN MoMo", "#ffcc00"], ["moov", "Moov Money", "#00a0e3"],
-      ["wave", "Wave", "#1dc9ff"], ["visa", "Visa", "#1a1f71"], ["mastercard", "Mastercard", "#eb001b"]
-    ];
-    return '<div class="grid" style="grid-template-columns:1.4fr 1fr;gap:18px" id="payGrid">' +
+    var v = DB.vehicle(wiz.vehicleId), o = wiz.offer, m = method(wiz.payMethod);
+    if (wiz.payNumber == null) wiz.payNumber = DB.currentUser().phone || "";
+    return '<div class="pay-layout">' +
       '<div class="card"><h3 style="margin-bottom:14px">Mode de paiement</h3>' +
-        '<div class="pay-grid">' + methods.map(function (m) {
-          return '<div class="pay-opt ' + (m[0] === wiz.payMethod ? "is-active" : "") + '" data-pay="' + m[0] + '"><div class="pay-logo" style="background:' + m[2] + (m[0] === "mtn" ? ";color:#000" : "") + '">' + m[1].split(" ")[0] + '</div>' + m[1] + '</div>';
+        '<div class="pay-grid">' + METHODS.map(function (x) {
+          return '<button type="button" class="pay-opt ' + (x[0] === wiz.payMethod ? "is-active" : "") + '" data-pay="' + x[0] + '"><div class="pay-logo" style="background:' + x[2] + (x[0] === "mtn" ? ";color:#000" : "") + '">' + x[1].split(" ")[0] + '</div>' + x[1] + '</button>';
         }).join("") + '</div>' +
-        '<div class="field" style="margin-top:16px"><span class="label">Numéro de téléphone / carte</span><div class="input-group"><span class="ig-icon">' + I("phone", 18) + '</span><input class="input" id="payNumber" placeholder="+225 07 00 00 00" value="' + esc(DB.currentUser().phone || "") + '" /></div></div>' +
-        '<button class="btn btn-primary btn-block btn-lg" id="payBtn" style="margin-top:18px">' + I("lock", 18) + ' Payer ' + fcfa(o.price) + '</button>' +
-        '<p class="center muted" style="font-size:.8rem;margin-top:10px">' + I("lock", 13) + ' Paiement chiffré · démo (aucun débit réel)</p>' +
+        (m[3] === "mm"
+          ? '<div class="field" style="margin-top:16px"><span class="label">Numéro ' + esc(m[1]) + '</span><div class="input-group"><span class="ig-icon">' + I("phone", 18) + '</span><input class="input" id="payNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="+225 07 00 00 00" value="' + esc(wiz.payNumber) + '" /></div>' +
+            '<span class="hint">Vous recevrez une demande de confirmation sur ce numéro.</span></div>'
+          : '<div class="note-card" style="margin-top:16px">' + I("lock", 18) + '<div>Vous saisirez votre carte sur la page de paiement sécurisée (3-D Secure) de notre prestataire. Amas Assurances ne voit jamais votre numéro de carte.</div></div>') +
+        '<button type="button" class="btn btn-primary btn-block btn-lg" id="payBtn" style="margin-top:18px">' + I("lock", 18) + ' Payer ' + fcfa(o.price) + '</button>' +
+        '<p class="center muted" style="font-size:.8rem;margin-top:10px">' + I("lock", 13) + ' Paiement chiffré · ' + (DB.mode === "demo" ? "démo : aucun débit réel" : "CinetPay") + '</p>' +
       '</div>' +
       '<div class="card card-2"><h3 style="margin-bottom:12px;font-size:1.05rem">Récapitulatif</h3>' +
-        summaryRow("Véhicule", esc(v.brand + " " + v.model)) +
-        summaryRow("Immatriculation", esc(v.plate)) +
-        summaryRow("Assureur", esc(o.insurer)) +
-        summaryRow("Formule", esc(o.coverageName)) +
-        summaryRow("Durée", o.durationLabel) +
-        summaryRow("Franchise", fcfa(o.franchise)) +
+        summaryRow("Véhicule", esc(v.brand + " " + v.model)) + summaryRow("Immatriculation", esc(v.plate)) +
+        summaryRow("Assureur", esc(o.insurer)) + summaryRow("Formule", esc(o.coverageName)) +
+        summaryRow("Durée", esc(o.durationLabel)) + summaryRow("Franchise", fcfa(o.franchise)) +
         '<div class="side-sep" style="margin:12px 0"></div>' +
         '<div class="row-between"><b>Total à payer</b><b class="brand-blue" style="font-size:1.3rem">' + fcfa(o.price) + '</b></div>' +
-        '<div class="row" style="margin-top:14px;gap:8px"><button class="btn btn-ghost btn-sm" data-prev="2">' + I("arrowLeft", 15) + ' Offres</button></div>' +
+        '<div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn btn-ghost btn-sm" data-prev="2">' + I("arrowLeft", 15) + ' Changer d\'offre</button></div>' +
       '</div></div>';
   }
-  function summaryRow(k, v) { return '<div class="row-between" style="padding:6px 0"><span class="muted" style="font-size:.88rem">' + k + '</span><span style="font-weight:600;font-size:.92rem;text-align:right">' + v + '</span></div>'; }
+  function summaryRow(k, v) { return '<div class="row-between" style="padding:6px 0;gap:10px"><span class="muted" style="font-size:.88rem">' + k + '</span><span style="font-weight:600;font-size:.92rem;text-align:right">' + v + '</span></div>'; }
 
   function quoteBindings() {
-    root.querySelectorAll("[data-veh]").forEach(function (b) { b.addEventListener("click", function () { wiz.vehicleId = b.getAttribute("data-veh"); render(); }); });
-    root.querySelectorAll("[data-cover]").forEach(function (b) { b.addEventListener("click", function () { wiz.coverageId = b.getAttribute("data-cover"); render(); }); });
-    root.querySelectorAll("[data-dur]").forEach(function (b) { b.addEventListener("click", function () { wiz.months = +b.getAttribute("data-dur"); render(); }); });
-    root.querySelectorAll("[data-sort]").forEach(function (b) { b.addEventListener("click", function () { wiz.sort = b.getAttribute("data-sort"); render(); }); });
-    root.querySelectorAll("[data-next]").forEach(function (b) { b.addEventListener("click", function () { wiz.step = +b.getAttribute("data-next"); render(); }); });
-    root.querySelectorAll("[data-prev]").forEach(function (b) { b.addEventListener("click", function () { wiz.step = +b.getAttribute("data-prev"); render(); }); });
-    root.querySelectorAll("[data-pick]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var id = b.getAttribute("data-pick");
-        var v = DB.vehicle(wiz.vehicleId);
-        var offers = PRICING.computeQuotes(v, wiz.coverageId, wiz.months);
-        wiz.offer = offers.filter(function (o) { return o.insurerId === id; })[0];
-        wiz.step = 3; render();
-      });
+    function on(sel, fn) { root.querySelectorAll(sel).forEach(function (b) { b.addEventListener("click", function () { fn(b); }); }); }
+    on("[data-veh]", function (b) { wiz.vehicleId = b.getAttribute("data-veh"); wiz.offer = null; render(); });
+    on("[data-cover]", function (b) { wiz.coverageId = b.getAttribute("data-cover"); wiz.offer = null; render(); });
+    on("[data-dur]", function (b) { wiz.months = +b.getAttribute("data-dur"); wiz.offer = null; render(); });
+    on("[data-sort]", function (b) { wiz.sort = b.getAttribute("data-sort"); render(); });
+    on("[data-next]", function (b) { wiz.step = +b.getAttribute("data-next"); render(); });
+    on("[data-prev]", function (b) { wiz.step = +b.getAttribute("data-prev"); render(); });
+    on("[data-goto]", function (b) { wiz.step = +b.getAttribute("data-goto"); render(); });
+    on("[data-pick]", function (b) {
+      var id = b.getAttribute("data-pick");
+      wiz.offer = currentOffers().filter(function (o) { return o.insurerId === id; })[0];
+      wiz.step = 3; render();
     });
-    root.querySelectorAll("[data-pay]").forEach(function (b) { b.addEventListener("click", function () { wiz.payMethod = b.getAttribute("data-pay"); render(); }); });
+    on("[data-pay]", function (b) {
+      var num = document.getElementById("payNumber");
+      if (num) wiz.payNumber = num.value;
+      wiz.payMethod = b.getAttribute("data-pay"); render();
+    });
+    var num = document.getElementById("payNumber");
+    if (num) num.addEventListener("input", function () { wiz.payNumber = num.value; num.closest(".field").classList.remove("has-error"); });
     var payBtn = document.getElementById("payBtn");
     if (payBtn) payBtn.addEventListener("click", processPayment);
   }
   function processPayment() {
-    var btn = document.getElementById("payBtn");
-    btn.classList.add("is-loading");
-    btn.innerHTML = I("refresh", 18) + " Traitement du paiement…";
-    setTimeout(function () {
-      var c = DB.createContract(wiz.offer, wiz.vehicleId, wiz.payMethod);
-      UI.toast("Paiement réussi — contrat généré !", "success");
-      var id = c.id; wiz = null; nav("#contract/" + id);
-    }, 1700);
+    var btn = document.getElementById("payBtn"), m = method(wiz.payMethod);
+    if (m[3] === "mm") {
+      var n = digits(wiz.payNumber);
+      if (n.length < 8 || n.length > 15) {
+        var inp = document.getElementById("payNumber");
+        inp.closest(".field").classList.add("has-error"); inp.focus();
+        return UI.toast("Saisissez un numéro " + m[1] + " valide.", "error");
+      }
+    }
+    busy(btn, true, spin(m[3] === "mm" ? "Validez le paiement sur votre téléphone…" : "Connexion à la page de paiement…"));
+    var offer = wiz.offer, vehicleId = wiz.vehicleId;
+    new Promise(function (r) { setTimeout(r, DB.mode === "demo" ? 1600 : 0); })
+      .then(function () { return DB.createContract(offer, vehicleId, wiz.payMethod); })
+      .then(function (c) {
+        if (!c) return;                                   // redirection vers le prestataire de paiement
+        wiz = null;
+        UI.toast("Paiement confirmé — votre attestation est prête !", "success");
+        nav("#contract/" + encodeURIComponent(c.id) + "?new=1");
+      }, function (e) { busy(btn, false); fail(e); });
   }
 
-  /* ------------------------------------------------------------- Contracts */
-  function viewContracts(user) {
+  /* ------------------------------------------------------------ Contrats */
+  function viewContracts() {
     var contracts = DB.contracts();
     var active = contracts.filter(function (c) { return c.status === "active"; });
     var expired = contracts.filter(function (c) { return c.status !== "active"; });
@@ -496,249 +741,682 @@
       '<div class="hello"><div><h2>Mes contrats</h2><p class="muted">' + contracts.length + ' contrat(s) au total.</p></div>' +
       '<a href="#quote" class="btn btn-accent">' + I("plus", 18) + ' Nouveau</a></div>' +
       (contracts.length ? (
-        '<h3 style="margin:6px 0 12px;font-size:1.05rem">Actifs</h3>' +
+        '<h3 class="sub-title">Actifs</h3>' +
         (active.length ? '<div class="stack" style="--gap:12px">' + active.map(contractFull).join("") + '</div>' : '<p class="muted">Aucun contrat actif.</p>') +
-        (expired.length ? '<h3 style="margin:24px 0 12px;font-size:1.05rem">Expirés / archivés</h3><div class="stack" style="--gap:12px">' + expired.map(contractFull).join("") + '</div>' : "")
+        (expired.length ? '<h3 class="sub-title" style="margin-top:24px">Expirés</h3><div class="stack" style="--gap:12px">' + expired.map(contractFull).join("") + '</div>' : "")
       ) : emptyState("file", "Aucun contrat", "Souscrivez une assurance pour voir vos contrats ici.", "#quote", "Demander un devis"));
     shell({ title: "Contrats", active: "contracts", content: content });
   }
   function contractFull(c) {
-    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1B42A1" };
-    var v = DB.vehicle(c.vehicleId) || {};
+    var ins = insurerOf(c), v = DB.vehicle(c.vehicleId) || {};
     var days = UI.daysBetween(new Date(), c.endDate);
-    return '<a href="#contract/' + c.id + '" class="card card-hover" style="display:block;text-decoration:none;color:inherit"><div class="contract-card">' +
-      '<div class="cc-head"><span class="cc-logo" style="background:' + ins.accent + '">' + esc((c.insurer || "?").slice(0, 1)) + '</span>' +
+    return '<a href="#contract/' + encodeURIComponent(c.id) + '" class="card card-hover link-card"><div class="contract-card">' +
+      '<div class="cc-head"><span class="cc-logo" style="background:' + esc(ins.accent) + '">' + esc((c.insurer || "?").slice(0, 1)) + '</span>' +
       '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(c.insurer) + ' · ' + esc(c.coverageName) + '</div>' +
-      '<div class="muted" style="font-size:.85rem">' + esc(v.brand + " " + v.model) + ' · ' + esc(v.plate || "") + ' · N° ' + esc(c.number) + '</div></div>' +
-      '<span class="badge ' + (c.status === "active" ? "badge-success" : "badge-danger") + '"><span class="dot"></span>' + (c.status === "active" ? "Actif" : "Expiré") + '</span></div>' +
+      '<div class="muted ellipsis" style="font-size:.85rem">' + esc((v.brand || "") + " " + (v.model || "")) + ' · ' + esc(v.plate || "") + ' · N° ' + esc(c.number) + '</div></div>' +
+      statusBadge(c) + '</div>' +
       '<div class="cc-meta"><div class="m"><div class="k">Prime</div><div class="val">' + fcfa(c.price) + '</div></div>' +
       '<div class="m"><div class="k">Échéance</div><div class="val">' + fdate(c.endDate) + '</div></div>' +
       '<div class="m"><div class="k">Statut</div><div class="val">' + (days > 0 ? days + " j restants" : "Expiré") + '</div></div></div>' +
       '</div></a>';
   }
 
-  function viewContract(id) {
-    var c = DB.contracts().filter(function (x) { return x.id === id; })[0];
-    if (!c) return shell({ title: "Contrat", active: "contracts", content: emptyState("file", "Contrat introuvable", "", "#contracts", "Retour aux contrats") });
-    var v = DB.vehicle(c.vehicleId) || {};
-    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1B42A1" };
+  function viewContract(id, query) {
+    var c = DB.contract(id);
+    if (!c) return shell({ title: "Contrat", active: "contracts", content: emptyState("file", "Contrat introuvable", "Ce contrat n'existe pas ou a été renouvelé.", "#contracts", "Retour aux contrats") });
+    var v = DB.vehicle(c.vehicleId) || {}, user = DB.currentUser();
     var days = UI.daysBetween(new Date(), c.endDate);
-    var verifyUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "verify.html?n=" + encodeURIComponent(c.number) + "&t=" + encodeURIComponent(c.verifyToken);
+    var verifyUrl = Docs.verifyUrl(c), verifyPath = "verify.html?n=" + encodeURIComponent(c.number) + "&t=" + encodeURIComponent(c.verifyToken);
+    var pays = DB.payments().filter(function (p) { return p.contractId === c.id; });
+    var canRenew = c.status !== "active" || days <= 30;
 
     var content =
       '<a href="#contracts" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
-      (c.status === "active" && days <= 30 ? expiringBanner(c) : "") +
-      '<div class="doc"><div class="doc-head"><div class="row" style="gap:14px"><img class="doc-logo" src="assets/logo-white.png" alt="Amas Assurances" width="1214" height="476" />' +
-        '<div><div style="font-size:.78rem;opacity:.85">Attestation d\'assurance</div><h3>' + esc(c.coverageName) + '</h3></div></div>' +
+      (query.new ? '<div class="card banner-ok">' + I("checkCircle", 22) + '<div><b>Paiement confirmé, vous êtes assuré.</b><div style="font-size:.88rem">Téléchargez votre attestation PDF ou envoyez-la sur WhatsApp.</div></div></div>' : "") +
+      (c.status === "active" && days <= 30 && !query.new ? expiringBanner(c) : "") +
+      '<div class="doc"><div class="doc-head"><div class="row" style="gap:14px;min-width:0"><img class="doc-logo" src="assets/logo-white.png" alt="Amas Assurances" width="1214" height="476" />' +
+        '<div style="min-width:0"><div style="font-size:.78rem;opacity:.85">Attestation d\'assurance</div><h3>' + esc(c.coverageName) + '</h3></div></div>' +
         '<span class="badge" style="background:rgba(255,255,255,.2);color:#fff"><span class="dot"></span>' + (c.status === "active" ? "Valide" : "Expiré") + '</span></div>' +
       '<div class="doc-body"><div class="doc-grid">' +
-        di("N° de contrat", esc(c.number)) +
-        di("Assureur", esc(c.insurer)) +
-        di("Assuré", esc(DB.currentUser().name)) +
-        di("Véhicule", esc(v.brand + " " + v.model + " (" + v.year + ")")) +
-        di("Immatriculation", esc(v.plate)) +
-        di("Prime payée", fcfa(c.price)) +
-        di("Prise d'effet", fdate(c.startDate)) +
-        di("Échéance", fdate(c.endDate)) +
+        di("N° de contrat", esc(c.number)) + di("Assureur", esc(c.insurer)) +
+        di("Assuré", esc(user.name)) + di("Véhicule", esc((v.brand || "") + " " + (v.model || "") + (v.year ? " (" + v.year + ")" : ""))) +
+        di("Immatriculation", esc(v.plate || "—")) + di("Prime payée", fcfa(c.price)) +
+        di("Prise d'effet", fdate(c.startDate)) + di("Échéance", fdate(c.endDate)) +
       '</div>' +
-      '<div class="doc-qr"><div id="qrSlot"></div><div style="flex:1;min-width:160px"><div style="font-weight:700">Vérification du contrat</div>' +
-        '<p class="muted" style="font-size:.85rem;margin:4px 0 8px">Scannez le QR code ou utilisez le code ci-dessous sur la page de vérification publique.</p>' +
-        '<div class="row" style="gap:8px;flex-wrap:wrap"><span class="badge badge-brand mono">' + esc(c.verifyToken) + '</span>' +
-        '<a href="' + verifyUrl + '" target="_blank" class="btn btn-ghost btn-sm">' + I("qr", 15) + ' Vérifier</a></div></div></div>' +
-      '<div class="row" style="gap:10px;margin-top:18px;flex-wrap:wrap">' +
-        '<button class="btn btn-primary" id="dlBtn">' + I("download", 18) + ' Télécharger le PDF</button>' +
-        '<button class="btn btn-ghost" id="waBtn">' + I("whatsapp", 18) + ' Envoyer sur WhatsApp</button>' +
-        (c.status !== "active" || days <= 30 ? '<button class="btn btn-accent" id="renewBtn">' + I("refresh", 18) + ' Renouveler</button>' : "") +
-        '<a href="#claim-new" class="btn btn-ghost">' + I("warning", 18) + ' Déclarer un sinistre</a>' +
-      '</div></div></div>';
+      '<div class="doc-qr"><div id="qrSlot"></div><div style="flex:1;min-width:180px"><div style="font-weight:700">Vérification du contrat</div>' +
+        '<p class="muted" style="font-size:.85rem;margin:4px 0 10px">Le QR code et le code ci-dessous permettent à la police ou à un assureur de contrôler votre attestation.</p>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="badge badge-brand mono code-btn" id="copyToken" title="Copier le code">' + esc(c.verifyToken) + ' ' + I("copy", 13) + '</button>' +
+        '<a href="' + esc(verifyPath) + '" class="btn btn-ghost btn-sm">' + I("qr", 15) + ' Tester la vérification</a></div></div></div>' +
+      '<div class="doc-actions">' +
+        '<button type="button" class="btn btn-primary" id="dlBtn">' + I("download", 18) + ' Télécharger l\'attestation PDF</button>' +
+        '<button type="button" class="btn btn-ghost" id="waBtn">' + I("whatsapp", 18) + ' Envoyer sur WhatsApp</button>' +
+        (canRenew ? '<button type="button" class="btn btn-accent" id="renewBtn">' + I("refresh", 18) + ' Renouveler</button>' : "") +
+        '<a href="#claim-new?contract=' + encodeURIComponent(c.id) + '" class="btn btn-ghost">' + I("warning", 18) + ' Déclarer un sinistre</a>' +
+      '</div></div></div>' +
+      (pays.length ? '<div class="card" style="margin-top:18px"><div class="section-title"><h3>Paiements de ce contrat</h3><a href="#payments" class="btn btn-soft btn-sm">Tous les paiements</a></div>' + pays.map(paymentRow).join("") + '</div>' : "");
 
     shell({ title: "Contrat " + c.number, active: "contracts", content: content, onMount: function () {
       document.getElementById("qrSlot").appendChild(QR.render(verifyUrl, 150, c.verifyToken));
-      document.getElementById("dlBtn").addEventListener("click", function () { downloadContract(c, v); });
-      document.getElementById("waBtn").addEventListener("click", function () { UI.toast("Contrat envoyé sur WhatsApp (simulé)", "success"); });
+      document.getElementById("copyToken").addEventListener("click", function (e) { UI.copy(c.verifyToken, e.currentTarget); });
+      document.getElementById("dlBtn").addEventListener("click", function (e) { downloadAttestation(c, v, e.currentTarget); });
+      document.getElementById("waBtn").addEventListener("click", function (e) { shareContract(c, v, e.currentTarget); });
       var rb = document.getElementById("renewBtn");
-      if (rb) rb.addEventListener("click", function () {
-        UI.modal({ title: "Renouveler le contrat", body: '<p>Renouveler <b>' + esc(c.number) + '</b> pour <b>' + c.months + ' mois</b> au tarif de <b>' + fcfa(c.price) + '</b> ?</p>',
-          foot: '<button class="btn btn-ghost" data-close style="flex:1">Annuler</button><button class="btn btn-accent" id="doRenew" style="flex:1">Confirmer & payer</button>',
-          onMount: function (bd, close) { bd.querySelector("#doRenew").addEventListener("click", function () { var nc = DB.renewContract(c.id); close(); UI.toast("Contrat renouvelé ✅", "success"); nav("#contract/" + nc.id); }); } });
-      });
+      if (rb) rb.addEventListener("click", function () { renewModal(c); });
+      bindReceipts();
+      if (query.renew && canRenew) renewModal(c);
     }});
   }
   function di(k, v) { return '<div class="di"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
-  function downloadContract(c, v) {
-    var u = DB.currentUser();
-    var txt = "AMAS ASSURANCES — ATTESTATION D'ASSURANCE AUTOMOBILE\n" +
-      "==================================================\n\n" +
-      "N° de contrat : " + c.number + "\nAssureur : " + c.insurer + "\nFormule : " + c.coverageName + "\n\n" +
-      "Assuré : " + u.name + "\nEmail : " + u.email + "\nTéléphone : " + u.phone + "\n\n" +
-      "Véhicule : " + v.brand + " " + v.model + " (" + v.year + ")\nImmatriculation : " + v.plate + "\nN° de châssis : " + (v.vin || "—") + "\n\n" +
-      "Prime payée : " + fcfa(c.price) + "\nPrise d'effet : " + fdate(c.startDate) + "\nÉchéance : " + fdate(c.endDate) + "\n\n" +
-      "Code de vérification : " + c.verifyToken + "\nVérifiez sur : verify.html?n=" + c.number + "&t=" + c.verifyToken + "\n\n" +
-      "Signé électroniquement · Horodaté le " + new Date().toLocaleString("fr-FR") + "\n(Document de démonstration — Amas Assurances MVP)";
-    var blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
-    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "AmasAssurances-" + c.number + ".txt"; a.click();
-    UI.toast("Contrat téléchargé", "success");
+
+  function saveResult(res, filename) {
+    if (res === "declined") UI.toast("Téléchargement annulé", "info");
+    else if (res === "attempted") UI.toast("Téléchargement lancé. S'il ne démarre pas, ouvrez le site dans votre navigateur.", "info");
+    else UI.toast("PDF enregistré : " + filename, "success");
+  }
+  function downloadAttestation(c, v, btn) {
+    var filename = Docs.fileName("Attestation-Amas", c.number);
+    busy(btn, true, spin("Création du PDF…"));
+    Docs.attestation(c, v, DB.currentUser())
+      .then(function (blob) { return UI.saveFile(blob, filename); })
+      .then(function (res) { busy(btn, false); saveResult(res, filename); }, function (e) { busy(btn, false); fail(e); });
+  }
+  function shareContract(c, v, btn) {
+    var msg = "Mon attestation d'assurance auto Amas Assurances\n" +
+      "Contrat n° " + c.number + " · " + c.coverageName + " · " + c.insurer + "\n" +
+      "Véhicule : " + ((v.brand || "") + " " + (v.model || "")).trim() + " (" + (v.plate || "") + ")\n" +
+      "Valable jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + "\n" +
+      "Vérifier : " + Docs.verifyUrl(c);
+    var canShareFiles = navigator.share && navigator.canShare && UI.policyAllows("web-share");
+    if (canShareFiles) {
+      busy(btn, true, spin("Préparation…"));
+      return Docs.attestation(c, v, DB.currentUser()).then(function (blob) {
+        busy(btn, false);
+        var file = new File([blob], Docs.fileName("Attestation-Amas", c.number), { type: "application/pdf" });
+        var data = navigator.canShare({ files: [file] }) ? { files: [file], text: msg, title: "Attestation " + c.number } : { text: msg, title: "Attestation " + c.number };
+        return navigator.share(data).catch(function (e) { if (!e || e.name !== "AbortError") whatsappFallback(msg); });
+      }, function (e) { busy(btn, false); fail(e); });
+    }
+    whatsappFallback(msg);
+  }
+  function whatsappFallback(msg) {
+    UI.openExternal("https://wa.me/?text=" + encodeURIComponent(msg), {
+      title: "Envoyer sur WhatsApp", display: "WhatsApp · message pré-rempli",
+      reason: "Scannez ce QR code avec votre téléphone : WhatsApp s'ouvre avec le message prêt à envoyer. Vous pouvez aussi copier le message.",
+      copyText: msg, copyLabel: "Copier le message"
+    });
+  }
+  function renewModal(c) {
+    var chosen = "orange";
+    UI.modal({
+      title: "Renouveler le contrat",
+      body: '<p>Renouveler <b>' + esc(c.number) + '</b> (' + esc(c.coverageName) + ', ' + esc(c.insurer) + ') pour <b>' + c.months + ' mois</b>.</p>' +
+        '<div class="row-between" style="margin:12px 0"><span class="muted">Montant</span><b class="brand-blue" style="font-size:1.2rem">' + fcfa(c.price) + '</b></div>' +
+        '<div class="label" style="margin-bottom:8px">Mode de paiement</div><div class="row" style="flex-wrap:wrap;gap:8px">' +
+        METHODS.map(function (m) { return '<button type="button" class="chip ' + (m[0] === chosen ? "is-active" : "") + '" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join("") + '</div>' +
+        (c.status === "active" ? '<p class="muted" style="font-size:.85rem;margin-top:12px">La nouvelle période commencera à la fin de la période en cours : vous ne perdez aucun jour.</p>' : ""),
+      foot: '<button type="button" class="btn btn-ghost" data-close style="flex:1">Annuler</button><button type="button" class="btn btn-accent" id="doRenew" style="flex:1">' + I("lock", 16) + ' Payer et renouveler</button>',
+      onMount: function (bd, close) {
+        bd.querySelectorAll("[data-m]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            chosen = b.getAttribute("data-m");
+            bd.querySelectorAll("[data-m]").forEach(function (x) { x.classList.toggle("is-active", x === b); });
+          });
+        });
+        var go = bd.querySelector("#doRenew");
+        go.addEventListener("click", function () {
+          busy(go, true, spin("Paiement…"));
+          new Promise(function (r) { setTimeout(r, DB.mode === "demo" ? 1200 : 0); })
+            .then(function () { return DB.renewContract(c.id, chosen); })
+            .then(function (nc) {
+              close();
+              if (!nc) return;
+              UI.toast("Contrat renouvelé jusqu'au " + new Date(nc.endDate).toLocaleDateString("fr-FR") + " ✅", "success");
+              nav("#contract/" + encodeURIComponent(nc.id) + "?new=1");
+            }, function (e) { busy(go, false); fail(e); });
+        });
+      }
+    });
   }
 
-  /* ---------------------------------------------------------------- Claims */
-  function viewClaims(user) {
+  /* ------------------------------------------------------------ Paiements */
+  function viewPayments() {
+    var pays = DB.payments();
+    var total = pays.reduce(function (s, p) { return s + (p.amount || 0); }, 0);
+    var content =
+      '<div class="hello"><div><h2>Mes paiements</h2><p class="muted">' + pays.length + ' paiement(s) · ' + fcfa(total) + ' au total.</p></div>' +
+      '<a href="#quote" class="btn btn-accent">' + I("plus", 18) + ' Nouveau devis</a></div>' +
+      (pays.length ? '<div class="card">' + pays.map(paymentRow).join("") + '</div>'
+        : emptyState("wallet", "Aucun paiement", "Vos paiements et reçus apparaîtront ici.", "#quote", "Demander un devis"));
+    shell({ title: "Paiements", active: "payments", content: content, onMount: bindReceipts });
+  }
+  function paymentRow(p) {
+    var c = DB.contract(p.contractId) || {};
+    var m = METHODS.filter(function (x) { return x[0] === p.method; })[0];
+    return '<div class="list-row pay-row"><span class="pay-dot" style="background:' + (m ? m[2] : "var(--brand)") + (p.method === "mtn" ? ";color:#000" : "") + '">' + esc((m ? m[1] : String(p.method || "?")).slice(0, 2)) + '</span>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:600">' + fcfa(p.amount) + ' <span class="muted" style="font-weight:400">· ' + esc(Docs.methodLabel(p.method)) + '</span></div>' +
+      '<div class="muted ellipsis" style="font-size:.84rem">' + fdate(p.createdAt) + (c.number ? ' · Contrat ' + esc(c.number) : "") + '</div></div>' +
+      '<span class="badge badge-success hide-xs"><span class="dot"></span>Payé</span>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-receipt="' + esc(p.id) + '">' + I("download", 15) + ' Reçu</button></div>';
+  }
+  function bindReceipts() {
+    root.querySelectorAll("[data-receipt]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var p = DB.payments().filter(function (x) { return x.id === b.getAttribute("data-receipt"); })[0];
+        if (!p) return;
+        var c = DB.contract(p.contractId) || {}, v = DB.vehicle(c.vehicleId) || {};
+        var filename = Docs.fileName("Recu-Amas", (c.number || "paiement") + "-" + String(p.id).slice(-4));
+        busy(b, true, spin());
+        Docs.receipt(p, c, v, DB.currentUser())
+          .then(function (blob) { return UI.saveFile(blob, filename); })
+          .then(function (res) { busy(b, false); saveResult(res, filename); }, function (e) { busy(b, false); fail(e); });
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------ Sinistres */
+  function viewClaims() {
     var claims = DB.claims();
     var content =
       '<div class="hello"><div><h2>Sinistres</h2><p class="muted">Déclarez et suivez vos sinistres en temps réel.</p></div>' +
       '<a href="#claim-new" class="btn btn-accent">' + I("plus", 18) + ' Déclarer</a></div>' +
       (claims.length ? '<div class="stack" style="--gap:14px">' + claims.map(claimCard).join("") + '</div>'
-        : emptyState("warning", "Aucun sinistre", "Espérons que ça dure ! En cas d'accident, déclarez-le ici.", "#claim-new", "Déclarer un sinistre"));
-    shell({ title: "Sinistres", active: "claims", content: content });
-  }
-  function claimCard(c) {
-    var v = DB.vehicle(c.vehicleId) || {};
-    return '<div class="card"><div class="row-between" style="flex-wrap:wrap;gap:10px"><div class="row"><span class="icon-tile accent">' + I("warning", 22) + '</span>' +
-      '<div><div style="font-weight:700">' + esc(c.type) + ' · ' + esc(v.brand + " " + v.model) + '</div><div class="muted" style="font-size:.85rem">' + fdate(c.createdAt) + ' · ' + esc(c.location || "—") + '</div></div></div>' +
-      '<span class="badge badge-warning"><span class="dot"></span>' + esc(c.status) + '</span></div>' +
-      '<p class="soft" style="margin:12px 0;font-size:.92rem">' + esc(c.description) + '</p>' +
-      '<div class="timeline" style="margin-top:8px">' + (c.updates || []).map(function (u, i, arr) {
-        return '<div class="tl-item ' + (i < arr.length - 1 ? "" : "") + '"><div style="font-weight:600;font-size:.9rem">' + esc(u.label) + '</div><div class="muted" style="font-size:.8rem">' + fdate(u.date, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) + '</div></div>';
-      }).join("") + '</div></div>';
-  }
-  function viewClaimNew(user) {
-    var contracts = DB.contracts().filter(function (c) { return c.status === "active"; });
-    var content =
-      '<a href="#claims" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
-      '<div class="wizard-head"><h2>Déclarer un sinistre</h2><p class="muted">L\'assistant IA analyse votre dossier pour accélérer l\'indemnisation.</p></div>' +
-      (contracts.length ?
-      '<form id="clForm" class="card" style="max-width:680px"><div class="form-grid">' +
-        field2("Contrat concerné", '<select class="select" name="contractId">' + contracts.map(function (c) { var v = DB.vehicle(c.vehicleId) || {}; return '<option value="' + c.id + '">' + esc(c.number + " · " + v.brand + " " + v.model) + '</option>'; }).join("") + '</select>', "full") +
-        field2("Type de sinistre", select("type", ["Collision", "Vol", "Incendie", "Bris de glace", "Vandalisme", "Catastrophe naturelle"])) +
-        field2("Localisation (GPS)", '<div class="input-group"><span class="ig-icon">' + I("location", 18) + '</span><input class="input" name="location" placeholder="Abidjan, Cocody" /></div>') +
-        field2("Description de l\'accident", '<textarea class="textarea" name="description" placeholder="Décrivez les circonstances…" required></textarea>', "full") +
-      '</div>' +
-      '<div class="upload-zone" id="claimUpload" style="margin-top:16px"><span class="icon-tile lg">' + I("camera", 24) + '</span><div style="font-weight:700">Ajouter photos / vidéos</div><div class="muted" style="font-size:.86rem;margin-top:2px">Photos des dégâts, vidéos, constat…</div></div>' +
-      '<div id="claimFiles" class="muted" style="font-size:.85rem;margin-top:10px"></div>' +
-      '<button class="btn btn-primary btn-block btn-lg" style="margin-top:18px">' + I("warning", 18) + ' Envoyer la déclaration</button></form>'
-      : emptyState("file", "Aucun contrat actif", "Vous devez avoir un contrat actif pour déclarer un sinistre.", "#quote", "Souscrire une assurance"));
-    shell({ title: "Nouveau sinistre", active: "claims", content: content, onMount: function () {
-      var up = document.getElementById("claimUpload"), nbFiles = 0;
-      if (up) up.addEventListener("click", function () { nbFiles += Math.floor(Math.random() * 2) + 1; document.getElementById("claimFiles").innerHTML = I("checkCircle", 15) + " " + nbFiles + " fichier(s) ajouté(s) · analysés par l'IA (aucune fraude détectée)"; });
-      var form = document.getElementById("clForm");
-      if (form) form.addEventListener("submit", function (e) {
-        e.preventDefault(); var f = e.target; var ct = DB.contracts().filter(function (x) { return x.id === f.contractId.value; })[0];
-        DB.addClaim({ contractId: f.contractId.value, vehicleId: ct ? ct.vehicleId : null, type: f.type.value, location: f.location.value.trim(), description: f.description.value.trim(), photos: nbFiles });
-        UI.toast("Sinistre déclaré — suivi disponible", "success"); nav("#claims");
+        : emptyState("warning", "Aucun sinistre", "En cas d'accident, déclarez-le ici avec vos photos.", "#claim-new", "Déclarer un sinistre"));
+    shell({ title: "Sinistres", active: "claims", content: content, onMount: function () {
+      root.querySelectorAll("[data-photo]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var cl = DB.claims().filter(function (x) { return x.id === b.getAttribute("data-claim"); })[0];
+          var m = cl && cl.media && cl.media[+b.getAttribute("data-photo")];
+          if (m && m.thumb) UI.modal({ title: esc(cl.type) + " · photo " + (+b.getAttribute("data-photo") + 1), body: '<img class="photo-full" src="' + esc(m.thumb) + '" alt="Photo du sinistre" />' });
+        });
       });
     }});
   }
+  function claimCard(c) {
+    var v = DB.vehicle(c.vehicleId) || {};
+    var media = c.media || [];
+    var a = c.analysis;
+    return '<div class="card"><div class="row-between" style="flex-wrap:wrap;gap:10px"><div class="row"><span class="icon-tile accent">' + I("warning", 22) + '</span>' +
+      '<div><div style="font-weight:700">' + esc(c.type) + ' · ' + esc(((v.brand || "") + " " + (v.model || "")).trim() || "Véhicule") + '</div><div class="muted" style="font-size:.85rem">' + fdate(c.occurredAt || c.createdAt) + ' · ' + esc(c.location || "Lieu non précisé") + '</div></div></div>' +
+      '<span class="badge badge-warning"><span class="dot"></span>' + esc(c.status) + '</span></div>' +
+      '<p class="soft" style="margin:12px 0;font-size:.92rem">' + esc(c.description) + '</p>' +
+      (media.length ? '<div class="media-grid small">' + media.map(function (m, i) {
+        return m.thumb ? '<button type="button" class="media-thumb" data-claim="' + esc(c.id) + '" data-photo="' + i + '" title="Agrandir"><img src="' + esc(m.thumb) + '" alt="Photo ' + (i + 1) + '" /></button>'
+          : '<div class="media-thumb is-file">' + I(m.kind === "video" ? "video" : "image", 20) + '<span>' + esc(m.name || "Fichier") + '</span></div>';
+      }).join("") + '</div>' : "") +
+      (a ? '<div class="ai-note">' + I("sparkles", 16) + '<div><b>Analyse IA des photos :</b> ' + esc(a.summary) + (a.severity ? ' <span class="badge">' + esc(a.severity) + '</span>' : "") + '</div></div>' : "") +
+      '<div class="timeline" style="margin-top:12px">' + (c.updates || []).map(function (u) {
+        return '<div class="tl-item"><div style="font-weight:600;font-size:.9rem">' + esc(u.label) + '</div><div class="muted" style="font-size:.8rem">' + fdate(u.date, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) + '</div></div>';
+      }).join("") + '</div></div>';
+  }
 
-  /* ------------------------------------------------------------- Assistant */
-  function viewAssistant() {
+  // Déclaration : photos / vidéos réelles, position GPS, analyse IA des dégâts
+  function viewClaimNew(query) {
+    var contracts = DB.contracts().filter(function (c) { return c.status === "active"; });
+    var files = [];            // { kind, name, size, blob, thumb, ext }
+    var analysis = null, geo = null;
+    var canGeo = !!navigator.geolocation && UI.policyAllows("geolocation");
+    var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    var MAX = 8;
+    var nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
     var content =
-      '<div class="card" style="max-width:760px;margin:0 auto"><div class="row" style="gap:12px;margin-bottom:8px"><span class="icon-tile accent lg">' + I("robot", 26) + '</span>' +
-      '<div><h3>Assistant Amas Assurances</h3><div class="muted" style="font-size:.86rem">' + I("checkCircle", 13) + ' En ligne 24/7 · FR & EN</div></div></div>' +
-      '<div class="chat"><div class="chat-log" id="chatLog"></div>' +
+      '<a href="#claims" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
+      '<div class="wizard-head"><h2>Déclarer un sinistre</h2><p class="muted">Décrivez l\'accident et ajoutez vos photos : votre dossier part immédiatement à l\'assureur.</p></div>' +
+      (contracts.length ?
+      '<form id="clForm" class="card" style="max-width:720px" novalidate><div class="form-grid">' +
+        field("Contrat concerné", '<select class="select" name="contractId">' + contracts.map(function (c) {
+          var v = DB.vehicle(c.vehicleId) || {};
+          return '<option value="' + esc(c.id) + '"' + (query.contract === c.id ? " selected" : "") + '>' + esc(c.number + " · " + (v.brand || "") + " " + (v.model || "")) + '</option>';
+        }).join("") + '</select>', "full") +
+        field("Type de sinistre", select("type", ["Collision", "Vol", "Incendie", "Bris de glace", "Vandalisme", "Catastrophe naturelle"])) +
+        field("Date et heure", '<input class="input" name="occurredAt" type="datetime-local" max="' + nowLocal + '" value="' + nowLocal + '" required />') +
+        field("Lieu de l\'accident", '<div class="loc-row"><div class="input-group" style="flex:1"><span class="ig-icon">' + I("location", 18) + '</span><input class="input" name="location" placeholder="Abidjan, Cocody, Bd Latrille" /></div>' +
+          (canGeo ? '<button type="button" class="btn btn-ghost" id="geoBtn" title="Utiliser ma position actuelle">' + I("location", 17) + ' Ma position</button>' : "") + '</div>', "full") +
+        field("Description de l\'accident", '<textarea class="textarea" name="description" placeholder="Que s\'est-il passé ? Autre véhicule impliqué, dégâts constatés, blessés…" required></textarea>', "full") +
+      '</div>' +
+      '<div class="media-zone" id="mediaZone">' +
+        '<div style="font-weight:700">Photos et vidéos</div><div class="muted" style="font-size:.86rem;margin-top:2px">Dégâts sous plusieurs angles, plaques des véhicules, constat amiable… (' + MAX + ' fichiers max.)</div>' +
+        '<div class="scan-actions">' +
+          '<label class="btn btn-primary" for="clCam">' + I("camera", 18) + (touch ? " Prendre une photo" : " Ajouter une photo") + '</label>' +
+          '<label class="btn btn-ghost" for="clFiles">' + I("upload", 18) + ' Importer photos / vidéos</label>' +
+        '</div>' +
+        '<input type="file" id="clCam" class="sr-only" accept="image/*" capture="environment" />' +
+        '<input type="file" id="clFiles" class="sr-only" accept="image/*,video/*" multiple />' +
+        '<div class="media-grid" id="mediaGrid"></div>' +
+        '<div id="aiBox"></div>' +
+      '</div>' +
+      '<button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:18px">' + I("warning", 18) + ' Envoyer la déclaration</button></form>'
+      : emptyState("file", "Aucun contrat actif", "Vous devez avoir un contrat actif pour déclarer un sinistre.", "#quote", "Souscrire une assurance"));
+
+    shell({ title: "Nouveau sinistre", active: "claims", content: content, onMount: function () {
+      var form = document.getElementById("clForm");
+      if (!form) return;
+      var grid = document.getElementById("mediaGrid"), aiBox = document.getElementById("aiBox"), zone = document.getElementById("mediaZone");
+      var aiReady = false;
+      AI.imageAI().then(function (ai) { aiReady = !!ai; drawAi(); });
+
+      ["clCam", "clFiles"].forEach(function (id) {
+        var inp = document.getElementById(id);
+        inp.addEventListener("change", function () { var list = Array.prototype.slice.call(inp.files || []); inp.value = ""; addFiles(list); });
+      });
+      zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("is-drag"); });
+      zone.addEventListener("dragleave", function () { zone.classList.remove("is-drag"); });
+      zone.addEventListener("drop", function (e) { e.preventDefault(); zone.classList.remove("is-drag"); addFiles(Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || [])); });
+
+      function addFiles(list) {
+        var room = MAX - files.length;
+        if (list.length > room) UI.toast("Maximum " + MAX + " fichiers : " + (list.length - room) + " fichier(s) ignoré(s).", "info");
+        list.slice(0, Math.max(0, room)).forEach(function (f) {
+          var isVideo = /^video\//.test(f.type || "");
+          var isImage = /^image\//.test(f.type || "") || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || "");
+          if (!isVideo && !isImage) return UI.toast(f.name + " : format non pris en charge.", "error");
+          var item = { kind: isVideo ? "video" : "image", name: f.name || (isVideo ? "video" : "photo"), size: f.size, blob: f, ext: (f.name || "").split(".").pop().toLowerCase() || (isVideo ? "mp4" : "jpg"), loading: !isVideo };
+          files.push(item);
+          if (isVideo) { if (f.size > 50 * 1048576) UI.toast("Vidéo volumineuse (" + UI.fileSize(f.size) + ") : l'envoi peut être long.", "info"); return; }
+          Promise.all([UI.imageToJpeg(f, 1280, 0.82), UI.imageToJpeg(f, 560, 0.7)]).then(function (r) {
+            item.blob = r[0].blob; item.ext = "jpg"; item.thumb = r[1].dataUrl; item.loading = false; analysis = null; draw();
+          }, function (e) { files.splice(files.indexOf(item), 1); UI.toast(errMsg(e), "error"); draw(); });
+        });
+        analysis = null;
+        draw();
+      }
+      function draw() {
+        grid.innerHTML = files.map(function (f, i) {
+          return '<div class="media-thumb' + (f.thumb ? "" : " is-file") + '">' +
+            (f.loading ? spin() : f.thumb ? '<img src="' + f.thumb + '" alt="Photo ' + (i + 1) + '" />' : I("video", 22) + '<span>' + esc(f.name) + '<br>' + UI.fileSize(f.size) + '</span>') +
+            '<button type="button" class="mt-del" data-rm="' + i + '" aria-label="Retirer ce fichier" title="Retirer">' + I("x", 14) + '</button></div>';
+        }).join("");
+        grid.querySelectorAll("[data-rm]").forEach(function (b) {
+          b.addEventListener("click", function () { files.splice(+b.getAttribute("data-rm"), 1); analysis = null; draw(); });
+        });
+        drawAi();
+      }
+      function photos() { return files.filter(function (f) { return f.kind === "image" && f.thumb; }); }
+      function drawAi() {
+        var n = photos().length;
+        if (!aiReady || !n) { aiBox.innerHTML = analysis ? aiResult(analysis) : ""; return; }
+        aiBox.innerHTML = analysis ? aiResult(analysis) :
+          '<button type="button" class="btn btn-soft btn-block" id="aiBtn" style="margin-top:12px">' + I("sparkles", 18) + ' Analyser les dégâts avec l\'IA (' + n + ' photo' + (n > 1 ? "s" : "") + ')</button>';
+        var b = document.getElementById("aiBtn");
+        if (b) b.addEventListener("click", function () {
+          var ct = DB.contract(form.contractId.value) || {}, v = DB.vehicle(ct.vehicleId) || {};
+          busy(b, true, spin("Analyse des photos…"));
+          AI.analyzeDamage(photos().map(function (f) { return f.blob; }), { type: form.type.value, vehicle: (v.brand || "") + " " + (v.model || ""), description: form.description.value.trim() })
+            .then(function (r) {
+              if (!r) { busy(b, false); return UI.toast("L'IA n'est pas disponible dans cette vue.", "info"); }
+              analysis = r; drawAi(); UI.toast("Analyse terminée", "success");
+            }, function (e) { busy(b, false); var m = aiError(e); if (m) UI.toast(m, "error"); });
+        });
+      }
+
+      var gb = document.getElementById("geoBtn");
+      if (gb) gb.addEventListener("click", function () {
+        busy(gb, true, spin("Localisation…"));
+        navigator.geolocation.getCurrentPosition(function (pos) {
+          busy(gb, false);
+          geo = { lat: +pos.coords.latitude.toFixed(6), lng: +pos.coords.longitude.toFixed(6), acc: Math.round(pos.coords.accuracy) };
+          form.location.value = "Position GPS " + geo.lat.toFixed(5) + ", " + geo.lng.toFixed(5) + " (±" + geo.acc + " m)";
+          UI.toast("Position ajoutée à la déclaration", "success");
+        }, function (err) {
+          busy(gb, false);
+          UI.toast(err && err.code === 1 ? "Accès à la position refusé : saisissez le lieu à la main." : "Position introuvable : saisissez le lieu à la main.", "error");
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+      });
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var desc = form.description.value.trim();
+        if (desc.length < 10) { form.description.closest(".field").classList.add("has-error"); form.description.focus(); return UI.toast("Décrivez l'accident en quelques mots (10 caractères minimum).", "error"); }
+        if (files.some(function (f) { return f.loading; })) return UI.toast("Patientez : les photos sont en cours de préparation.", "info");
+        var go = function () { sendClaim(form, files, analysis, geo); };
+        if (!files.length) {
+          UI.confirm({ title: "Envoyer sans photo ?", body: "<p>Les photos des dégâts accélèrent fortement l'indemnisation. Vous pourrez en envoyer plus tard à votre conseiller.</p>", okLabel: "Envoyer quand même", cancelLabel: "Ajouter des photos" })
+            .then(function (ok) { if (ok) go(); });
+        } else go();
+      });
+      form.description.addEventListener("input", function () { form.description.closest(".field").classList.remove("has-error"); analysis = null; });
+    }});
+  }
+  function aiResult(a) {
+    var sevCls = a.severity === "importante" ? "badge-danger" : a.severity === "moyenne" ? "badge-warning" : a.severity === "légère" ? "badge-success" : "";
+    return '<div class="ai-card"><div class="row-between" style="gap:10px;flex-wrap:wrap"><b>' + I("sparkles", 16) + ' Analyse IA des dégâts</b>' +
+      '<span class="badge ' + sevCls + '">Gravité : ' + esc(a.severity) + '</span></div>' +
+      (a.vehicleVisible ? "" : '<p class="ai-warn">' + I("warning", 15) + ' Aucun véhicule clairement visible sur les photos.</p>') +
+      '<p style="margin-top:8px">' + esc(a.summary) + '</p>' +
+      (a.parts.length ? '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">' + a.parts.map(function (p) { return '<span class="badge">' + esc(p) + '</span>'; }).join("") + '</div>' : "") +
+      (a.consistent === false ? '<p class="ai-warn">' + I("warning", 15) + ' Les photos ne semblent pas correspondre à la description : vérifiez votre texte.</p>' : "") +
+      (a.advice ? '<p class="muted" style="font-size:.86rem;margin-top:8px">💡 ' + esc(a.advice) + '</p>' : "") +
+      '<p class="muted" style="font-size:.76rem;margin-top:8px">Analyse indicative jointe au dossier ; la décision finale revient à l\'expert.</p></div>';
+  }
+  function sendClaim(form, files, analysis, geo) {
+    var btn = form.querySelector("[type=submit]");
+    var ct = DB.contract(form.contractId.value) || {};
+    var d = {
+      contractId: form.contractId.value, vehicleId: ct.vehicleId || null, type: form.type.value,
+      location: form.location.value.trim(), description: form.description.value.trim(),
+      occurredAt: form.occurredAt.value ? new Date(form.occurredAt.value).toISOString() : new Date().toISOString(),
+      lat: geo && geo.lat, lng: geo && geo.lng, analysis: analysis || null, photos: files.length,
+      media: files.map(function (f) { return { kind: f.kind, name: f.name, size: f.size, thumb: f.thumb || null }; }),
+      uploads: files.map(function (f) { return { kind: f.kind, name: f.name, blob: f.blob, ext: f.ext }; })
+    };
+    if (DB.mode === "demo") delete d.uploads;
+    busy(btn, true, spin(DB.mode === "demo" ? "Envoi…" : "Envoi des photos…"));
+    DB.addClaim(d).then(function () {
+      UI.toast("Sinistre déclaré — vous serez notifié à chaque étape.", "success");
+      nav("#claims");
+    }, function (e) { busy(btn, false); fail(e); });
+  }
+
+  /* ------------------------------------------------------------ Assistant */
+  function viewAssistant(user) {
+    var content =
+      '<div class="card chat-card"><div class="row" style="gap:12px;margin-bottom:8px"><span class="icon-tile accent lg">' + I("robot", 26) + '</span>' +
+      '<div style="flex:1;min-width:0"><h3>Assistant Amas Assurances</h3><div class="muted" style="font-size:.86rem" id="aiStatus">' + spin("Connexion…") + '</div></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="chatReset" title="Nouvelle conversation">' + I("refresh", 15) + ' Effacer</button></div>' +
+      '<div class="chat"><div class="chat-log" id="chatLog" aria-live="polite"></div>' +
       '<div class="chat-suggest" id="chatSuggest"></div>' +
-      '<form class="chat-input" id="chatForm"><input class="input" id="chatInput" placeholder="Posez votre question…" autocomplete="off" /><button class="btn btn-primary btn-icon">' + I("arrowRight", 20) + '</button></form></div></div>';
-    shell({ title: "Assistant IA", active: "assistant", content: content, onMount: initAssistant });
+      '<form class="chat-input" id="chatForm"><input class="input" id="chatInput" placeholder="Posez votre question…" autocomplete="off" maxlength="600" /><button type="submit" class="btn btn-primary btn-icon" aria-label="Envoyer">' + I("arrowRight", 20) + '</button></form></div></div>';
+    shell({ title: "Assistant IA", active: "assistant", content: content, onMount: function () { initAssistant(user); } });
   }
-  function initAssistant() {
-    var log = document.getElementById("chatLog");
-    function add(text, who) { var m = document.createElement("div"); m.className = "msg " + who; m.innerHTML = text; log.appendChild(m); log.scrollTop = log.scrollHeight; }
-    function botReply(q) {
-      var t = q.toLowerCase(); var r;
-      if (/sinistre|accident|déclar/.test(t)) r = "Pour déclarer un sinistre : ajoutez les photos des dégâts, la localisation et une description. Je vérifie la cohérence et accélère votre dossier. Voulez-vous que je vous y emmène ? <a href='#claim-new'>Déclarer un sinistre</a>.";
-      else if (/tous risques|tiers|formule|garantie|couverture/.test(t)) r = "3 formules : <b>Tiers</b> (responsabilité civile), <b>Tiers+</b> (vol, incendie, bris de glace) et <b>Tous Risques</b> (dommages tous accidents + assistance complète). Pour un véhicule récent ou de valeur, je recommande Tous Risques.";
-      else if (/prix|tarif|coût|combien|payer/.test(t)) r = "Le tarif dépend du véhicule, de sa valeur, de l'usage et de la durée (1 à 12 mois). Lancez un <a href='#quote'>devis</a> : je compare instantanément 6 assureurs pour vous.";
-      else if (/paiement|orange|wave|mtn|moov|carte/.test(t)) r = "Vous pouvez payer par Orange Money, MTN MoMo, Moov Money, Wave, Visa ou Mastercard. Le contrat est généré immédiatement après paiement.";
-      else if (/renouvel/.test(t)) r = "Je vous préviens 30, 15, 7 et 1 jour avant l'échéance. Le renouvellement se fait en un clic depuis votre contrat.";
-      else if (/parrain|code|cashback/.test(t)) r = "Partagez votre code de parrainage : vous gagnez du cashback et vos filleuls une réduction. Voir <a href='#referral'>Parrainage</a>.";
-      else if (/bonjour|salut|hello|hi/.test(t)) r = "Bonjour 👋 Je suis l'assistant Amas Assurances. Je peux vous aider à choisir une formule, obtenir un devis, déclarer un sinistre ou comprendre vos garanties.";
-      else r = "Bonne question ! Je peux vous aider sur : les formules d'assurance, les tarifs, le paiement, les sinistres et le renouvellement. En production, je suis propulsé par l'IA (OpenAI) pour des réponses encore plus précises.";
-      setTimeout(function () { add(r, "bot"); }, 450);
+  function userContext(user) {
+    var lines = ["Nom : " + user.name + " (code parrainage " + (user.referralCode || "-") + ", " + DB.referredUsers().length + " filleul(s))"];
+    DB.vehicles().forEach(function (v) { lines.push("Véhicule : " + v.brand + " " + v.model + " " + v.year + ", " + v.plate + ", " + v.power + " CV, " + v.fuel + ", usage " + v.usage + ", valeur " + Math.round(v.value) + " FCFA"); });
+    DB.contracts().forEach(function (c) {
+      var d = UI.daysBetween(new Date(), c.endDate);
+      lines.push("Contrat " + c.number + " : " + c.coverageName + " chez " + c.insurer + ", " + (c.status === "active" ? "actif, expire le " + new Date(c.endDate).toLocaleDateString("fr-FR") + " (dans " + d + " jours)" : "expiré") + ", prime " + Math.round(c.price) + " FCFA");
+    });
+    DB.claims().forEach(function (c) { lines.push("Sinistre : " + c.type + " déclaré le " + new Date(c.createdAt).toLocaleDateString("fr-FR") + ", statut " + c.status); });
+    lines.push("Paiements : " + DB.payments().length);
+    return lines.join("\n");
+  }
+  function initAssistant(user) {
+    var log = document.getElementById("chatLog"), statusEl = document.getElementById("aiStatus");
+    var input = document.getElementById("chatInput"), sendBtn = document.querySelector("#chatForm [type=submit]");
+    function bubble(who, text) {
+      var m = document.createElement("div");
+      m.className = "msg " + who;
+      m.textContent = text;
+      log.appendChild(m); log.scrollTop = log.scrollHeight;
+      return m;
     }
-    var suggestions = ["Quelle formule choisir ?", "Comment déclarer un sinistre ?", "Quels modes de paiement ?", "Comment renouveler ?"];
-    document.getElementById("chatSuggest").innerHTML = suggestions.map(function (s) { return '<button class="chip" data-s="' + esc(s) + '">' + s + '</button>'; }).join("");
-    root.querySelectorAll("[data-s]").forEach(function (b) { b.addEventListener("click", function () { var q = b.getAttribute("data-s"); add(esc(q), "me"); botReply(q); }); });
-    document.getElementById("chatForm").addEventListener("submit", function (e) { e.preventDefault(); var inp = document.getElementById("chatInput"); var q = inp.value.trim(); if (!q) return; add(esc(q), "me"); inp.value = ""; botReply(q); });
-    add("Bonjour 👋 Je suis l'assistant <b>Amas Assurances</b>. Comment puis-je vous aider aujourd'hui ?", "bot");
+    function addActions(m, actions) {
+      if (!actions || !actions.length) return;
+      var row = document.createElement("div");
+      row.className = "msg-actions";
+      actions.forEach(function (a) {
+        var l = document.createElement("a");
+        l.className = "chip"; l.href = a.href; l.textContent = a.label + " →";
+        row.appendChild(l);
+      });
+      m.appendChild(row);
+    }
+    function setStatus(ai) {
+      statusEl.innerHTML = ai && !chat.aiOff ? I("sparkles", 13) + " Propulsé par Claude · répond en français et en anglais" : I("checkCircle", 13) + " Réponses automatiques · disponible 24/7";
+    }
+    AI.textAI().then(setStatus);
+
+    // historique de la session
+    if (!chat.turns.length) bubble("bot", "Bonjour " + firstName(user) + " 👋 Je suis l'assistant Amas Assurances. Je connais vos contrats et vos véhicules : posez-moi vos questions sur vos garanties, un devis, un sinistre ou un renouvellement.");
+    chat.turns.forEach(function (t) { bubble(t.role === "user" ? "me" : "bot", t.content); });
+
+    var suggestions = ["Quand expire mon contrat ?", "Quelle formule pour ma voiture ?", "Comment déclarer un sinistre ?", "Quels modes de paiement ?"];
+    document.getElementById("chatSuggest").innerHTML = suggestions.map(function (s) { return '<button type="button" class="chip" data-s="' + esc(s) + '">' + esc(s) + '</button>'; }).join("");
+    root.querySelectorAll("[data-s]").forEach(function (b) { b.addEventListener("click", function () { ask(b.getAttribute("data-s")); }); });
+    document.getElementById("chatForm").addEventListener("submit", function (e) { e.preventDefault(); ask(input.value); });
+    document.getElementById("chatReset").addEventListener("click", function () {
+      if (chat.controller) chat.controller.abort();
+      chat.gen++; chat.turns = []; chat.busy = false; render();
+    });
+
+    function ask(q) {
+      q = String(q || "").trim();
+      if (!q || chat.busy) return;
+      input.value = "";
+      bubble("me", q);
+      chat.turns.push({ role: "user", content: q });
+      chat.busy = true; sendBtn.disabled = true;
+      var gen = chat.gen;
+      var m = bubble("bot typing", "");
+      m.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+      function done(text, actions) {
+        if (gen !== chat.gen) return;
+        m.className = "msg bot"; m.textContent = text; addActions(m, actions);
+        chat.turns.push({ role: "assistant", content: text });
+        chat.busy = false; sendBtn.disabled = false; log.scrollTop = log.scrollHeight;
+        if (document.activeElement === document.body) input.focus();
+      }
+      function offline(note) {
+        var r = rulesReply(q);
+        done((note ? note + "\n\n" : "") + r.text, r.actions);
+      }
+      if (chat.aiOff) return setTimeout(function () { offline(); }, 350);
+      chat.controller = window.AbortController ? new AbortController() : null;
+      AI.chat(chat.turns, userContext(user), function (p) {
+        if (gen !== chat.gen) return;
+        m.className = "msg bot";
+        m.textContent = String(p.text || "").replace(/\n\s*ACT(I(O(N(S)?)?)?)?\s*:?[^\n]*$/, "").replace(/\*\*/g, "");
+        log.scrollTop = log.scrollHeight;
+      }, chat.controller && chat.controller.signal).then(function (text) {
+        if (text == null) { chat.aiOff = true; setStatus(null); return offline(); }
+        var s = AI.splitActions(text);
+        done(s.text || "Je n'ai pas de réponse à cette question.", s.actions);
+      }, function (e) {
+        if (e && e.code === "cancelled") return;
+        if (e && /^(not_granted|sampling_disabled|capability_disabled|capability_removed|not_declared)$/.test(e.code || "")) { chat.aiOff = true; setStatus(null); }
+        var note = aiError(e);
+        offline(note ? "(" + note + ")" : "");
+      });
+    }
+  }
+  // Réponses de secours, sans IA
+  function rulesReply(q) {
+    var t = q.toLowerCase(), contracts = DB.contracts();
+    var active = contracts.filter(function (c) { return c.status === "active"; });
+    if (/expir|échéan|echean|fin de (mon )?contrat|quand/.test(t) && active.length) {
+      return { text: active.map(function (c) { return "Votre contrat " + c.number + " (" + c.coverageName + ", " + c.insurer + ") expire le " + new Date(c.endDate).toLocaleDateString("fr-FR") + ", dans " + UI.daysBetween(new Date(), c.endDate) + " jours."; }).join("\n") + "\nVous pouvez le renouveler en un clic depuis le contrat.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
+    }
+    if (/sinistre|accident|déclar|declar|choc|accroch/.test(t)) return { text: "Pour déclarer un sinistre : choisissez le contrat, décrivez l'accident, ajoutez des photos des dégâts sous plusieurs angles et le lieu. Votre dossier est transmis immédiatement à l'assureur et vous suivez chaque étape.", actions: [{ href: "#claim-new", label: "Déclarer un sinistre" }] };
+    if (/tous risques|tiers|formule|garantie|couverture|choisir/.test(t)) return { text: "3 formules : Tiers (responsabilité civile obligatoire), Tiers Étendu (+ vol, incendie, bris de glace, assistance) et Tous Risques (+ dommages tous accidents, catastrophes naturelles, véhicule de remplacement). Pour un véhicule récent ou de valeur, Tous Risques est conseillé ; pour un véhicule ancien, Tiers Étendu offre un bon équilibre.", actions: [{ href: "#quote", label: "Faire un devis" }] };
+    if (/prix|tarif|coût|cout|combien|cher/.test(t)) return { text: "Le prix dépend de la valeur, de la puissance fiscale, de l'âge et de l'usage du véhicule, de la formule et de la durée (1 à 12 mois). Le devis compare 6 assureurs en quelques secondes.", actions: [{ href: "#quote", label: "Faire un devis" }] };
+    if (/paiement|payer|orange|wave|mtn|moov|carte|visa/.test(t)) return { text: "Vous pouvez payer par Orange Money, MTN MoMo, Moov Money, Wave, Visa ou Mastercard. L'attestation PDF est générée dès la confirmation du paiement, et chaque paiement a son reçu.", actions: [{ href: "#payments", label: "Mes paiements" }] };
+    if (/renouvel/.test(t)) return { text: "Vous êtes prévenu 30, 15, 7 et 1 jour avant l'échéance. Le renouvellement se fait en un clic depuis le contrat, sans perdre de jours de couverture.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
+    if (/parrain|filleul|code|cashback/.test(t)) return { text: "Partagez votre code de parrainage : vous gagnez 2 500 FCFA de cashback par filleul inscrit, et une réduction tous les 2 filleuls.", actions: [{ href: "#referral", label: "Parrainage" }] };
+    if (/attestation|pdf|document|qr/.test(t)) return { text: "Votre attestation PDF (avec QR code de vérification) se télécharge depuis la page de chaque contrat. Vous pouvez aussi l'envoyer sur WhatsApp.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
+    if (/carte grise|scanner|photo|véhicule|vehicule/.test(t)) return { text: "Pour ajouter un véhicule, prenez en photo votre carte grise : l'IA lit le document et remplit le formulaire. Vous vérifiez puis enregistrez.", actions: [{ href: "#vehicle-add", label: "Ajouter un véhicule" }] };
+    if (/bonjour|salut|hello|bonsoir|^hi\b/.test(t)) return { text: "Bonjour 👋 Je peux vous aider à choisir une formule, faire un devis, déclarer un sinistre ou comprendre vos garanties.", actions: [] };
+    return { text: "Je peux vous aider sur les formules, les tarifs, le paiement, les sinistres, le renouvellement et le parrainage. Reformulez votre question avec l'un de ces mots, ou contactez le support sur WhatsApp.", actions: [{ href: "#quote", label: "Faire un devis" }] };
   }
 
-  /* ------------------------------------------------------------- Referral */
+  /* ------------------------------------------------------------ Parrainage */
   function viewReferral(user) {
-    var link = location.origin + location.pathname.replace(/[^/]*$/, "") + "app.html#signup?ref=" + user.referralCode;
+    var base = location.href.split("#")[0].replace(/[^/]*$/, "");
+    var link = base + "app.html#signup?ref=" + encodeURIComponent(user.referralCode);
+    var friends = DB.referredUsers();
+    var n = friends.length, goal = 10;
+    var msg = "Assure ton véhicule en 3 minutes avec Amas Assurances 🚗 Inscris-toi avec mon code " + user.referralCode + " : " + link;
     var content =
-      '<div class="hello"><div><h2>Parrainage</h2><p class="muted">Gagnez des récompenses en invitant vos proches.</p></div></div>' +
-      '<div class="grid" style="grid-template-columns:1.3fr 1fr;gap:18px">' +
+      '<div class="hello"><div><h2>Parrainage</h2><p class="muted">Invitez vos proches : 2 500 FCFA de cashback pour chaque filleul inscrit.</p></div></div>' +
+      '<div class="grid ref-grid">' +
       '<div class="card card-pad-lg"><h3 style="margin-bottom:14px">Votre code de parrainage</h3>' +
-        '<div class="ref-code"><span class="code">' + esc(user.referralCode) + '</span><button class="btn btn-primary btn-sm" id="copyCode">' + I("file", 15) + ' Copier</button></div>' +
-        '<div class="field" style="margin-top:16px"><span class="label">Votre lien personnel</span><div class="input-group"><input class="input" id="refLink" readonly value="' + esc(link) + '" /></div></div>' +
-        '<div class="row" style="gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn btn-soft" id="copyLink">' + I("file", 16) + ' Copier le lien</button>' +
-        '<button class="btn btn-ghost" id="shareWa">' + I("whatsapp", 16) + ' Partager sur WhatsApp</button></div></div>' +
+        '<div class="ref-code"><span class="code">' + esc(user.referralCode) + '</span><button type="button" class="btn btn-primary btn-sm" id="copyCode">' + I("copy", 15) + ' Copier</button></div>' +
+        '<div class="field" style="margin-top:16px"><span class="label">Votre lien personnel</span><input class="input" id="refLink" readonly value="' + esc(link) + '" /></div>' +
+        '<div class="row" style="gap:10px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn btn-soft" id="copyLink">' + I("copy", 16) + ' Copier le lien</button>' +
+        '<button type="button" class="btn btn-ghost" id="shareWa">' + I("whatsapp", 16) + ' Partager sur WhatsApp</button>' +
+        (navigator.share && UI.policyAllows("web-share") ? '<button type="button" class="btn btn-ghost" id="shareNative">' + I("share", 16) + ' Partager…</button>' : "") + '</div>' +
+        '<div class="ref-qr"><div id="refQr"></div><div class="muted" style="font-size:.86rem">Faites scanner ce QR code à un proche : il arrive directement sur l\'inscription avec votre code.</div></div>' +
+      '</div>' +
       '<div class="card card-pad-lg"><h3 style="margin-bottom:14px">Vos récompenses</h3>' +
-        rewardRow("wallet", "Cashback gagné", "12 500 FCFA") +
-        rewardRow("users", "Filleuls actifs", "5") +
-        rewardRow("gift", "Réductions disponibles", "2") +
-        '<div class="card card-2" style="margin-top:14px;text-align:center"><div class="muted" style="font-size:.85rem">Prochain palier</div><b>10 filleuls → 1 mois offert</b>' +
-        '<div class="progress" style="margin-top:10px"><span style="width:50%"></span></div></div></div>' +
-      '</div>';
+        rewardRow("wallet", "Cashback gagné", fcfa(n * 2500)) +
+        rewardRow("users", "Filleuls inscrits", String(n)) +
+        rewardRow("gift", "Réductions disponibles", String(Math.floor(n / 2))) +
+        '<div class="card card-2" style="margin-top:14px;text-align:center"><div class="muted" style="font-size:.85rem">Prochain palier</div><b>' + goal + ' filleuls → 1 mois offert</b>' +
+        '<div class="progress" style="margin-top:10px"><span style="width:' + Math.min(100, n / goal * 100) + '%"></span></div>' +
+        '<div class="muted" style="font-size:.8rem;margin-top:6px">' + Math.min(n, goal) + ' / ' + goal + '</div></div>' +
+        (n ? '<h4 style="margin:18px 0 6px">Vos filleuls</h4>' + friends.slice(0, 8).map(function (f) {
+          var nm = String(f.name || "Filleul").split(" ");
+          return '<div class="list-row"><span class="avatar" style="width:32px;height:32px;font-size:.75rem">' + esc(initials(f.name)) + '</span><span style="flex:1">' + esc(nm[0] + (nm[1] ? " " + nm[1][0] + "." : "")) + '</span><span class="muted" style="font-size:.8rem">' + fdate(f.createdAt) + '</span></div>';
+        }).join("") : '<p class="muted" style="font-size:.88rem;margin-top:14px">Aucun filleul pour l\'instant : partagez votre lien !</p>') +
+      '</div></div>';
     shell({ title: "Parrainage", active: "referral", content: content, onMount: function () {
-      document.getElementById("copyCode").addEventListener("click", function () { UI.copy(user.referralCode); });
-      document.getElementById("copyLink").addEventListener("click", function () { UI.copy(link); });
-      document.getElementById("shareWa").addEventListener("click", function () { window.open("https://wa.me/?text=" + encodeURIComponent("Assure ton véhicule avec Amas Assurances ! Utilise mon code " + user.referralCode + " : " + link), "_blank"); });
+      document.getElementById("refQr").appendChild(QR.render(link, 132, user.referralCode));
+      document.getElementById("copyCode").addEventListener("click", function (e) { UI.copy(user.referralCode, e.currentTarget); });
+      document.getElementById("copyLink").addEventListener("click", function (e) { UI.copy(link, e.currentTarget); });
+      document.getElementById("refLink").addEventListener("focus", function (e) { e.target.select(); });
+      document.getElementById("shareWa").addEventListener("click", function () {
+        UI.openExternal("https://wa.me/?text=" + encodeURIComponent(msg), { title: "Partager sur WhatsApp", display: "WhatsApp · invitation pré-remplie",
+          reason: "Scannez ce QR code avec votre téléphone : WhatsApp s'ouvre avec votre invitation prête à envoyer.", copyText: msg, copyLabel: "Copier l'invitation" });
+      });
+      var sn = document.getElementById("shareNative");
+      if (sn) sn.addEventListener("click", function () { navigator.share({ title: "Amas Assurances", text: msg }).catch(function () { /* partage annulé */ }); });
     }});
   }
   function rewardRow(icon, label, value) { return '<div class="list-row"><span class="icon-tile" style="width:40px;height:40px">' + I(icon, 20) + '</span><span style="flex:1;font-weight:500">' + label + '</span><b>' + value + '</b></div>'; }
 
-  /* --------------------------------------------------------- Notifications */
-  function viewNotifications(user) {
+  /* -------------------------------------------------------- Notifications */
+  function viewNotifications() {
     var notifs = DB.notifications();
-    DB.markAllRead();
     var content =
-      '<div class="hello"><div><h2>Notifications</h2><p class="muted">WhatsApp · SMS · Email · Push</p></div></div>' +
+      '<div class="hello"><div><h2>Notifications</h2><p class="muted">Paiements, contrats, sinistres, rappels d\'échéance.</p></div></div>' +
       (notifs.length ? '<div class="card">' + notifs.map(function (n) {
-        return '<div class="notif-item ' + (n.read ? "" : "unread") + '"><span class="icon-tile" style="width:38px;height:38px">' + I(n.icon || "bell", 18) + '</span>' +
-          '<div style="flex:1"><div style="font-weight:600">' + esc(n.title) + '</div><div class="muted" style="font-size:.86rem">' + esc(n.body) + '</div></div>' +
-          '<span class="muted" style="font-size:.76rem;white-space:nowrap">' + fdate(n.createdAt, { day: "2-digit", month: "short" }) + '</span></div>';
-      }).join("") + '</div>' : emptyState("bell", "Aucune notification", "Vos alertes apparaîtront ici.", "#dashboard", "Retour"));
-    shell({ title: "Notifications", active: "dashboard", content: content });
+        var inner = '<span class="icon-tile" style="width:38px;height:38px">' + I(n.icon || "bell", 18) + '</span>' +
+          '<div style="flex:1;min-width:0"><div style="font-weight:600">' + esc(n.title) + '</div><div class="muted" style="font-size:.86rem">' + esc(n.body) + '</div></div>' +
+          '<span class="muted" style="font-size:.76rem;white-space:nowrap">' + fdate(n.createdAt, { day: "2-digit", month: "short" }) + '</span>';
+        return n.link ? '<a class="notif-item link-row ' + (n.read ? "" : "unread") + '" href="' + esc(n.link) + '">' + inner + I("chevron", 16, "muted") + '</a>'
+          : '<div class="notif-item ' + (n.read ? "" : "unread") + '">' + inner + '</div>';
+      }).join("") + '</div>' : emptyState("bell", "Aucune notification", "Vos alertes apparaîtront ici.", "#dashboard", "Retour à l'accueil"));
+    shell({ title: "Notifications", active: "notifications", content: content, onMount: function () { DB.markAllRead(); } });
   }
 
-  /* --------------------------------------------------------------- Profile */
+  /* --------------------------------------------------------------- Profil */
   function viewProfile(user) {
+    var prefs = user.prefs || {};
+    var tfa = DB.twoFactorEnabled();
     var content =
-      '<div class="hello"><div><h2>Profil</h2><p class="muted">Gérez votre compte et vos préférences.</p></div></div>' +
-      '<div class="grid" style="grid-template-columns:1fr 1fr;gap:18px">' +
-      '<div class="card card-pad-lg"><div class="row" style="gap:14px;margin-bottom:18px"><span class="avatar" style="width:56px;height:56px;font-size:1.2rem">' + initials(user.name) + '</span>' +
-        '<div><div style="font-weight:700;font-size:1.1rem">' + esc(user.name) + '</div><div class="muted">' + esc(user.email) + '</div><span class="badge badge-brand" style="margin-top:6px">' + esc(user.role) + '</span></div></div>' +
-        '<form id="profForm" class="stack" style="--gap:14px">' +
-        field2("Nom complet", '<input class="input" name="name" value="' + esc(user.name) + '" />') +
-        field2("Email", '<input class="input" name="email" type="email" value="' + esc(user.email) + '" />') +
-        field2("Téléphone", '<input class="input" name="phone" value="' + esc(user.phone || "") + '" />') +
-        '<button class="btn btn-primary">' + I("check", 16) + ' Enregistrer</button></form></div>' +
+      '<div class="hello"><div><h2>Profil</h2><p class="muted">Gérez votre compte, vos préférences et votre sécurité.</p></div></div>' +
+      '<div class="grid profile-grid">' +
+      '<div class="card card-pad-lg"><div class="row" style="gap:14px;margin-bottom:18px"><span class="avatar" style="width:56px;height:56px;font-size:1.2rem">' + esc(initials(user.name)) + '</span>' +
+        '<div style="min-width:0"><div style="font-weight:700;font-size:1.1rem">' + esc(user.name) + '</div><div class="muted ellipsis">' + esc(user.email) + '</div><span class="badge badge-brand" style="margin-top:6px">' + esc(user.role) + '</span></div></div>' +
+        '<form id="profForm" class="stack" style="--gap:14px" novalidate>' +
+        field("Nom complet", '<input class="input" name="name" autocomplete="name" value="' + esc(user.name) + '" />') +
+        field("E-mail", '<input class="input" name="email" type="email" autocomplete="email" value="' + esc(user.email) + '" />') +
+        field("Téléphone (Mobile Money / WhatsApp)", '<input class="input" name="phone" type="tel" autocomplete="tel" value="' + esc(user.phone || "") + '" />') +
+        '<button type="submit" class="btn btn-primary">' + I("check", 16) + ' Enregistrer</button></form></div>' +
       '<div class="stack" style="--gap:18px">' +
         '<div class="card"><h3 style="margin-bottom:12px;font-size:1.05rem">Préférences</h3>' +
-          prefRow("Thème sombre", '<label class="switch"><input type="checkbox" id="prefTheme" ' + (UI.Theme.get() === "dark" ? "checked" : "") + '><span class="track"></span></label>') +
-          prefRow("Langue", '<button class="btn btn-ghost btn-sm" id="prefLang">' + I18N.t("lang") + '</button>') +
-          prefRow("Notifications WhatsApp", '<label class="switch"><input type="checkbox" checked><span class="track"></span></label>') +
-          prefRow("Renouvellement auto", '<label class="switch"><input type="checkbox" checked><span class="track"></span></label>') +
+          prefRow("Thème sombre", "Plus confortable la nuit", sw("prefTheme", UI.Theme.get() === "dark")) +
+          prefRow("Notifications WhatsApp", "Contrat, paiements, rappels d'échéance", sw("prefWhatsapp", prefs.whatsapp !== false)) +
+          prefRow("Notifications par e-mail", "Copie de vos documents", sw("prefEmail", prefs.email !== false)) +
+          prefRow("Rappels de renouvellement", "30, 15, 7 et 1 jour avant l'échéance", sw("prefAutoRenew", prefs.autoRenew !== false)) +
         '</div>' +
-        '<div class="card"><h3 style="margin-bottom:12px;font-size:1.05rem">Sécurité & données</h3>' +
-          '<button class="btn btn-ghost btn-block" style="justify-content:flex-start" onclick="UI.toast(\'2FA OTP — à brancher (SMS/WhatsApp)\',\'info\')">' + I("lock", 18) + ' Activer la double authentification</button>' +
-          '<button class="btn btn-ghost btn-block" style="justify-content:flex-start;margin-top:8px" id="resetData">' + I("refresh", 18) + ' Réinitialiser les données démo</button></div>' +
+        '<div class="card"><h3 style="margin-bottom:12px;font-size:1.05rem">Sécurité</h3>' +
+          '<div class="list-row"><span class="icon-tile" style="width:40px;height:40px">' + I("lock", 20) + '</span><div style="flex:1;min-width:0"><div style="font-weight:600">Double authentification</div>' +
+          '<div class="muted" style="font-size:.84rem">' + (tfa ? "Activée : un code est demandé à chaque connexion." : "Un code de votre téléphone en plus du mot de passe.") + '</div></div>' +
+          (tfa ? '<span class="badge badge-success"><span class="dot"></span>Activée</span>' : '<span class="badge">Désactivée</span>') + '</div>' +
+          '<button type="button" class="btn ' + (tfa ? "btn-ghost" : "btn-primary") + ' btn-block" id="tfaBtn" style="margin-top:10px">' + I("lock", 17) + (tfa ? " Désactiver la double authentification" : " Activer la double authentification") + '</button>' +
+          (DB.mode === "demo" ? '<button type="button" class="btn btn-ghost btn-block" id="resetData" style="margin-top:8px">' + I("refresh", 17) + ' Réinitialiser les données de démo</button>' : "") +
+          '<button type="button" class="btn btn-ghost btn-block" data-logout style="margin-top:8px">' + I("logout", 17) + ' Se déconnecter</button>' +
+        '</div>' +
       '</div></div>';
-    shell({ title: "Profil", active: "dashboard", content: content, onMount: function () {
-      document.getElementById("profForm").addEventListener("submit", function (e) { e.preventDefault(); var f = e.target; user.name = f.name.value; user.email = f.email.value; user.phone = f.phone.value; DB._save(); UI.toast("Profil mis à jour", "success"); render(); });
+    shell({ title: "Profil", active: "profile", content: content, onMount: function () {
+      var form = document.getElementById("profForm");
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var btn = form.querySelector("[type=submit]");
+        busy(btn, true, spin("Enregistrement…"));
+        DB.updateProfile({ name: form.name.value, email: form.email.value, phone: form.phone.value }).then(function (res) {
+          busy(btn, false);
+          if (res && res.error) return UI.toast(res.error, "error");
+          UI.toast("Profil mis à jour", "success"); render();
+        }, function (er) { busy(btn, false); fail(er); });
+      });
       document.getElementById("prefTheme").addEventListener("change", function () { UI.Theme.toggle(); render(); });
-      document.getElementById("prefLang").addEventListener("click", function () { I18N.toggle(); render(); });
-      document.getElementById("resetData").addEventListener("click", function () { DB.reset(); UI.toast("Données démo réinitialisées", "info"); nav("#dashboard"); });
+      [["prefWhatsapp", "whatsapp", "Notifications WhatsApp"], ["prefEmail", "email", "Notifications e-mail"], ["prefAutoRenew", "autoRenew", "Rappels de renouvellement"]].forEach(function (p) {
+        var el = document.getElementById(p[0]);
+        el.addEventListener("change", function () {
+          var patch = {}; patch[p[1]] = el.checked;
+          DB.updatePrefs(patch).then(function () { UI.toast(p[2] + (el.checked ? " activé" + (p[1] === "autoRenew" ? "s" : "es") : " désactivé" + (p[1] === "autoRenew" ? "s" : "es")), "success"); },
+            function (er) { el.checked = !el.checked; fail(er); });
+        });
+      });
+      document.getElementById("tfaBtn").addEventListener("click", function () { if (DB.twoFactorEnabled()) twoFactorDisable(); else twoFactorEnroll(user); });
+      var rd = document.getElementById("resetData");
+      if (rd) rd.addEventListener("click", function () {
+        UI.confirm({ title: "Réinitialiser la démo ?", body: "<p>Véhicules, contrats, sinistres et préférences de démonstration seront remis à zéro. Vous serez déconnecté.</p>", okLabel: "Réinitialiser", danger: true })
+          .then(function (ok) {
+            if (!ok) return;
+            DB.reset().then(function () { wiz = null; chat.turns = []; UI.toast("Données de démo réinitialisées", "success"); nav("#login"); });
+          });
+      });
     }});
   }
-  function prefRow(label, control) { return '<div class="list-row"><span style="flex:1;font-weight:500">' + label + '</span>' + control + '</div>'; }
+  function sw(id, on) { return '<label class="switch"><input type="checkbox" id="' + id + '" ' + (on ? "checked" : "") + '><span class="track"></span></label>'; }
+  function prefRow(label, sub, control) { return '<div class="list-row"><div style="flex:1;min-width:0"><div style="font-weight:500">' + label + '</div><div class="muted" style="font-size:.8rem">' + sub + '</div></div>' + control + '</div>'; }
 
-  /* ------------------------------------------------------------ Empty state */
+  function codeInput(id) { return '<input class="input otp-input" id="' + id + '" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Code à 6 chiffres" />'; }
+  function twoFactorEnroll(user) {
+    if (DB.mode === "demo" && window.TOTP && !TOTP.available()) return UI.toast("Votre navigateur ne permet pas la double authentification ici.", "error");
+    DB.twoFactorStart().then(function (state) {
+      UI.modal({
+        title: "Activer la double authentification",
+        body:
+          '<ol class="steps-list">' +
+          '<li>Installez une application d\'authentification : <b>Google Authenticator</b>, <b>Microsoft Authenticator</b> ou Authy.</li>' +
+          '<li>Dans l\'application, touchez <b>+</b> puis scannez ce QR code :</li></ol>' +
+          '<div class="ext-qr">' + QR.svg(state.uri, { size: 196, margin: 2, ecl: "M", label: "QR code de configuration" }) + '</div>' +
+          '<p class="muted" style="font-size:.85rem;text-align:center">Sur ce téléphone ? Choisissez « Saisir une clé » et collez la clé :</p>' +
+          '<div class="secret-row"><code class="mono">' + esc(TOTP.pretty(state.secret)) + '</code><button type="button" class="btn btn-ghost btn-sm" id="copySecret">' + I("copy", 14) + ' Copier</button></div>' +
+          '<ol class="steps-list" start="3"><li>Saisissez le code à 6 chiffres affiché par l\'application :</li></ol>' + codeInput("tfaCode"),
+        foot: '<button type="button" class="btn btn-ghost" data-close style="flex:1">Annuler</button><button type="button" class="btn btn-primary" id="tfaConfirm" style="flex:1">Activer</button>',
+        onMount: function (bd, close) {
+          var inp = bd.querySelector("#tfaCode"), go = bd.querySelector("#tfaConfirm");
+          bd.querySelector("#copySecret").addEventListener("click", function (e) { UI.copy(state.secret, e.currentTarget); });
+          function confirm() {
+            if (digits(inp.value).length !== 6) { UI.toast("Saisissez les 6 chiffres affichés par l'application.", "error"); return inp.focus(); }
+            busy(go, true, spin());
+            DB.twoFactorConfirm(state, inp.value).then(function (res) {
+              busy(go, false);
+              if (res && res.error) { inp.value = ""; inp.focus(); return UI.toast(res.error, "error"); }
+              close(); UI.toast("Double authentification activée 🔒", "success"); render();
+            }, function (e) { busy(go, false); fail(e); });
+          }
+          go.addEventListener("click", confirm);
+          inp.addEventListener("input", function () { inp.value = inp.value.replace(/[^\d ]/g, ""); });
+          inp.addEventListener("keydown", function (e) { if (e.key === "Enter") confirm(); });
+        }
+      });
+    }, fail);
+  }
+  function twoFactorDisable() {
+    UI.modal({
+      title: "Désactiver la double authentification",
+      body: '<p>Pour confirmer, saisissez le code à 6 chiffres affiché par votre application d\'authentification.</p><div style="margin-top:12px">' + codeInput("tfaOff") + '</div>',
+      foot: '<button type="button" class="btn btn-ghost" data-close style="flex:1">Annuler</button><button type="button" class="btn btn-danger" id="tfaOffBtn" style="flex:1">Désactiver</button>',
+      onMount: function (bd, close) {
+        var inp = bd.querySelector("#tfaOff"), go = bd.querySelector("#tfaOffBtn");
+        inp.focus();
+        function run() {
+          if (digits(inp.value).length !== 6) { UI.toast("Saisissez les 6 chiffres du code.", "error"); return inp.focus(); }
+          busy(go, true, spin());
+          DB.twoFactorDisable(inp.value).then(function (res) {
+            busy(go, false);
+            if (res && res.error) { inp.value = ""; inp.focus(); return UI.toast(res.error, "error"); }
+            close(); UI.toast("Double authentification désactivée", "info"); render();
+          }, function (e) { busy(go, false); fail(e); });
+        }
+        go.addEventListener("click", run);
+        inp.addEventListener("keydown", function (e) { if (e.key === "Enter") run(); });
+      }
+    });
+  }
+
+  /* ---------------------------------------------------------- État vide */
   function emptyState(icon, title, desc, href, cta) {
     return '<div class="card"><div class="empty"><span class="icon-tile lg">' + I(icon, 26) + '</span><h3>' + title + '</h3>' +
-      (desc ? '<p class="muted" style="margin-top:6px;max-width:36ch;margin-inline:auto">' + desc + '</p>' : "") +
+      (desc ? '<p class="muted" style="margin-top:6px;max-width:38ch;margin-inline:auto">' + desc + '</p>' : "") +
       (href ? '<a href="' + href + '" class="btn btn-primary" style="margin-top:16px">' + cta + '</a>' : "") + '</div></div>';
   }
 
-  // Boot
-  render();
+  // Démarrage : chargement des données puis affichage
+  root.innerHTML = '<div class="boot">' + spin() + '<span>Chargement…</span></div>';
+  DB.bootstrap().then(render, function (e) { console.error(e); render(); });
 })();

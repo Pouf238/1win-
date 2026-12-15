@@ -48,7 +48,15 @@
     globe: '<circle cx="12" cy="12" r="9" '+P+'/><path '+P+' d="M3 12h18M12 3c2.5 2.5 2.5 15 0 18-2.5-3-2.5-15.5 0-18z"/>',
     refresh: '<path '+P+' d="M4 12a8 8 0 0114-5l2 2m0-4v4h-4M20 12a8 8 0 01-14 5l-2-2m0 4v-4h4"/>',
     location: '<path '+P+' d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5" '+P+'/>',
-    headset: '<path '+P+' d="M4 13v-1a8 8 0 0116 0v1M4 13a2 2 0 012 2v2a2 2 0 01-2 2 2 2 0 01-2-2v-2a2 2 0 012-2zm16 0a2 2 0 00-2 2v2a2 2 0 002 2 2 2 0 002-2v-2a2 2 0 00-2-2zM18 19a4 4 0 01-4 3h-2"/>'
+    headset: '<path '+P+' d="M4 13v-1a8 8 0 0116 0v1M4 13a2 2 0 012 2v2a2 2 0 01-2 2 2 2 0 01-2-2v-2a2 2 0 012-2zm16 0a2 2 0 00-2 2v2a2 2 0 002 2 2 2 0 002-2v-2a2 2 0 00-2-2zM18 19a4 4 0 01-4 3h-2"/>',
+    upload: '<path '+P+' d="M12 16V5m-4 4l4-4 4 4M5 19h14"/>',
+    image: '<rect x="3" y="5" width="18" height="14" rx="2" '+P+'/><circle cx="9" cy="10" r="1.6" '+P+'/><path '+P+' d="M21 16l-5-5-8 8"/>',
+    video: '<rect x="3" y="6" width="13" height="12" rx="2" '+P+'/><path '+P+' d="M16 10l5-3v10l-5-3"/>',
+    share: '<circle cx="18" cy="5" r="2.5" '+P+'/><circle cx="6" cy="12" r="2.5" '+P+'/><circle cx="18" cy="19" r="2.5" '+P+'/><path '+P+' d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2" '+P+'/><path '+P+' d="M15 9V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7a2 2 0 002 2h3"/>',
+    eye: '<path '+P+' d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" '+P+'/>',
+    sparkles: '<path '+P+' d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8L12 3zM19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8L19 15z"/>',
+    trash: '<path '+P+' d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/>'
   };
 
   function icon(name, size, cls) {
@@ -65,12 +73,20 @@
       '<img class="logo-img on-dark" src="assets/logo-white.png" alt="" aria-hidden="true" width="1214" height="476" /></a>';
   }
 
+  /* ---- Stockage local sûr (navigation privée / iframe : repli en mémoire) ---- */
+  var memoryStore = {};
+  var storage = {
+    get: function (k) { try { var v = global.localStorage.getItem(k); return v != null ? v : (k in memoryStore ? memoryStore[k] : null); } catch (e) { return k in memoryStore ? memoryStore[k] : null; } },
+    set: function (k, v) { memoryStore[k] = String(v); try { global.localStorage.setItem(k, String(v)); return true; } catch (e) { return false; } },
+    remove: function (k) { delete memoryStore[k]; try { global.localStorage.removeItem(k); } catch (e) { /* ignoré */ } }
+  };
+
   /* ---- Theme ---- */
   var Theme = {
-    get: function () { try { return localStorage.getItem('amas_theme') || 'light'; } catch (e) { return 'light'; } },
+    get: function () { return storage.get('amas_theme') || 'light'; },
     set: function (t) {
       document.documentElement.setAttribute('data-theme', t);
-      try { localStorage.setItem('amas_theme', t); } catch (e) { /* stockage indisponible */ }
+      storage.set('amas_theme', t);
       var m = document.querySelector('meta[name="theme-color"]');
       if (m) m.setAttribute('content', t === 'dark' ? '#071230' : '#FFFFFF');
     },
@@ -86,7 +102,9 @@
     var el = document.createElement('div');
     el.className = 'toast ' + (type === 'success' ? 'ok' : type === 'error' ? 'err' : 'info');
     var ic = type === 'error' ? 'warning' : type === 'success' ? 'checkCircle' : 'bell';
-    el.innerHTML = icon(ic, 22) + '<span>' + msg + '</span>';
+    el.innerHTML = icon(ic, 22) + '<span></span>';
+    el.querySelector('span').textContent = String(msg == null ? '' : msg);
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
     wrap.appendChild(el);
     setTimeout(function () { el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; setTimeout(function () { el.remove(); }, 250); }, 3400);
   }
@@ -103,9 +121,15 @@
         (opts.foot ? '<div class="modal-foot">' + opts.foot + '</div>' : '') +
       '</div>';
     document.body.appendChild(bd);
-    function close() { bd.remove(); if (opts.onClose) opts.onClose(); }
+    var closed = false;
+    function onKey(e) { if (e.key === 'Escape' && document.body.lastElementChild === bd) close(); }
+    function close() {
+      if (closed) return;
+      closed = true; bd.remove(); document.removeEventListener('keydown', onKey);
+      if (opts.onClose) opts.onClose();
+    }
     bd.addEventListener('click', function (e) { if (e.target === bd || e.target.closest('[data-close]')) close(); });
-    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); } });
+    document.addEventListener('keydown', onKey);
     if (opts.onMount) opts.onMount(bd, close);
     return { el: bd, close: close };
   }
@@ -116,7 +140,8 @@
   }
   function fdate(d, opts) {
     var dt = (d instanceof Date) ? d : new Date(d);
-    return dt.toLocaleDateString(I18N ? I18N.locale() : 'fr-FR', opts || { day: '2-digit', month: 'short', year: 'numeric' });
+    var loc = document.documentElement.getAttribute('lang') === 'en' ? 'en-GB' : 'fr-FR';
+    return dt.toLocaleDateString(loc, opts || { day: '2-digit', month: 'short', year: 'numeric' });
   }
   function daysBetween(a, b) {
     return Math.ceil((new Date(b) - new Date(a)) / 86400000);
@@ -129,9 +154,199 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function copy(text) {
-    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(function(){ toast('Copié dans le presse-papier', 'success'); }); }
+  /* ---- Contexte d'affichage ----
+     framed() : la page est affichée dans un cadre (aperçu Claude, intégration) ;
+     dans l'aperçu sécurisé, les fenêtres externes et téléchargements directs sont bloqués. */
+  function framed() { try { return global.self !== global.top; } catch (e) { return true; } }
+  function policyAllows(feature) {
+    try {
+      var p = document.permissionsPolicy || document.featurePolicy;
+      return p && p.allowsFeature ? p.allowsFeature(feature) : true;
+    } catch (e) { return true; }
   }
 
-  global.UI = { icon: icon, ICONS: ICONS, logo: logo, Theme: Theme, toast: toast, modal: modal, fcfa: fcfa, fdate: fdate, daysBetween: daysBetween, uid: uid, escapeHtml: escapeHtml, copy: copy };
+  /* ---- Capacités de l'aperçu Claude (téléchargements, IA) ----
+     cap(name, waitMs) -> Promise<namespace | null>. Hors aperçu : null immédiatement. */
+  var caps = {};
+  function cap(name, waitMs) {
+    var c = global.claude;
+    if (!c || typeof c.use !== "function") return Promise.resolve(null);
+    if (!caps[name]) {
+      var entry = caps[name] = { settled: false, value: null, promise: null };
+      entry.promise = Promise.resolve().then(function () { return c.use(name); })
+        .then(function (ns) { entry.value = ns || null; return entry.value; }, function () { return null; })
+        .then(function (v) { entry.settled = true; return v; });
+    }
+    var e = caps[name];
+    if (e.settled) return Promise.resolve(e.value);
+    return Promise.race([e.promise, new Promise(function (r) { setTimeout(function () { r(null); }, waitMs || 8000); })]);
+  }
+  function capNow(name) { var e = caps[name]; return e && e.settled ? e.value : undefined; }
+
+  /* ---- Copier (presse-papier, repli execCommand, puis copie manuelle) ---- */
+  function flash(btn, html) {
+    if (!btn || btn._flashing) return;
+    btn._flashing = true;
+    var prev = btn.innerHTML;
+    btn.innerHTML = html || (icon('check', 16) + ' Copié');
+    setTimeout(function () { btn.innerHTML = prev; btn._flashing = false; }, 1600);
+  }
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:-1000px;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    var done = false;
+    try { done = document.execCommand('copy'); } catch (e) { done = false; }
+    ta.remove();
+    return done;
+  }
+  function manualCopy(text) {
+    modal({
+      title: 'Copier le texte',
+      body: '<p class="muted" style="font-size:.9rem;margin-bottom:10px">Sélectionnez le texte ci-dessous puis copiez-le (Ctrl+C ou appui long).</p>' +
+        '<textarea class="textarea mono" readonly style="min-height:120px">' + escapeHtml(text) + '</textarea>',
+      onMount: function (bd) { var t = bd.querySelector('textarea'); t.focus(); t.select(); }
+    });
+  }
+  function copy(text, btn) {
+    function ok() { toast('Copié dans le presse-papier', 'success'); flash(btn); }
+    function fallback() { if (legacyCopy(text)) ok(); else manualCopy(text); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(ok, fallback);
+    }
+    fallback();
+    return Promise.resolve();
+  }
+
+  /* ---- Enregistrer un fichier généré ----
+     Aperçu Claude : capacité « downloads » (le visiteur confirme) ; ailleurs : téléchargement classique. */
+  function saveFile(data, filename) {
+    var blob = data instanceof Blob ? data : new Blob([data]);
+    return cap('downloads', 6000).then(function (dl) {
+      if (dl) {
+        return dl.save({ filename: filename, data: blob }).then(function () { return 'saved'; }, function (e) {
+          var code = e && e.code;
+          if (code === 'declined') return 'declined';
+          if (code === 'rate_limited') throw new Error('Un téléchargement attend déjà votre confirmation.');
+          if (code === 'host_unavailable') throw new Error("Cette application ne peut pas enregistrer de fichier : ouvrez le lien dans un navigateur.");
+          throw new Error("Téléchargement indisponible dans cet aperçu.");
+        });
+      }
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = filename; a.rel = 'noopener'; a.style.display = 'none';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      return framed() ? 'attempted' : 'saved';
+    });
+  }
+
+  /* ---- Ouvrir un lien externe (WhatsApp, e-mail, téléphone, carte) ----
+     Si l'aperçu bloque l'ouverture, on propose : QR code à scanner avec le téléphone + copie. */
+  function openExternal(url, opts) {
+    opts = opts || {};
+    var isProto = /^(mailto|tel|sms):/i.test(url);
+    if (!framed() && isProto) { global.location.href = url; return true; }
+    var w = null;
+    try { w = global.open(url, '_blank'); } catch (e) { w = null; }
+    if (w) { try { w.opener = null; } catch (e) { /* ignoré */ } return true; }
+    externalFallback(url, opts);
+    return false;
+  }
+  function externalFallback(url, opts) {
+    var target = opts.display || url.replace(/^(mailto|tel|sms):/i, '');
+    var qr = '';
+    try { qr = global.QR && url.length < 1200 ? global.QR.svg(url, { size: 210, margin: 2, ecl: 'L', label: 'QR code du lien' }) : ''; } catch (e) { qr = ''; }
+    modal({
+      title: opts.title || 'Ouvrir le lien',
+      body:
+        '<p class="muted" style="font-size:.9rem">' + escapeHtml(opts.reason || "L'aperçu sécurisé ne peut pas ouvrir cette application directement.") + '</p>' +
+        (qr ? '<div class="ext-qr">' + qr + '<div class="muted" style="font-size:.82rem;margin-top:8px">Scannez avec l\'appareil photo de votre téléphone</div></div>' : '') +
+        '<div class="ext-target mono">' + escapeHtml(target.length > 160 ? target.slice(0, 157) + '…' : target) + '</div>',
+      foot:
+        (opts.copyText ? '<button class="btn btn-primary" data-copy-msg style="flex:1">' + icon('copy', 16) + ' ' + escapeHtml(opts.copyLabel || 'Copier le message') + '</button>' : '') +
+        '<button class="btn btn-ghost" data-copy-url style="flex:1">' + icon('copy', 16) + ' ' + escapeHtml(opts.urlLabel || 'Copier le lien') + '</button>',
+      onMount: function (bd) {
+        var m = bd.querySelector('[data-copy-msg]'), u = bd.querySelector('[data-copy-url]');
+        if (m) m.addEventListener('click', function () { copy(opts.copyText, m); });
+        u.addEventListener('click', function () { copy(opts.copyValue || target, u); });
+      }
+    });
+  }
+
+  /* ---- Confirmation (remplace window.confirm, bloqué dans l'aperçu) ---- */
+  function confirmBox(opts) {
+    return new Promise(function (resolve) {
+      var answered = false;
+      modal({
+        title: opts.title || 'Confirmer',
+        body: opts.body || '',
+        foot: '<button class="btn btn-ghost" data-close style="flex:1">' + escapeHtml(opts.cancelLabel || 'Annuler') + '</button>' +
+          '<button class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" data-ok style="flex:1">' + escapeHtml(opts.okLabel || 'Confirmer') + '</button>',
+        onMount: function (bd, close) {
+          bd.querySelector('[data-ok]').addEventListener('click', function () { answered = true; close(); resolve(true); });
+        },
+        onClose: function () { if (!answered) resolve(false); }
+      });
+    });
+  }
+
+  /* ---- Images : réduction + compression JPEG (photos de carte grise, sinistres) ---- */
+  // Charge une image locale : URL blob:, puis data:, puis createImageBitmap (selon ce que la page autorise)
+  function loadImage(file) {
+    function viaUrl(url, revoke) {
+      return new Promise(function (resolve, reject) {
+        var img = new Image();
+        img.onload = function () { if (revoke) URL.revokeObjectURL(url); resolve({ src: img, w: img.naturalWidth, h: img.naturalHeight }); };
+        img.onerror = function () { if (revoke) URL.revokeObjectURL(url); reject(new Error('load')); };
+        img.src = url;
+      });
+    }
+    function viaDataUrl() {
+      return new Promise(function (resolve, reject) {
+        var fr = new FileReader();
+        fr.onload = function () { viaUrl(String(fr.result), false).then(resolve, reject); };
+        fr.onerror = function () { reject(new Error('read')); };
+        fr.readAsDataURL(file);
+      });
+    }
+    function viaBitmap() {
+      if (!global.createImageBitmap) return Promise.reject(new Error('bitmap'));
+      return global.createImageBitmap(file).then(function (b) { return { src: b, w: b.width, h: b.height }; });
+    }
+    var first;
+    try { first = viaUrl(URL.createObjectURL(file), true); } catch (e) { first = Promise.reject(e); }
+    return first.catch(viaDataUrl).catch(viaBitmap);
+  }
+  function imageToJpeg(file, maxSide, quality) {
+    return loadImage(file).then(function (im) {
+      if (!im.w || !im.h) throw new Error('empty');
+      var scale = Math.min(1, (maxSide || 1280) / Math.max(im.w, im.h));
+      var w = Math.max(1, Math.round(im.w * scale)), h = Math.max(1, Math.round(im.h * scale));
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      var ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(im.src, 0, 0, w, h);
+      if (im.src.close) im.src.close();
+      var dataUrl = cv.toDataURL('image/jpeg', quality || 0.8);
+      return new Promise(function (resolve) {
+        cv.toBlob(function (blob) {
+          if (!blob) { var bin = atob(dataUrl.split(',')[1]), arr = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); blob = new Blob([arr], { type: 'image/jpeg' }); }
+          resolve({ dataUrl: dataUrl, blob: blob, w: w, h: h });
+        }, 'image/jpeg', quality || 0.8);
+      });
+    }).catch(function () {
+      throw new Error("Image illisible. Choisissez une photo JPEG ou PNG (les photos HEIC de certains iPhone ne sont pas prises en charge par ce navigateur).");
+    });
+  }
+  function fileSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko'; }
+
+  // Démarre tôt la résolution des capacités (sans rien demander au visiteur)
+  cap('downloads'); cap('sample');
+
+  global.UI = {
+    icon: icon, ICONS: ICONS, logo: logo, Theme: Theme, toast: toast, modal: modal, fcfa: fcfa, fdate: fdate,
+    daysBetween: daysBetween, uid: uid, escapeHtml: escapeHtml, copy: copy, flash: flash, storage: storage,
+    framed: framed, policyAllows: policyAllows, cap: cap, capNow: capNow, saveFile: saveFile,
+    openExternal: openExternal, confirm: confirmBox, imageToJpeg: imageToJpeg, fileSize: fileSize
+  };
 })(window);
