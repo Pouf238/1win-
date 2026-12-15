@@ -1,14 +1,16 @@
 // ==========================================================================
-// Assur Chap Mobile — Thème (couleurs de marque, clair/sombre)
+// Amas Assurances Mobile — Thème (couleurs du logo, clair/sombre)
+// Bleu royal #1B42A1 + bleu ciel #0081D4 sur blanc — identiques au web.
 // ==========================================================================
-import { useColorScheme } from "react-native";
+import { Platform, useColorScheme } from "react-native";
 
 export interface Palette {
-  brand: string;
+  brand: string;      // remplissages (boutons, puces actives) — texte blanc
+  brandText: string;  // texte / icônes de marque sur fond de page
   brand700: string;
   brand50: string;
-  accent: string;
-  accent600: string;
+  accent: string;     // bleu ciel (remplissages) — texte blanc
+  accent600: string;  // bleu ciel lisible en texte
   accent50: string;
   success: string;
   successBg: string;
@@ -28,55 +30,62 @@ export interface Palette {
 }
 
 const light: Palette = {
-  brand: "#1F7A8C",
-  brand700: "#155767",
-  brand50: "#e9f3f5",
-  accent: "#F4A62A",
-  accent600: "#e2961b",
-  accent50: "#fdf3e0",
-  success: "#1f9d6b",
-  successBg: "#e7f6ef",
-  danger: "#d64545",
+  brand: "#1B42A1",
+  brandText: "#1B42A1",
+  brand700: "#14327D",
+  brand50: "#EFF3FC",
+  accent: "#0078C8",
+  accent600: "#006BB0",
+  accent50: "#EBF6FD",
+  success: "#138a57",
+  successBg: "#e6f5ee",
+  danger: "#c93a3a",
   dangerBg: "#fbeaea",
-  warning: "#d98a17",
-  warningBg: "#fbf2e2",
+  warning: "#96660e",
+  warningBg: "#f9f0d9",
   bg: "#FFFFFF",
-  bgAlt: "#F5F5F5",
+  bgAlt: "#F3F6FC",
   surface: "#FFFFFF",
-  surface2: "#fafbfc",
-  border: "#e6e8eb",
-  borderStrong: "#d3d7dc",
-  text: "#131a1d",
-  textSoft: "#4a565c",
-  textMuted: "#7b878d",
+  surface2: "#F7F9FE",
+  border: "#E2E8F4",
+  borderStrong: "#C9D3E8",
+  text: "#0B1A3D",
+  textSoft: "#3A4A6E",
+  textMuted: "#5F6D8F",
 };
 
 const dark: Palette = {
-  brand: "#38a9bf",
-  brand700: "#2f98ad",
-  brand50: "#112a30",
-  accent: "#f7b347",
-  accent600: "#f7b347",
-  accent50: "#2a210f",
-  success: "#1f9d6b",
-  successBg: "#102a20",
-  danger: "#e06a6a",
-  dangerBg: "#2c1414",
-  warning: "#e0a23a",
-  warningBg: "#2b2210",
-  bg: "#0c1416",
-  bgAlt: "#0f1b1e",
-  surface: "#122023",
-  surface2: "#16282c",
-  border: "#1e3338",
-  borderStrong: "#2a474d",
-  text: "#eef4f5",
-  textSoft: "#b4c4c8",
-  textMuted: "#7e9298",
+  brand: "#3F67CF",
+  brandText: "#7FA2F5",
+  brand700: "#2C51B0",
+  brand50: "#14234B",
+  accent: "#0078C8",
+  accent600: "#6CC0F5",
+  accent50: "#0B2440",
+  success: "#3ecf8e",
+  successBg: "#0f2a22",
+  danger: "#f06d6d",
+  dangerBg: "#2c1418",
+  warning: "#e8b54a",
+  warningBg: "#2a2210",
+  bg: "#071230",
+  bgAlt: "#0A1738",
+  surface: "#0E1C44",
+  surface2: "#132350",
+  border: "#1F3366",
+  borderStrong: "#2C437C",
+  text: "#EEF3FF",
+  textSoft: "#B7C4E4",
+  textMuted: "#8495BE",
 };
 
 export const radius = { sm: 10, md: 16, lg: 22, pill: 999 };
 export const spacing = { xs: 6, sm: 10, md: 16, lg: 22, xl: 28 };
+
+/** Titres en serif (écho du « Amas » du logo) — polices système, aucune dépendance. */
+export const fonts = {
+  display: Platform.select({ ios: "Georgia", android: "serif", default: "Georgia" }) as string,
+};
 
 export function useColors(): Palette {
   const scheme = useColorScheme();

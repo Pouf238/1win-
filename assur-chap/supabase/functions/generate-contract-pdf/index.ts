@@ -7,8 +7,8 @@ import { corsHeaders, handleOptions, json } from "../_shared/cors.ts";
 import { adminClient } from "../_shared/supabase.ts";
 import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
 
-const BRAND = rgb(0.122, 0.478, 0.549);   // #1F7A8C
-const ACCENT = rgb(0.957, 0.651, 0.165);  // #F4A62A
+const BRAND = rgb(0.106, 0.259, 0.631);   // #1B42A1 bleu royal (logo)
+const ACCENT = rgb(0, 0.506, 0.831);      // #0081D4 bleu ciel (logo)
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n)) + " FCFA";
 
 Deno.serve(async (req) => {
@@ -33,8 +33,8 @@ Deno.serve(async (req) => {
 
     // En-tête
     page.drawRectangle({ x: 0, y: 762, width: 595, height: 80, color: BRAND });
-    page.drawText("ASSUR CHAP", { x: 40, y: 805, size: 22, font: bold, color: rgb(1, 1, 1) });
-    page.drawText("Attestation d'assurance automobile", { x: 40, y: 783, size: 11, font, color: rgb(0.9, 0.95, 0.96) });
+    page.drawText("AMAS ASSURANCES", { x: 40, y: 805, size: 22, font: bold, color: rgb(1, 1, 1) });
+    page.drawText("Attestation d'assurance automobile", { x: 40, y: 783, size: 11, font, color: rgb(0.86, 0.9, 0.98) });
     page.drawRectangle({ x: 40, y: 740, width: 120, height: 4, color: ACCENT });
 
     const rows: [string, string][] = [
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
 
     // Pied de page
     page.drawText("Signé électroniquement et horodaté le " + new Date().toLocaleString("fr-FR"), { x: 40, y: 70, size: 8, font, color: rgb(0.5, 0.55, 0.58) });
-    page.drawText("Assur Chap — L'assurance auto digitale de l'Afrique francophone", { x: 40, y: 56, size: 8, font, color: rgb(0.5, 0.55, 0.58) });
+    page.drawText("Amas Assurances — L'assurance auto digitale de l'Afrique francophone", { x: 40, y: 56, size: 8, font, color: rgb(0.5, 0.55, 0.58) });
 
     const bytes = await pdf.save();
     const path = `${c.user_id}/${c.contract_number}.pdf`;

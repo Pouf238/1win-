@@ -1,5 +1,5 @@
 -- ============================================================================
--- Assur Chap — Migration 0003 : Row Level Security (RLS)
+-- Amas Assurances — Migration 0003 : Row Level Security (RLS)
 -- Principe : chaque utilisateur n'accède qu'à SES données ; les admins voient tout ;
 -- les catalogues assureurs/plans sont en lecture publique.
 -- ============================================================================

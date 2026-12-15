@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Jeu d'icônes SVG (stroke, héritent de currentColor)
+// Amas Assurances — Jeu d'icônes SVG (stroke, héritent de currentColor)
 // ==========================================================================
 import type { SVGProps } from "react";
 

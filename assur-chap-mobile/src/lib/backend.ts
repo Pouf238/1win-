@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap Mobile — Backend (Supabase en prod, démo en mémoire sinon)
+// Amas Assurances Mobile — Backend (Supabase en prod, démo en mémoire sinon)
 // ==========================================================================
 import { getSupabase, isSupabaseConfigured, functionsUrl, SUPABASE_ANON_KEY } from "./supabase";
 import { addMonths, iso, uid } from "./format";
@@ -54,7 +54,7 @@ function seedDemo() {
   const v1 = "v_demo1";
   const v2 = "v_demo2";
   const users: User[] = [
-    { id: demoId, name: "Awa Traoré", email: "demo@assurchap.com", phone: "+225 07 00 00 00", role: "client", referralCode: "AWA2048", createdAt: iso(addMonths(now, -8)) },
+    { id: demoId, name: "Awa Traoré", email: "demo@amas-assurances.com", phone: "+225 07 00 00 00", role: "client", referralCode: "AWA2048", createdAt: iso(addMonths(now, -8)) },
   ];
   const vehicles: Vehicle[] = [
     { id: v1, userId: demoId, brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", vin: "JTDBR32E720123456", power: 8, fuel: "Essence", value: 7500000, usage: "personnel", createdAt: iso(addMonths(now, -8)) },
@@ -63,7 +63,7 @@ function seedDemo() {
   const mk = (vehicleId: string, insurerId: string, insurer: string, coverageId: Contract["coverageId"], coverageName: string, price: number, months: number, endOffsetDays: number): Contract => {
     const start = new Date(now.getTime() - (months * 30 - endOffsetDays) * 86400000);
     return {
-      id: uid("ct"), number: "AC-2026-" + Math.floor(100000 + Math.random() * 899999),
+      id: uid("ct"), number: "AMAS-2026-" + Math.floor(100000 + Math.random() * 899999),
       userId: demoId, vehicleId, insurerId, insurer, coverageId, coverageName, price, months,
       franchise: 75000, startDate: iso(start), endDate: iso(new Date(now.getTime() + endOffsetDays * 86400000)),
       status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(), createdAt: iso(start),
@@ -102,11 +102,11 @@ const demoBackend: Backend = {
     return demoSession ? demo.users.find((u) => u.id === demoSession) ?? null : null;
   },
   async login(identifier, password) {
-    if (identifier === "demo@assurchap.com" && password === "demo") {
+    if (identifier === "demo@amas-assurances.com" && password === "demo") {
       demoSession = "u_demo";
       return { user: demo.users[0] };
     }
-    return { error: "En mode démo, utilisez demo@assurchap.com / demo." };
+    return { error: "En mode démo, utilisez demo@amas-assurances.com / demo." };
   },
   async register(d) {
     const u: User = { id: uid("u"), name: d.name, email: d.email, phone: d.phone ?? "", role: "client", referralCode: "NEW" + Math.floor(1000 + Math.random() * 8999), createdAt: iso(new Date()) };
@@ -134,7 +134,7 @@ const demoBackend: Backend = {
   },
   async createContract(offer, vehicleId, method) {
     const c: Contract = {
-      id: uid("ct"), number: "AC-2026-" + Math.floor(100000 + Math.random() * 899999),
+      id: uid("ct"), number: "AMAS-2026-" + Math.floor(100000 + Math.random() * 899999),
       userId: demoSession ?? "u_demo", vehicleId, insurerId: offer.insurerId, insurer: offer.insurer,
       coverageId: offer.coverageId, coverageName: offer.coverageName, price: offer.price, months: offer.months,
       franchise: offer.franchise, startDate: iso(new Date()), endDate: iso(addMonths(new Date(), offer.months)),
@@ -234,7 +234,7 @@ const supabaseBackend: Backend = {
     return user ? { user } : { info: "Compte créé." };
   },
   async loginDemo() {
-    return this.login("demo@assurchap.com", "demo");
+    return this.login("demo@amas-assurances.com", "demo");
   },
   async logout() {
     await sb().auth.signOut();

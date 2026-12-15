@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Types des lignes Supabase (snake_case) + normaliseurs
+// Amas Assurances — Types des lignes Supabase (snake_case) + normaliseurs
 // Mappent les lignes PostgreSQL vers les types applicatifs (camelCase).
 // Schéma : supabase/migrations/0001_schema.sql
 // ==========================================================================

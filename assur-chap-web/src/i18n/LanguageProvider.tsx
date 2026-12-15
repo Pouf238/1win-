@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Provider i18n (FR par défaut, EN disponible)
+// Amas Assurances — Provider i18n (FR par défaut, EN disponible)
 // ==========================================================================
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { DICT, type Lang } from "./dictionaries";
@@ -19,13 +19,13 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("fr");
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("ac_lang") as Lang | null;
+    const stored = window.localStorage.getItem("amas_lang") as Lang | null;
     if (stored === "fr" || stored === "en") setLangState(stored);
   }, []);
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
-    window.localStorage.setItem("ac_lang", l);
+    window.localStorage.setItem("amas_lang", l);
     document.documentElement.setAttribute("lang", l);
   }, []);
 

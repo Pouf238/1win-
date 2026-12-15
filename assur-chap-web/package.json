@@ -2,7 +2,7 @@
   "name": "assur-chap-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Assur Chap — plateforme d'assurance auto digitale (Next.js, Phase 1)",
+  "description": "Amas Assurances — plateforme d'assurance auto digitale (Next.js, Phase 1)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

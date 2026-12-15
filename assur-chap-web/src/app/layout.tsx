@@ -7,20 +7,30 @@ import { ToastProvider } from "@/components/Toast";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"),
-  title: { default: "Assur Chap — L'assurance auto digitale", template: "%s · Assur Chap" },
+  title: { default: "Amas Assurances — L'assurance auto digitale", template: "%s · Amas Assurances" },
   description: "Souscrivez, payez par Mobile Money et recevez votre contrat d'assurance auto en moins de 3 minutes.",
-  applicationName: "Assur Chap",
+  applicationName: "Amas Assurances",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/favicon.svg" },
+  icons: {
+    icon: [
+      { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-64.png", sizes: "64x64", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   openGraph: {
-    title: "Assur Chap — L'assurance auto digitale",
+    title: "Amas Assurances — L'assurance auto digitale",
     description: "L'assurance auto 100% en ligne de l'Afrique francophone.",
     type: "website",
+    images: [{ url: "/logo.png", width: 1214, height: 476, alt: "Amas Assurances" }],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1F7A8C",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#071230" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
@@ -31,7 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+        <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700;8..60,800&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;450;500;600;700&display=swap" rel="stylesheet" />
       </head>
       <body>
         <ThemeProvider>

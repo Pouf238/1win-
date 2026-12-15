@@ -1,67 +1,73 @@
 /* ==========================================================================
-   Assur Chap — Design System / Theme tokens  (v3 — Banque de luxe)
-   Identité : bleu nuit (navy) + or · prestige, confiance, haut de gamme.
-   Titres : Playfair Display (serif éditorial) · Corps : Inter.
-   Thème sombre luxe par défaut · variante claire ivoire.
+   Amas Assurances — Design System / Theme tokens  (v4 — couleurs du logo)
+   Identité : bleu royal #1B42A1 + bleu ciel #0081D4 sur fond blanc,
+   exactement les encres du logo. Confiance, clarté, sérieux.
+   Titres : Source Serif 4 (serif proche du « Amas » du logo)
+   Libellés : Barlow Condensed (écho de « ASSURANCES ») · Corps : Inter.
+   Thème clair par défaut · variante sombre bleu nuit dérivée du royal.
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700;800&family=Inter:wght@400;450;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700;8..60,800&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;450;500;600;700&display=swap');
 
 :root {
-  /* Surfaces — bleu nuit profond -------------------------------------- */
-  --bg: #0A1026;
-  --bg-alt: #0D1430;
-  --surface: #121B3A;
-  --surface-2: #172148;
-  --border: #233057;
-  --border-strong: #334068;
-  --text: #F4F1E8;          /* ivoire chaud */
-  --text-soft: #BFC6DD;
-  --text-muted: #868FAE;
+  /* Couleurs du logo (référence, ne pas modifier) --------------------- */
+  --logo-royal: #1B42A1;
+  --logo-sky: #0081D4;
 
-  /* Brand — saphir (dominant) ----------------------------------------- */
-  --brand: #6189E8;
-  --brand-600: #4f79e0;
-  --brand-700: #3f66c9;
-  --brand-800: #33539f;
-  --brand-200: #273662;
-  --brand-100: #1e2b50;
-  --brand-50: #182340;
+  /* Surfaces — blanc, légère teinte bleutée pour les sections --------- */
+  --bg: #FFFFFF;
+  --bg-alt: #F3F6FC;
+  --surface: #FFFFFF;
+  --surface-2: #F7F9FE;
+  --border: #E2E8F4;
+  --border-strong: #C9D3E8;
+  --text: #0B1A3D;          /* bleu nuit dérivé du royal */
+  --text-soft: #3A4A6E;
+  --text-muted: #5F6D8F;    /* 5,1:1 sur blanc */
 
-  /* Accent — or (highlights, CTA) ------------------------------------- */
-  --accent: #CBA24E;
-  --accent-600: #b98f3e;
-  --accent-700: #9c7730;
-  --accent-100: #2c2617;
-  --accent-50: #221d10;
+  /* Brand — bleu royal du logo ---------------------------------------- */
+  --brand: #1B42A1;
+  --brand-600: #183B90;
+  --brand-700: #14327D;
+  --brand-800: #102966;
+  --brand-200: #C5D2F0;
+  --brand-100: #DFE7F8;
+  --brand-50: #EFF3FC;
+
+  /* Accent — bleu ciel du logo ---------------------------------------- */
+  --accent: #0081D4;        /* remplissages, barres, icônes */
+  --accent-600: #0070B8;
+  --accent-700: #005E9C;
+  --accent-100: #D6ECFA;
+  --accent-50: #EBF6FD;
+  --accent-text: #006BB0;   /* texte bleu ciel lisible (5,6:1 sur blanc) */
 
   /* Gradients --------------------------------------------------------- */
-  --grad-brand: linear-gradient(135deg, #2f5fb4 0%, #21418a 52%, #182f63 100%);
-  --grad-accent: linear-gradient(135deg, #efd291 0%, #CBA24E 52%, #a8823a 100%);
-  --grad-gold-text: linear-gradient(100deg, #f0d9a0 0%, #CBA24E 55%, #b98f3e 100%);
+  --grad-brand: linear-gradient(135deg, #2A55C2 0%, #1B42A1 55%, #15358A 100%);
+  --grad-accent: linear-gradient(135deg, #1597E6 0%, #0078C8 55%, #0062A8 100%);
+  --grad-text: linear-gradient(100deg, #1B42A1 0%, #1B42A1 30%, #0081D4 100%);
   --grad-hero:
-    radial-gradient(760px 520px at 84% -12%, rgba(203,162,78,.22), transparent 60%),
-    radial-gradient(820px 600px at 4% 112%, rgba(63,102,201,.28), transparent 60%),
-    radial-gradient(560px 460px at 50% 42%, rgba(97,137,232,.10), transparent 72%);
+    radial-gradient(760px 520px at 86% -14%, rgba(0, 129, 212, .16), transparent 60%),
+    radial-gradient(820px 600px at 4% 112%, rgba(27, 66, 161, .12), transparent 60%);
 
   /* Semantic ---------------------------------------------------------- */
-  --success: #3ecf8e;
-  --success-bg: #11281f;
-  --danger: #f06d6d;
-  --danger-bg: #2c1414;
-  --warning: #e0b24a;
-  --warning-bg: #2a2210;
-  --info: #6189E8;
+  --success: #138a57;
+  --success-bg: #e6f5ee;
+  --danger: #c93a3a;
+  --danger-bg: #fbeaea;
+  --warning: #96660e;
+  --warning-bg: #f9f0d9;
+  --info: #1B42A1;
 
-  /* Shadows — profondes + halo or discret ----------------------------- */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, .5);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .5), 0 3px 10px rgba(0, 0, 0, .4);
-  --shadow-md: 0 4px 10px rgba(0, 0, 0, .4), 0 14px 34px rgba(0, 0, 0, .5);
-  --shadow-lg: 0 10px 24px rgba(0, 0, 0, .5), 0 30px 60px rgba(0, 0, 0, .6);
-  --shadow-xl: 0 16px 32px rgba(0, 0, 0, .55), 0 48px 90px rgba(0, 0, 0, .66);
-  --shadow-brand: 0 10px 26px rgba(26, 52, 110, .6);
-  --shadow-accent: 0 8px 24px rgba(203, 162, 78, .34);
-  --ring: 0 0 0 3px rgba(203, 162, 78, .40);
+  /* Shadows — teintées bleu nuit -------------------------------------- */
+  --shadow-xs: 0 1px 2px rgba(11, 26, 61, .06);
+  --shadow-sm: 0 1px 2px rgba(11, 26, 61, .05), 0 2px 8px rgba(11, 26, 61, .06);
+  --shadow-md: 0 3px 8px rgba(11, 26, 61, .06), 0 12px 30px rgba(11, 26, 61, .10);
+  --shadow-lg: 0 8px 20px rgba(11, 26, 61, .08), 0 30px 60px rgba(11, 26, 61, .14);
+  --shadow-xl: 0 14px 28px rgba(11, 26, 61, .10), 0 48px 90px rgba(11, 26, 61, .18);
+  --shadow-brand: 0 10px 26px rgba(27, 66, 161, .28);
+  --shadow-accent: 0 8px 22px rgba(0, 129, 212, .30);
+  --ring: 0 0 0 3px rgba(0, 129, 212, .35);
 
   /* Radius / layout --------------------------------------------------- */
   --r-sm: 10px;
@@ -72,52 +78,60 @@
 
   --maxw: 1140px;
   --font: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
-  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-cond: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
 
   --hairline: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  color-scheme: light;
 }
 
-/* Variante claire — ivoire luxe ------------------------------------------ */
-[data-theme="light"] {
-  --bg: #FAF7EF;
-  --bg-alt: #F2ECDD;
-  --surface: #FFFFFF;
-  --surface-2: #FBF8F0;
-  --border: #e8e1cf;
-  --border-strong: #d9d0b8;
-  --text: #121a30;
-  --text-soft: #48516c;
-  --text-muted: #8a8370;
-  --brand: #284a92;
-  --brand-600: #22407f;
-  --brand-700: #1c3568;
-  --brand-800: #152a53;
-  --brand-200: #c6d2ec;
-  --brand-100: #dde5f5;
-  --brand-50: #eef2fa;
-  --accent: #a67c2b;
-  --accent-600: #8d6823;
-  --accent-700: #74551b;
-  --accent-100: #efe2c0;
-  --accent-50: #f7f0dc;
-  --grad-brand: linear-gradient(135deg, #30539c 0%, #233f78 55%, #1a3061 100%);
-  --grad-accent: linear-gradient(135deg, #dcbd6c 0%, #bd963f 55%, #9c7a2f 100%);
-  --grad-gold-text: linear-gradient(100deg, #b8923f, #9c7730);
+/* Variante sombre — bleu nuit dérivé du bleu royal ----------------------- */
+[data-theme="dark"] {
+  --bg: #071230;
+  --bg-alt: #0A1738;
+  --surface: #0E1C44;
+  --surface-2: #132350;
+  --border: #1F3366;
+  --border-strong: #2C437C;
+  --text: #EEF3FF;
+  --text-soft: #B7C4E4;
+  --text-muted: #8495BE;
+  --brand: #6E93F0;
+  --brand-600: #5A82E8;
+  --brand-700: #3F67CF;
+  --brand-800: #2C51B0;
+  --brand-200: #22376F;
+  --brand-100: #1B2C5C;
+  --brand-50: #14234B;
+  --accent: #38A8F0;
+  --accent-600: #1F96E3;
+  --accent-700: #0B7FC9;
+  --accent-100: #0E2E4D;
+  --accent-50: #0B2440;
+  --accent-text: #6CC0F5;
+  --grad-brand: linear-gradient(135deg, #2F5CCF 0%, #1B42A1 55%, #14327D 100%);
+  --grad-accent: linear-gradient(135deg, #1597E6 0%, #0078C8 55%, #0062A8 100%);
+  --grad-text: linear-gradient(100deg, #A9C3FF 0%, #7FA6F7 35%, #5CB8F5 100%);
   --grad-hero:
-    radial-gradient(760px 520px at 84% -12%, rgba(203,162,78,.20), transparent 60%),
-    radial-gradient(820px 600px at 4% 112%, rgba(40,74,146,.14), transparent 60%);
-  --success: #15905c; --success-bg: #e7f5ee;
-  --danger: #cf4040; --danger-bg: #fbeaea;
-  --warning: #9a6b12; --warning-bg: #f8f0db;
-  --info: #284a92;
-  --shadow-xs: 0 1px 2px rgba(31, 36, 54, .07);
-  --shadow-sm: 0 1px 2px rgba(31, 36, 54, .06), 0 2px 8px rgba(31, 36, 54, .07);
-  --shadow-md: 0 3px 8px rgba(31, 36, 54, .07), 0 12px 30px rgba(31, 36, 54, .12);
-  --shadow-lg: 0 8px 20px rgba(31, 36, 54, .10), 0 30px 60px rgba(31, 36, 54, .16);
-  --shadow-xl: 0 14px 28px rgba(31, 36, 54, .12), 0 48px 90px rgba(31, 36, 54, .20);
-  --shadow-brand: 0 10px 26px rgba(40, 74, 146, .26);
-  --shadow-accent: 0 8px 22px rgba(166, 124, 43, .28);
-  --ring: 0 0 0 3px rgba(166, 124, 43, .32);
+    radial-gradient(760px 520px at 86% -14%, rgba(0, 129, 212, .26), transparent 60%),
+    radial-gradient(820px 600px at 4% 112%, rgba(27, 66, 161, .40), transparent 60%),
+    radial-gradient(560px 460px at 50% 42%, rgba(110, 147, 240, .10), transparent 72%);
+  --success: #3ecf8e;
+  --success-bg: #0f2a22;
+  --danger: #f06d6d;
+  --danger-bg: #2c1418;
+  --warning: #e8b54a;
+  --warning-bg: #2a2210;
+  --info: #6E93F0;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, .45);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .45), 0 3px 10px rgba(0, 0, 0, .35);
+  --shadow-md: 0 4px 10px rgba(0, 0, 0, .35), 0 14px 34px rgba(0, 0, 0, .45);
+  --shadow-lg: 0 10px 24px rgba(0, 0, 0, .45), 0 30px 60px rgba(0, 0, 0, .55);
+  --shadow-xl: 0 16px 32px rgba(0, 0, 0, .5), 0 48px 90px rgba(0, 0, 0, .6);
+  --shadow-brand: 0 10px 26px rgba(10, 30, 90, .6);
+  --shadow-accent: 0 8px 24px rgba(0, 129, 212, .35);
+  --ring: 0 0 0 3px rgba(56, 168, 240, .45);
+  color-scheme: dark;
 }
 
 /* Reset / base ----------------------------------------------------------- */
@@ -129,8 +143,8 @@ body {
   font-size: 16px;
   background: var(--bg);
   background-image:
-    radial-gradient(900px 600px at 88% -8%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 60%),
-    radial-gradient(1000px 700px at 2% 108%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 62%);
+    radial-gradient(900px 600px at 88% -8%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    radial-gradient(1000px 700px at 2% 108%, color-mix(in srgb, var(--brand) 8%, transparent), transparent 62%);
   background-attachment: fixed;
   color: var(--text);
   line-height: 1.6;
@@ -144,11 +158,11 @@ body {
 img, svg { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: none; }
-a { color: var(--accent); text-decoration: none; transition: color .15s ease; }
-a:hover { color: var(--accent-600); text-decoration: none; }
-h1, h2 { font-family: var(--font-display); line-height: 1.1; font-weight: 700; letter-spacing: -.015em; color: var(--text); }
+a { color: var(--brand); text-decoration: none; transition: color .15s ease; }
+a:hover { color: var(--accent-text); text-decoration: none; }
+h1, h2 { font-family: var(--font-display); line-height: 1.12; font-weight: 700; letter-spacing: -.012em; color: var(--text); }
 h3, h4 { font-family: var(--font); line-height: 1.22; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
-::selection { background: color-mix(in srgb, var(--accent) 34%, transparent); color: var(--text); }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--text); }
 :focus-visible { outline: none; box-shadow: var(--ring); border-radius: 8px; }
 
 @media (pointer: fine) {
@@ -172,10 +186,10 @@ h3, h4 { font-family: var(--font); line-height: 1.22; font-weight: 700; letter-s
 .mono { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
 .brand-blue { color: var(--brand); }
-.brand-orange { color: var(--accent); }
+.brand-orange, .brand-sky { color: var(--accent-text); }
 
-/* Gold text utility */
-.gold-text { background: var(--grad-gold-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Texte en dégradé royal → ciel (couleurs du logo) */
+.grad-text { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s cubic-bezier(.22,.61,.36,1), transform .6s cubic-bezier(.22,.61,.36,1); will-change: opacity, transform; }
 .reveal.in { opacity: 1; transform: none; }

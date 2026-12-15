@@ -45,7 +45,7 @@ export default function Profile() {
             </View>
           </View>
           <View style={{ marginTop: 12, backgroundColor: c.brand50, borderRadius: 12, borderWidth: 1, borderColor: c.brand, borderStyle: "dashed", padding: 14, alignItems: "center" }}>
-            <Text style={{ color: c.brand, fontWeight: "800", fontSize: 22, letterSpacing: 2 }}>{user.referralCode}</Text>
+            <Text style={{ color: c.brandText, fontWeight: "800", fontSize: 22, letterSpacing: 2 }}>{user.referralCode}</Text>
           </View>
         </Card>
 
@@ -57,7 +57,7 @@ export default function Profile() {
         </Card>
 
         <Button label="Se déconnecter" variant="danger" onPress={doLogout} />
-        <Muted style={{ textAlign: "center" }}>Assur Chap Mobile · v0.1</Muted>
+        <Muted style={{ textAlign: "center" }}>Amas Assurances · v0.1</Muted>
       </ScrollView>
     </SafeAreaView>
   );

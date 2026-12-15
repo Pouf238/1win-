@@ -2,7 +2,7 @@ import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Body, Button, Field, H1, Muted } from "@/components/ui";
+import { Body, BrandLogo, Button, Field, H1, Muted } from "@/components/ui";
 import { useAuth } from "@/providers/auth";
 import { useColors } from "@/lib/theme";
 
@@ -35,8 +35,11 @@ export default function Register() {
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 22, gap: 16, flexGrow: 1, justifyContent: "center" }}>
+          <View style={{ marginBottom: 4 }}>
+            <BrandLogo height={46} />
+          </View>
           <H1>Créer un compte</H1>
-          <Muted>Quelques secondes pour rejoindre Assur Chap.</Muted>
+          <Muted>Quelques secondes pour rejoindre Amas Assurances.</Muted>
 
           <Field label="Nom complet" value={name} onChangeText={setName} placeholder="Awa Traoré" />
           <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="vous@email.com" />
@@ -50,7 +53,7 @@ export default function Register() {
             <Muted>Déjà un compte ?</Muted>
             <Link href="/(auth)/login" asChild>
               <Pressable>
-                <Text style={{ color: c.brand, fontWeight: "700" }}>Se connecter</Text>
+                <Text style={{ color: c.brandText, fontWeight: "700" }}>Se connecter</Text>
               </Pressable>
             </Link>
           </View>

@@ -1,5 +1,5 @@
 -- ============================================================================
--- Assur Chap — Migration 0008 : durcissement sécurité
+-- Amas Assurances — Migration 0008 : durcissement sécurité
 -- ============================================================================
 
 -- Les paiements ne doivent être créés QUE par les Edge Functions (service_role,

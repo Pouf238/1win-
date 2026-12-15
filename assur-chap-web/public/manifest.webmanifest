@@ -1,12 +1,14 @@
 {
-  "name": "Assur Chap",
-  "short_name": "Assur Chap",
+  "name": "Amas Assurances",
+  "short_name": "Amas",
   "description": "L'assurance auto digitale de l'Afrique francophone.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",
-  "theme_color": "#1F7A8C",
+  "theme_color": "#1B42A1",
   "icons": [
-    { "src": "/icon-512.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

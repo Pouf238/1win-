@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Coquille de l'espace client (protégée)
+// Amas Assurances — Coquille de l'espace client (protégée)
 // ==========================================================================
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -102,7 +102,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       <div className="main">
         <header className="topbar">
-          <h1>{current ? t(current.key) : "Assur Chap"}</h1>
+          <h1>{current ? t(current.key) : "Amas Assurances"}</h1>
           {mode === "local" && (
             <span className="badge badge-warning" title="Supabase non configuré — données locales de démonstration">
               <span className="dot" /> Démo

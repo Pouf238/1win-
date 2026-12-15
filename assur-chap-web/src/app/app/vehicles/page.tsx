@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Gestion des véhicules
+// Amas Assurances — Gestion des véhicules
 // ==========================================================================
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";

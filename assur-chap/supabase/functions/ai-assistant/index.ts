@@ -1,6 +1,6 @@
 // ============================================================================
 // Edge Function : ai-assistant
-// Assistant conversationnel Assur Chap (formules, sinistres, garanties, FR/EN).
+// Assistant conversationnel Amas Assurances (formules, sinistres, garanties, FR/EN).
 // Utilise OpenAI ; sans OPENAI_API_KEY -> réponses simulées (règles simples).
 // Entrée : { messages: [{ role: 'user'|'assistant', content }], lang? }
 // Sortie : { reply, simulated }
@@ -12,7 +12,7 @@ const OPENAI_API = "https://api.openai.com/v1/chat/completions";
 
 function systemPrompt(lang: string): string {
   return [
-    "Tu es l'assistant virtuel d'Assur Chap, plateforme d'assurance auto 100% en ligne en Afrique francophone.",
+    "Tu es l'assistant virtuel d'Amas Assurances, plateforme d'assurance auto 100% en ligne en Afrique francophone.",
     "Tu es chaleureux, clair et concis. Tu réponds dans la langue de l'utilisateur (",
     lang === "en" ? "anglais par défaut" : "français par défaut",
     "). Connaissances clés :",
@@ -30,7 +30,7 @@ function simulatedReply(message: string, lang: string): string {
   const m = message.toLowerCase();
   const en = lang === "en";
   if (/(bonjour|salut|hello|hi|hey)/.test(m))
-    return en ? "Hi! I'm the Assur Chap assistant. I can recommend a plan, explain coverage or help you file a claim. How can I help?" : "Bonjour ! Je suis l'assistant Assur Chap. Je peux vous recommander une formule, expliquer les garanties ou vous aider à déclarer un sinistre. Comment puis-je vous aider ?";
+    return en ? "Hi! I'm the Amas Assurances assistant. I can recommend a plan, explain coverage or help you file a claim. How can I help?" : "Bonjour ! Je suis l'assistant Amas Assurances. Je peux vous recommander une formule, expliquer les garanties ou vous aider à déclarer un sinistre. Comment puis-je vous aider ?";
   if (/(sinistre|accident|claim|crash)/.test(m))
     return en ? "To file a claim: open Claims → New claim, describe the accident, add photos/videos and your GPS location, then submit. You can track the status live." : "Pour déclarer un sinistre : allez dans Sinistres → Déclarer, décrivez l'accident, ajoutez photos/vidéos et votre position GPS, puis envoyez. Vous suivez le traitement en direct.";
   if (/(tous risques|tous-risques|all risk|comprehensive)/.test(m))

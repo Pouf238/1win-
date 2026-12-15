@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap Mobile — Types du domaine (partagés avec le web)
+// Amas Assurances Mobile — Types du domaine (partagés avec le web)
 // ==========================================================================
 export type Role = "client" | "admin" | "agent";
 

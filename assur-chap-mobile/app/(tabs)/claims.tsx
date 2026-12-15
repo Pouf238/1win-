@@ -55,12 +55,12 @@ export default function Claims() {
         <View style={ui.rowBetween}>
           <H1>Sinistres</H1>
           <Pressable onPress={() => setOpen(true)} disabled={contracts.length === 0} style={{ padding: 10, borderRadius: radius.pill, backgroundColor: contracts.length ? c.accent : c.border }}>
-            <Ionicons name="add" size={20} color="#1a1205" />
+            <Ionicons name="add" size={20} color="#fff" />
           </Pressable>
         </View>
 
         {loading ? (
-          <ActivityIndicator color={c.brand} style={{ marginTop: 20 }} />
+          <ActivityIndicator color={c.brandText} style={{ marginTop: 20 }} />
         ) : claims.length === 0 ? (
           <Card><Muted>Aucun sinistre déclaré. Tant mieux !</Muted></Card>
         ) : (

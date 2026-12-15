@@ -1,18 +1,18 @@
 /* ==========================================================================
-   Assur Chap — Store : backend simulé (localStorage)
+   Amas Assurances — Store : backend simulé (localStorage)
    Remplaçable par Supabase / PostgreSQL en production.
    ========================================================================== */
 (function (global) {
   "use strict";
 
-  var KEY = "ac_db_v1";
+  var KEY = "amas_db_v1";
   var uid = function (p) { return (p || "id") + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
 
   function addMonths(date, m) { var d = new Date(date); d.setMonth(d.getMonth() + m); return d; }
   function iso(d) { return new Date(d).toISOString(); }
   function contractNumber() {
     var y = new Date().getFullYear();
-    return "AC-" + y + "-" + Math.floor(100000 + Math.random() * 899999);
+    return "AMAS-" + y + "-" + Math.floor(100000 + Math.random() * 899999);
   }
   function refCode(name) {
     return (name || "AC").replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase().padEnd(2, "X") +
@@ -25,9 +25,9 @@
     var v1 = "v_demo1", v2 = "v_demo2";
     var db = {
       users: [
-        { id: demoId, name: "Awa Traoré", email: "demo@assurchap.com", phone: "+225 07 00 00 00", password: "demo", role: "client", referralCode: "AWA2048", createdAt: iso(addMonths(now, -8)) },
-        { id: "u_admin", name: "Admin Assur Chap", email: "admin@assurchap.com", phone: "+225 05 11 22 33", password: "admin", role: "admin", referralCode: "ADMIN", createdAt: iso(addMonths(now, -14)) },
-        { id: "u_agent", name: "Koffi Mensah", email: "agent@assurchap.com", phone: "+225 01 44 55 66", password: "agent", role: "agent", referralCode: "KOFFI777", createdAt: iso(addMonths(now, -6)) }
+        { id: demoId, name: "Awa Traoré", email: "demo@amas-assurances.com", phone: "+225 07 00 00 00", password: "demo", role: "client", referralCode: "AWA2048", createdAt: iso(addMonths(now, -8)) },
+        { id: "u_admin", name: "Admin Amas", email: "admin@amas-assurances.com", phone: "+225 05 11 22 33", password: "admin", role: "admin", referralCode: "ADMIN", createdAt: iso(addMonths(now, -14)) },
+        { id: "u_agent", name: "Koffi Mensah", email: "agent@amas-assurances.com", phone: "+225 01 44 55 66", password: "agent", role: "agent", referralCode: "KOFFI777", createdAt: iso(addMonths(now, -6)) }
       ],
       session: null,
       vehicles: [
@@ -116,7 +116,7 @@
         referredBy: data.referredBy || null, createdAt: iso(new Date())
       };
       this.db.users.push(u); this.db.session = u.id; this._save();
-      this.notify(u.id, "Bienvenue sur Assur Chap 👋", "Votre compte est prêt. Ajoutez un véhicule pour commencer.", "shield");
+      this.notify(u.id, "Bienvenue sur Amas Assurances 👋", "Votre compte est prêt. Ajoutez un véhicule pour commencer.", "shield");
       return { user: u };
     },
     logout: function () { this.db.session = null; this._save(); },

@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Espace Agent / Courtier
+// Amas Assurances — Espace Agent / Courtier
 // ==========================================================================
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";

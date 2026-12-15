@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap Mobile — Helpers de formatage
+// Amas Assurances Mobile — Helpers de formatage
 // ==========================================================================
 export function fcfa(n: number): string {
   return Math.round(n).toLocaleString("fr-FR") + " FCFA";

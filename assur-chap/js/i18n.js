@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Internationalisation (FR par défaut, EN disponible)
+   Amas Assurances — Internationalisation (FR par défaut, EN disponible)
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -33,7 +33,7 @@
       "step3.t": "Payez en un clic", "step3.d": "Orange Money, Wave, MTN, carte… Paiement sécurisé et instantané.",
       "step4.t": "Recevez votre contrat", "step4.d": "Contrat PDF signé avec QR code, envoyé sur WhatsApp et email.",
       "cta.title": "Prêt à assurer votre véhicule ?",
-      "cta.sub": "Rejoignez des milliers de conducteurs déjà couverts par Assur Chap.",
+      "cta.sub": "Rejoignez des milliers de conducteurs déjà couverts par Amas Assurances.",
       "footer.tag": "L'assurance auto digitale de l'Afrique francophone.",
       "lang": "FR"
     },
@@ -65,14 +65,14 @@
       "step3.t": "Pay in one click", "step3.d": "Orange Money, Wave, MTN, card… Secure, instant payment.",
       "step4.t": "Get your contract", "step4.d": "Signed PDF contract with QR code, sent on WhatsApp and email.",
       "cta.title": "Ready to insure your vehicle?",
-      "cta.sub": "Join thousands of drivers already covered by Assur Chap.",
+      "cta.sub": "Join thousands of drivers already covered by Amas Assurances.",
       "footer.tag": "Digital car insurance for French-speaking Africa.",
       "lang": "EN"
     }
   };
 
   var I18N = {
-    lang: localStorage.getItem('ac_lang') || 'fr',
+    lang: localStorage.getItem('amas_lang') || 'fr',
     locale: function () { return this.lang === 'en' ? 'en-GB' : 'fr-FR'; },
     t: function (key) {
       var d = DICT[this.lang] || DICT.fr;
@@ -80,7 +80,7 @@
     },
     set: function (lang) {
       this.lang = (lang === 'en') ? 'en' : 'fr';
-      localStorage.setItem('ac_lang', this.lang);
+      localStorage.setItem('amas_lang', this.lang);
       document.documentElement.setAttribute('lang', this.lang);
       this.apply();
     },

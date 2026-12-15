@@ -3,17 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vérifier un contrat — Assur Chap</title>
-  <meta name="theme-color" content="#1F7A8C" />
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <title>Vérifier un contrat — Amas Assurances</title>
+  <meta name="theme-color" content="#FFFFFF" />
+  <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="assets/favicon-64.png" type="image/png" sizes="64x64" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700;8..60,800&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;450;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/theme.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/landing.css" />
 </head>
 <body>
   <header class="nav"><div class="container nav-inner">
-    <a href="index.html" class="logo"><span class="mark" id="lm"></span><span>Assur<b>Chap</b></span></a>
+    <a href="index.html" class="logo" aria-label="Amas Assurances — accueil"><img class="logo-img on-light" src="assets/logo.png" alt="Amas Assurances" width="1214" height="476" /><img class="logo-img on-dark" src="assets/logo-white.png" alt="" aria-hidden="true" width="1214" height="476" /></a>
     <a href="app.html" class="btn btn-ghost btn-sm">Espace client</a>
   </div></header>
 
@@ -26,7 +28,7 @@
 
     <div class="card card-pad-lg">
       <form id="vForm" class="stack" style="--gap:14px">
-        <label class="field"><span class="label">Numéro de contrat</span><input class="input" name="num" placeholder="AC-2026-123456" required /></label>
+        <label class="field"><span class="label">Numéro de contrat</span><input class="input" name="num" placeholder="AMAS-2026-123456" required /></label>
         <label class="field"><span class="label">Code de vérification</span><input class="input mono" name="token" placeholder="XXXXXXXX" required /></label>
         <button class="btn btn-primary btn-block btn-lg">Vérifier le contrat</button>
       </form>

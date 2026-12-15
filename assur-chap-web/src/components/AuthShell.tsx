@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Coquille des écrans d'authentification
+// Amas Assurances — Coquille des écrans d'authentification
 // ==========================================================================
 import { Icon } from "./Icons";
 import { Logo, ThemeToggle, LangToggle } from "./ui";
@@ -17,7 +17,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
     <div className="auth-wrap">
       <aside className="auth-aside">
         <div className="a-top">
-          <Logo />
+          <Logo reversed />
         </div>
         <div className="a-mid">
           <h2>{t("auth.asideTitle")}</h2>
@@ -32,7 +32,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="a-bot soft" style={{ color: "rgba(255,255,255,.7)" }}>
-          © {new Date().getFullYear()} Assur Chap
+          © {new Date().getFullYear()} Amas Assurances
         </div>
       </aside>
       <main className="auth-main">

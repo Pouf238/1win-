@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — QR code
+   Amas Assurances — QR code
    MVP : rendu via service d'image (en ligne). Repli : code lisible.
    En production : générer le QR côté serveur et l'embarquer dans le PDF signé.
    ========================================================================== */

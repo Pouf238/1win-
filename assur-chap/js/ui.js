@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Helpers UI partagés : thème, icônes, toast, modal, format
+   Amas Assurances — Helpers UI partagés : thème, icônes, toast, modal, format
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -57,14 +57,22 @@
     return '<svg class="ic'+(cls ? ' '+cls : '')+'" viewBox="0 0 24 24" width="'+s+'" height="'+s+'" aria-hidden="true">'+body+'</svg>';
   }
 
+  /* ---- Logo officiel Amas Assurances ----
+     reversed = true : version blanche forcée (sur fond bleu), sinon couleur/blanc selon le thème */
+  function logo(href, reversed) {
+    return '<a href="' + (href || 'index.html') + '" class="logo' + (reversed ? ' is-reversed' : '') + '" aria-label="Amas Assurances — accueil">' +
+      '<img class="logo-img on-light" src="assets/logo.png" alt="Amas Assurances" width="1214" height="476" />' +
+      '<img class="logo-img on-dark" src="assets/logo-white.png" alt="" aria-hidden="true" width="1214" height="476" /></a>';
+  }
+
   /* ---- Theme ---- */
   var Theme = {
-    get: function () { return localStorage.getItem('ac_theme') || 'dark'; },
+    get: function () { try { return localStorage.getItem('amas_theme') || 'light'; } catch (e) { return 'light'; } },
     set: function (t) {
       document.documentElement.setAttribute('data-theme', t);
-      localStorage.setItem('ac_theme', t);
+      try { localStorage.setItem('amas_theme', t); } catch (e) { /* stockage indisponible */ }
       var m = document.querySelector('meta[name="theme-color"]');
-      if (m) m.setAttribute('content', t === 'light' ? '#FAF7EF' : '#0A1026');
+      if (m) m.setAttribute('content', t === 'dark' ? '#071230' : '#FFFFFF');
     },
     toggle: function () { this.set(this.get() === 'dark' ? 'light' : 'dark'); return this.get(); },
     init: function () { this.set(this.get()); }
@@ -125,5 +133,5 @@
     if (navigator.clipboard) { navigator.clipboard.writeText(text).then(function(){ toast('Copié dans le presse-papier', 'success'); }); }
   }
 
-  global.UI = { icon: icon, ICONS: ICONS, Theme: Theme, toast: toast, modal: modal, fcfa: fcfa, fdate: fdate, daysBetween: daysBetween, uid: uid, escapeHtml: escapeHtml, copy: copy };
+  global.UI = { icon: icon, ICONS: ICONS, logo: logo, Theme: Theme, toast: toast, modal: modal, fcfa: fcfa, fdate: fdate, daysBetween: daysBetween, uid: uid, escapeHtml: escapeHtml, copy: copy };
 })(window);

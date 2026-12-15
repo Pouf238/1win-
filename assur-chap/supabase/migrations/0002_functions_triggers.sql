@@ -1,5 +1,5 @@
 -- ============================================================================
--- Assur Chap — Migration 0002 : fonctions, triggers, RPC publiques
+-- Amas Assurances — Migration 0002 : fonctions, triggers, RPC publiques
 -- ============================================================================
 
 -- -------------------------------------------------- helper: is_admin()

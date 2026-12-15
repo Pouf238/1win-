@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Indicateurs de chargement & d'erreur
+// Amas Assurances — Indicateurs de chargement & d'erreur
 // ==========================================================================
 import { Icon } from "./Icons";
 

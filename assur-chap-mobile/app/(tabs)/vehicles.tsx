@@ -47,12 +47,12 @@ export default function Vehicles() {
         <View style={ui.rowBetween}>
           <H1>Mes véhicules</H1>
           <Pressable onPress={() => setOpen(true)} style={{ padding: 10, borderRadius: radius.pill, backgroundColor: c.accent }}>
-            <Ionicons name="add" size={20} color="#1a1205" />
+            <Ionicons name="add" size={20} color="#fff" />
           </Pressable>
         </View>
 
         {loading ? (
-          <ActivityIndicator color={c.brand} style={{ marginTop: 20 }} />
+          <ActivityIndicator color={c.brandText} style={{ marginTop: 20 }} />
         ) : vehicles.length === 0 ? (
           <Card><Muted>Aucun véhicule enregistré.</Muted></Card>
         ) : (
@@ -61,7 +61,7 @@ export default function Vehicles() {
               <View style={ui.rowBetween}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flex: 1 }}>
                   <View style={{ width: 46, height: 46, borderRadius: 12, backgroundColor: c.brand50, alignItems: "center", justifyContent: "center" }}>
-                    <Ionicons name="car-sport-outline" size={24} color={c.brand} />
+                    <Ionicons name="car-sport-outline" size={24} color={c.brandText} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Body style={{ fontWeight: "700" }}>{v.brand} {v.model}</Body>

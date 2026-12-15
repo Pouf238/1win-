@@ -1,4 +1,4 @@
-# Audit de sécurité — Assur Chap (web + backend Supabase)
+# Audit de sécurité — Amas Assurances (web + backend Supabase)
 
 Revue de code défensive du site `assur-chap-web` et du backend
 `assur-chap/supabase` (RLS, Edge Functions, auth/middleware, secrets, paiements).
@@ -30,6 +30,8 @@ RLS et des fonctions serveur. *Pas un pentest dynamique (l'app n'est pas déploy
 | 2 | **Élevée** | **Bypass de paiement** : `cinetpay-webhook` validait `simulated:true` quand les clés CinetPay sont absentes → contrats « payés » gratuitement (webhook appelable avec la clé anon publique) | En prod (clés présentes) le statut CinetPay fait autorité ; la simulation exige `ALLOW_SIMULATED_PAYMENTS=true` (dev), sinon **403** |
 | 3 | Moyenne | **Intégrité paiements** : RLS `payments_insert_self` laissait un client insérer une ligne payment arbitraire | Policy supprimée (migration `0008`) — paiements créés uniquement en service-role |
 | 4 | Faible | **Injection HTML email** (défense en profondeur) dans `send-notification` | Échappement HTML du titre/corps |
+| 5 | **Critique** | **Élévation de privilèges à l'inscription** : le trigger `handle_new_user` copiait `role` depuis les métadonnées d'inscription (contrôlées par le client) → `signUp({ data: { role: "admin" } })` créait un admin | Rôle forcé à `client` (migration `0009`) ; promotion agent/admin uniquement côté serveur |
+| 6 | **Critique** | **Auto-promotion admin** : la policy `users_update_self` autorisait la mise à jour de toutes les colonnes de son profil, dont `role` | Trigger `users_protect_privileged` (migration `0009`) : `role`, `referral_code`, `referred_by` non modifiables par un non-admin |
 
 ## 🟢 Durcissement supplémentaire appliqué
 

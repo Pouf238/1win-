@@ -1,5 +1,5 @@
 -- ============================================================================
--- Assur Chap — Migration 0004 : seed des compagnies & formules d'assurance
+-- Amas Assurances — Migration 0004 : seed des compagnies & formules d'assurance
 -- ============================================================================
 
 insert into public.insurance_companies (name, slug, brand_color, rating, claim_days, commission_rate, description)

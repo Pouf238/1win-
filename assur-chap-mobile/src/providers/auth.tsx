@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap Mobile — Provider d'authentification
+// Amas Assurances Mobile — Provider d'authentification
 // ==========================================================================
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { backendMode, getBackend, type AuthResult } from "@/lib/backend";

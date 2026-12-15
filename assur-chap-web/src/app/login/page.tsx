@@ -74,7 +74,7 @@ export default function LoginPage() {
           <label className="label">{t("auth.email")}</label>
           <input
             className="input"
-            placeholder="demo@assurchap.com"
+            placeholder="demo@amas-assurances.com"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             autoComplete="username"

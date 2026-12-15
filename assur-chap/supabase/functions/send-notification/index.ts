@@ -24,7 +24,7 @@ function template(type: string, ctx: Record<string, unknown>): Tpl {
     case "claim_update":
       return { title: "Sinistre mis à jour", body: `Statut : ${ctx.status}.`, icon: "warning" };
     default:
-      return { title: String(ctx.title ?? "Assur Chap"), body: String(ctx.body ?? ""), icon: "bell" };
+      return { title: String(ctx.title ?? "Amas Assurances"), body: String(ctx.body ?? ""), icon: "bell" };
   }
 }
 
@@ -42,7 +42,7 @@ async function sendWhatsApp(to: string, text: string) {
 
 async function sendEmail(to: string, subject: string, html: string) {
   const key = Deno.env.get("RESEND_API_KEY");
-  const from = Deno.env.get("RESEND_FROM") ?? "Assur Chap <contrats@assurchap.com>";
+  const from = Deno.env.get("RESEND_FROM") ?? "Amas Assurances <contrats@amas-assurances.com>";
   if (!key || !to) return { skipped: true };
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
     const waOn = user.notify_whatsapp !== false;
     const emailOn = user.notify_email !== false;
 
-    const emailHtml = `<div style="font-family:Inter,Arial,sans-serif"><h2 style="color:#1F7A8C">${esc(tpl.title)}</h2><p>${esc(tpl.body)}</p><p style="color:#888;font-size:12px">Assur Chap — L'assurance auto digitale</p></div>`;
+    const emailHtml = `<div style="font-family:Inter,Arial,sans-serif"><h2 style="color:#1B42A1">${esc(tpl.title)}</h2><p>${esc(tpl.body)}</p><p style="color:#888;font-size:12px">Amas Assurances — L'assurance auto digitale</p></div>`;
     const [wa, mail] = await Promise.all([
       waOn ? sendWhatsApp(user.phone ?? "", `${tpl.title}\n${tpl.body}`) : Promise.resolve({ skipped: "pref_off" }),
       emailOn ? sendEmail(user.email ?? "", tpl.title, emailHtml) : Promise.resolve({ skipped: "pref_off" }),

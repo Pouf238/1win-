@@ -63,7 +63,7 @@ export default function Dashboard() {
             </View>
           </View>
           <Pressable onPress={() => router.push("/(tabs)/quote")} style={{ padding: 10, borderRadius: radius.pill, backgroundColor: c.accent }}>
-            <Ionicons name="flash" size={20} color="#1a1205" />
+            <Ionicons name="flash" size={20} color="#fff" />
           </Pressable>
         </View>
 
@@ -74,7 +74,7 @@ export default function Dashboard() {
         )}
 
         {loading ? (
-          <ActivityIndicator color={c.brand} style={{ marginTop: 30 }} />
+          <ActivityIndicator color={c.brandText} style={{ marginTop: 30 }} />
         ) : (
           <>
             {expiring.length > 0 && (
@@ -89,7 +89,7 @@ export default function Dashboard() {
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               {kpis.map((k, i) => (
                 <Card key={i} style={{ width: k.wide ? "100%" : "47%" }}>
-                  <Ionicons name={k.icon} size={20} color={c.brand} />
+                  <Ionicons name={k.icon} size={20} color={c.brandText} />
                   <Text style={{ color: c.text, fontSize: 22, fontWeight: "800", marginTop: 8 }}>{k.v}</Text>
                   <Muted>{k.l}</Muted>
                 </Card>
@@ -99,7 +99,7 @@ export default function Dashboard() {
             <View style={ui.rowBetween}>
               <H2>Contrats actifs</H2>
               <Pressable onPress={() => router.push("/(tabs)/contracts")}>
-                <Text style={{ color: c.brand, fontWeight: "700" }}>Tout voir</Text>
+                <Text style={{ color: c.brandText, fontWeight: "700" }}>Tout voir</Text>
               </Pressable>
             </View>
             {active.length === 0 ? (
@@ -131,13 +131,13 @@ export default function Dashboard() {
             <View style={{ flexDirection: "row", gap: 12 }}>
               <Pressable onPress={() => router.push("/(tabs)/vehicles")} style={{ flex: 1 }}>
                 <Card>
-                  <Ionicons name="car-outline" size={22} color={c.brand} />
+                  <Ionicons name="car-outline" size={22} color={c.brandText} />
                   <Body style={{ fontWeight: "700", marginTop: 6 }}>Mes véhicules</Body>
                 </Card>
               </Pressable>
               <Pressable onPress={() => router.push("/(tabs)/claims")} style={{ flex: 1 }}>
                 <Card>
-                  <Ionicons name="warning-outline" size={22} color={c.brand} />
+                  <Ionicons name="warning-outline" size={22} color={c.brandText} />
                   <Body style={{ fontWeight: "700", marginTop: 6 }}>Sinistres</Body>
                 </Card>
               </Pressable>
@@ -147,7 +147,7 @@ export default function Dashboard() {
             <Card>
               {notifs.slice(0, 4).map((n, i) => (
                 <View key={n.id} style={{ flexDirection: "row", gap: 10, paddingVertical: 8, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.border }}>
-                  <Ionicons name="notifications-outline" size={18} color={c.brand} />
+                  <Ionicons name="notifications-outline" size={18} color={c.brandText} />
                   <View style={{ flex: 1 }}>
                     <Body style={{ fontWeight: "700", fontSize: 14 }}>{n.title}</Body>
                     <Muted>{n.body}</Muted>

@@ -60,7 +60,7 @@ automatique quand Supabase n'est pas configuré.
 1. **Installer & builder** : `npm install` puis `npm run build` n'ont **pas pu
    être exécutés ici** (registre npm bloqué par la politique réseau de
    l'environnement). À lancer en local — voir « Tests » ci-dessous.
-2. **Déployer le backend Supabase** : appliquer les migrations `0001→0005` et
+2. **Déployer le backend Supabase** : appliquer les migrations `0001→0009` et
    déployer les Edge Functions + leurs secrets (non automatisable depuis ce dépôt).
 3. ~~Auth SSR par cookies~~ ✅ **Fait** : `@supabase/ssr` + middleware
    (`src/middleware.ts`). Voir `AUTH_SSR.md`.

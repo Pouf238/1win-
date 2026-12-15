@@ -1,11 +1,11 @@
-/* Assur Chap — Service Worker (PWA, offline shell) */
-var CACHE = "assurchap-v1";
+/* Amas Assurances — Service Worker (PWA, offline shell) */
+var CACHE = "amas-v1";
 var ASSETS = [
   "index.html", "app.html", "verify.html", "admin.html",
   "css/theme.css", "css/components.css", "css/landing.css", "css/app.css",
   "js/i18n.js", "js/ui.js", "js/pricing.js", "js/store.js", "js/qr.js",
   "js/landing.js", "js/app.js", "js/verify.js", "js/admin.js",
-  "assets/favicon.svg", "assets/icon-512.svg", "manifest.webmanifest"
+  "assets/logo.png", "assets/logo-white.png", "assets/favicon-32.png", "assets/icon-192.png", "assets/icon-512.png", "manifest.webmanifest"
 ];
 
 self.addEventListener("install", function (e) {

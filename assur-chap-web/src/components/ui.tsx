@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Atomes UI réutilisables
+// Amas Assurances — Atomes UI réutilisables
 // ==========================================================================
 import Link from "next/link";
 import { useTheme } from "next-themes";
@@ -8,15 +8,15 @@ import { useEffect, useState } from "react";
 import { Icon } from "./Icons";
 import { useI18n } from "@/i18n/LanguageProvider";
 
-export function Logo({ href = "/" }: { href?: string }) {
+/** Logo officiel Amas Assurances : version couleur (thème clair) / blanche (thème sombre).
+ *  `reversed` force la version blanche (logo posé sur un fond bleu). */
+export function Logo({ href = "/", reversed = false }: { href?: string; reversed?: boolean }) {
   return (
-    <Link href={href} className="logo">
-      <span className="mark">
-        <Icon.shield size={22} />
-      </span>
-      <span>
-        Assur<b>Chap</b>
-      </span>
+    <Link href={href} className={reversed ? "logo is-reversed" : "logo"} aria-label="Amas Assurances — accueil">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="logo-img on-light" src="/logo.png" alt="Amas Assurances" width={1214} height={476} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="logo-img on-dark" src="/logo-white.png" alt="" aria-hidden="true" width={1214} height={476} />
     </Link>
   );
 }

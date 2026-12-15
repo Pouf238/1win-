@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Vue document contrat (avec QR code)
+// Amas Assurances — Vue document contrat (avec QR code)
 // ==========================================================================
 import { useEffect, useState } from "react";
 import { Icon } from "./Icons";
@@ -37,16 +37,17 @@ export function ContractDoc({ contract, vehicle }: { contract: Contract; vehicle
   return (
     <div className="doc">
       <div className="doc-head">
-        <div>
-          <span className="badge" style={{ background: "rgba(255,255,255,.2)", color: "#fff" }}>
-            <Icon.shield size={14} /> Contrat d&apos;assurance auto
-          </span>
-          <h3 style={{ marginTop: 10 }}>{contract.insurer}</h3>
-          <div style={{ opacity: 0.85, fontSize: ".9rem" }}>N° {contract.number}</div>
+        <div className="row" style={{ gap: 14 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="doc-logo" src="/logo-white.png" alt="Amas Assurances" width={1214} height={476} />
+          <div>
+            <span className="badge" style={{ background: "rgba(255,255,255,.2)", color: "#fff" }}>
+              <Icon.shield size={14} /> Contrat d&apos;assurance auto
+            </span>
+            <h3 style={{ marginTop: 10 }}>{contract.insurer}</h3>
+            <div style={{ opacity: 0.85, fontSize: ".9rem" }}>N° {contract.number}</div>
+          </div>
         </div>
-        <span className="cc-logo" style={{ background: "rgba(255,255,255,.18)" }}>
-          <Icon.file size={24} />
-        </span>
       </div>
       <div className="doc-body">
         <div className="doc-grid">

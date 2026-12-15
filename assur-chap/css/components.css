@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Composants UI réutilisables  (v2 — premium)
+   Amas Assurances — Composants UI réutilisables
    ========================================================================== */
 
 /* Buttons ---------------------------------------------------------------- */
@@ -24,9 +24,9 @@
   opacity: .9; pointer-events: none;
 }
 .btn-primary { background: var(--grad-brand); color: #fff; box-shadow: var(--shadow-brand); }
-.btn-primary:hover { box-shadow: 0 10px 22px rgba(31,122,140,.30), 0 18px 40px rgba(31,122,140,.26); transform: translateY(-1px); filter: saturate(1.06); }
-.btn-accent { background: var(--grad-accent); color: #3a2706; box-shadow: var(--shadow-accent); }
-.btn-accent:hover { box-shadow: 0 10px 22px rgba(244,166,42,.34), 0 18px 40px rgba(244,166,42,.26); transform: translateY(-1px); filter: saturate(1.06); }
+.btn-primary:hover { box-shadow: 0 10px 22px rgba(27,66,161,.28), 0 18px 40px rgba(27,66,161,.22); transform: translateY(-1px); filter: saturate(1.06); }
+.btn-accent { background: var(--grad-accent); color: #fff; box-shadow: var(--shadow-accent); }
+.btn-accent:hover { box-shadow: 0 10px 22px rgba(0,129,212,.32), 0 18px 40px rgba(0,129,212,.22); transform: translateY(-1px); filter: saturate(1.06); }
 .btn-ghost { background: var(--surface); color: var(--text); border-color: var(--border-strong); box-shadow: var(--shadow-xs); }
 .btn-ghost:hover { background: var(--surface-2); border-color: var(--brand-200); }
 .btn-soft { background: var(--brand-50); color: var(--brand); }
@@ -146,7 +146,7 @@
 @keyframes toast-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
 /* Modal ------------------------------------------------------------------ */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(8, 14, 16, .58); backdrop-filter: blur(5px); z-index: 1000; display: grid; place-items: center; padding: 18px; animation: fade .2s; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(7, 18, 48, .55); backdrop-filter: blur(5px); z-index: 1000; display: grid; place-items: center; padding: 18px; animation: fade .2s; }
 .modal { background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-xl); width: 100%; max-width: 460px; max-height: 90vh; overflow: auto; border: 1px solid var(--border); animation: modal-in .28s cubic-bezier(.22,.61,.36,1); }
 .modal-head { padding: 24px 24px 0; }
 .modal-body { padding: 18px 24px; }
@@ -176,15 +176,23 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
 /* ==========================================================================
-   Couche LUXE (v3) — bleu nuit + or
+   Couche AMAS (v4) — couleurs du logo : bleu royal + bleu ciel
    ========================================================================== */
+/* Logo officiel (image) — version couleur sur fond clair, version blanche sur fond sombre */
+.logo { display: inline-flex; align-items: center; flex-shrink: 0; line-height: 0; border-radius: 8px; }
+.logo:hover { text-decoration: none; }
+.logo-img { display: block; height: 42px; width: auto; max-width: none; }
+.logo-img.on-dark { display: none; }
+[data-theme="dark"] .logo-img.on-light { display: none; }
+[data-theme="dark"] .logo-img.on-dark { display: block; }
+.logo.is-reversed .logo-img.on-light { display: none; }
+.logo.is-reversed .logo-img.on-dark { display: block; }
 .card { background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 55%, var(--surface)), var(--surface)); }
-.card-hover:hover { border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); box-shadow: var(--shadow-lg), 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent); }
-.btn-accent { color: #201603; font-weight: 700; }
-.btn-accent:hover { box-shadow: 0 10px 26px rgba(203,162,78,.40), 0 18px 44px rgba(203,162,78,.26); }
-.btn-soft { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.btn-soft:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.badge-accent { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
-.icon-tile.accent { background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 24%, transparent), color-mix(in srgb, var(--accent) 10%, transparent)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
-.chip.is-active { background: var(--grad-brand); border-color: transparent; }
+.card-hover:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); box-shadow: var(--shadow-lg), 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent); }
+.btn-accent { color: #fff; font-weight: 700; }
+.badge-accent { background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.icon-tile.accent { background: linear-gradient(145deg, var(--accent-100), var(--accent-50)); color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 26%, transparent); }
+.chip.is-active { background: var(--grad-brand); border-color: transparent; color: #fff; }
+.steps .step.done .dot, .steps .step.active .dot { background: var(--grad-brand); }
+.steps .step.done .line { background: linear-gradient(90deg, var(--logo-royal), var(--logo-sky)); }
 .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); }

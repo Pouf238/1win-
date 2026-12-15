@@ -44,7 +44,7 @@ export default function Contracts() {
       <ScrollView contentContainerStyle={{ padding: 18, gap: 14 }}>
         <H1>Mes contrats</H1>
         {loading ? (
-          <ActivityIndicator color={c.brand} style={{ marginTop: 20 }} />
+          <ActivityIndicator color={c.brandText} style={{ marginTop: 20 }} />
         ) : contracts.length === 0 ? (
           <Card><Muted>Aucun contrat pour le moment.</Muted></Card>
         ) : (

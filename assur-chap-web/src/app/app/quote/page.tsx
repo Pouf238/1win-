@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Parcours de devis (wizard)
+// Amas Assurances — Parcours de devis (wizard)
 // ==========================================================================
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";

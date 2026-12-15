@@ -1,5 +1,5 @@
 -- ============================================================================
--- Assur Chap — Schéma de base de données (PostgreSQL / Supabase)
+-- Amas Assurances — Schéma de base de données (PostgreSQL / Supabase)
 -- Migration 0001 : types, tables, index
 -- ============================================================================
 

@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Helpers de formatage
+// Amas Assurances — Helpers de formatage
 // ==========================================================================
 
 export function fcfa(n: number, locale = "fr-FR"): string {

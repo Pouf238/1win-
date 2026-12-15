@@ -108,7 +108,7 @@ export default function Quote() {
                   <Card style={{ borderColor: coverage === id ? c.brand : c.border, borderWidth: 2 }}>
                     <View style={ui.rowBetween}>
                       <Body style={{ fontWeight: "700" }}>{cov.short}</Body>
-                      {coverage === id && <Ionicons name="checkmark-circle" size={20} color={c.brand} />}
+                      {coverage === id && <Ionicons name="checkmark-circle" size={20} color={c.brandText} />}
                     </View>
                     <Muted>{cov.name}</Muted>
                   </Card>
@@ -154,7 +154,7 @@ export default function Quote() {
                   {o.insurerId === recoId && <Badge label="Reco IA" tone="accent" />}
                 </View>
                 <View style={[ui.rowBetween, { marginTop: 10 }]}>
-                  <Text style={{ color: c.brand, fontSize: 20, fontWeight: "800" }}>{fcfa(o.price)}</Text>
+                  <Text style={{ color: c.brandText, fontSize: 20, fontWeight: "800" }}>{fcfa(o.price)}</Text>
                   <Button label="Choisir" onPress={() => { setChosen(o); setStep(3); }} />
                 </View>
               </Card>
@@ -239,7 +239,7 @@ function Steps({ step, c }: { step: number; c: ReturnType<typeof useColors> }) {
 function Center({ c }: { c: ReturnType<typeof useColors> }) {
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: c.bg }}>
-      <ActivityIndicator color={c.brand} size="large" />
+      <ActivityIndicator color={c.brandText} size="large" />
     </View>
   );
 }

@@ -1,5 +1,5 @@
 -- ============================================================================
--- Assur Chap — Migration 0005 : Storage (buckets + policies) & Realtime
+-- Amas Assurances — Migration 0005 : Storage (buckets + policies) & Realtime
 -- Requis par l'app Next.js : upload carte grise / médias de sinistre, et
 -- mises à jour en direct (notifications, sinistres, contrats, paiements).
 -- ============================================================================

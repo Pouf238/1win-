@@ -6,7 +6,7 @@
 //   - check_status  : interroge le statut d'une police
 //   - get_quote     : récupère un tarif officiel (sinon moteur interne)
 // Si l'assureur n'a pas d'API configurée, on simule une réponse déterministe
-// (le contrat reste émis par Assur Chap, synchronisé plus tard).
+// (le contrat reste émis par Amas Assurances, synchronisé plus tard).
 // ============================================================================
 import { corsHeaders, handleOptions, json } from "../_shared/cors.ts";
 import { adminClient } from "../_shared/supabase.ts";

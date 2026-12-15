@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Assistant IA (chat 24/7)
+// Amas Assurances — Assistant IA (chat 24/7)
 // ==========================================================================
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icons";
@@ -16,8 +16,8 @@ export default function AssistantPage() {
   const logRef = useRef<HTMLDivElement>(null);
 
   const welcome = en
-    ? "Hi 👋 I'm your Assur Chap assistant. Ask me about plans, coverage, pricing, or how to file a claim."
-    : "Bonjour 👋 Je suis votre assistant Assur Chap. Posez vos questions sur les formules, garanties, tarifs ou la déclaration d'un sinistre.";
+    ? "Hi 👋 I'm your Amas Assurances assistant. Ask me about plans, coverage, pricing, or how to file a claim."
+    : "Bonjour 👋 Je suis votre assistant Amas Assurances. Posez vos questions sur les formules, garanties, tarifs ou la déclaration d'un sinistre.";
 
   const suggestions = en
     ? ["Which plan for an old car?", "How do I file a claim?", "What does Comprehensive cover?", "How is the price calculated?"]

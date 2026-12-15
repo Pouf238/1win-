@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Provider d'authentification
+// Amas Assurances — Provider d'authentification
 // Supabase Auth en production, repli local (store) en mode démo.
 // ==========================================================================
 import { createContext, useCallback, useContext, useEffect, useState } from "react";

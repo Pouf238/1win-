@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Backend local (repli démo, localStorage)
+// Amas Assurances — Backend local (repli démo, localStorage)
 // Implémente l'interface Backend en enveloppant le store local.
 // Utilisé uniquement quand Supabase n'est pas configuré.
 // ==========================================================================
@@ -142,7 +142,7 @@ export const localBackend: Backend = {
     const en = lang === "en";
     let reply: string;
     if (/(bonjour|salut|hello|hi|hey)/.test(last))
-      reply = en ? "Hi! I'm the Assur Chap assistant. I can recommend a plan, explain coverage or help you file a claim." : "Bonjour ! Je suis l'assistant Assur Chap. Je peux vous recommander une formule, expliquer les garanties ou vous aider à déclarer un sinistre.";
+      reply = en ? "Hi! I'm the Amas Assurances assistant. I can recommend a plan, explain coverage or help you file a claim." : "Bonjour ! Je suis l'assistant Amas Assurances. Je peux vous recommander une formule, expliquer les garanties ou vous aider à déclarer un sinistre.";
     else if (/(sinistre|accident|claim)/.test(last))
       reply = en ? "To file a claim: Claims → New claim, describe the accident, add photos/videos and GPS, then submit and track it live." : "Pour déclarer un sinistre : Sinistres → Déclarer, décrivez l'accident, ajoutez photos/vidéos et la position GPS, puis envoyez et suivez le traitement en direct.";
     else if (/(tous risques|tous-risques|comprehensive)/.test(last))

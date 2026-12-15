@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Configuration front-end
+   Amas Assurances — Configuration front-end
    Copiez ce fichier en `config.js` et renseignez vos clés Supabase.
    En mode démo (valeurs vides), l'app fonctionne sur des données locales.
    ========================================================================== */

@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Mes contrats
+// Amas Assurances — Mes contrats
 // ==========================================================================
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -15,7 +15,7 @@ import { INSURERS } from "@/lib/pricing";
 import type { Contract, Vehicle } from "@/lib/types";
 
 function accentFor(id: string) {
-  return INSURERS.find((i) => i.id === id)?.accent || "#1F7A8C";
+  return INSURERS.find((i) => i.id === id)?.accent || "#1B42A1";
 }
 
 export default function ContractsPage() {

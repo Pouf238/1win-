@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Tableau de bord client
+// Amas Assurances — Tableau de bord client
 // ==========================================================================
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,7 +16,7 @@ import { fcfa, daysUntil } from "@/lib/format";
 import type { Contract, Notification, Payment, Vehicle } from "@/lib/types";
 
 function accentFor(insurerId: string) {
-  return INSURERS.find((i) => i.id === insurerId)?.accent || "#1F7A8C";
+  return INSURERS.find((i) => i.id === insurerId)?.accent || "#1B42A1";
 }
 
 export default function Dashboard() {

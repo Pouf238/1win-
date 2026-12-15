@@ -1,5 +1,5 @@
 -- ============================================================================
--- Assur Chap — Migration 0006 : préférences de notification & triggers sinistres
+-- Amas Assurances — Migration 0006 : préférences de notification & triggers sinistres
 -- ============================================================================
 
 -- ------------------------------------------------ Préférences par canal
@@ -68,5 +68,5 @@ end $$;
 -- + email, idempotente) via Supabase Scheduled Functions (cron quotidien).
 -- `notify_expiring()` ci-dessus est un repli SQL pur (in-app uniquement) que l'on
 -- peut planifier avec pg_cron si l'edge scheduling n'est pas utilisé :
---   select cron.schedule('assurchap-expiry','0 8 * * *','select public.notify_expiring()');
+--   select cron.schedule('amas-expiry','0 8 * * *','select public.notify_expiring()');
 -- (Ne PAS activer les deux en même temps pour éviter les doublons.)

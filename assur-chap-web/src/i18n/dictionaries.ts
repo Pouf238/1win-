@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Internationalisation (FR par défaut, EN disponible)
+// Amas Assurances — Internationalisation (FR par défaut, EN disponible)
 // ==========================================================================
 
 export type Lang = "fr" | "en";
@@ -38,7 +38,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     "step4.t": "Recevez votre contrat",
     "step4.d": "Contrat PDF signé avec QR code, envoyé sur WhatsApp et email.",
     "cta.title": "Prêt à assurer votre véhicule ?",
-    "cta.sub": "Rejoignez des milliers de conducteurs déjà couverts par Assur Chap.",
+    "cta.sub": "Rejoignez des milliers de conducteurs déjà couverts par Amas Assurances.",
     "footer.tag": "L'assurance auto digitale de l'Afrique francophone.",
     "lang": "FR",
 
@@ -60,7 +60,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     "auth.loginTitle": "Bon retour 👋",
     "auth.loginSub": "Connectez-vous pour gérer vos assurances.",
     "auth.registerTitle": "Créer un compte",
-    "auth.registerSub": "Quelques secondes pour rejoindre Assur Chap.",
+    "auth.registerSub": "Quelques secondes pour rejoindre Amas Assurances.",
     "auth.email": "Email ou téléphone",
     "auth.password": "Mot de passe",
     "auth.name": "Nom complet",
@@ -132,7 +132,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     "step4.t": "Get your contract",
     "step4.d": "Signed PDF contract with QR code, sent on WhatsApp and email.",
     "cta.title": "Ready to insure your vehicle?",
-    "cta.sub": "Join thousands of drivers already covered by Assur Chap.",
+    "cta.sub": "Join thousands of drivers already covered by Amas Assurances.",
     "footer.tag": "Digital car insurance for French-speaking Africa.",
     "lang": "EN",
 
@@ -152,7 +152,7 @@ export const DICT: Record<Lang, Record<string, string>> = {
     "auth.loginTitle": "Welcome back 👋",
     "auth.loginSub": "Log in to manage your insurance.",
     "auth.registerTitle": "Create an account",
-    "auth.registerSub": "A few seconds to join Assur Chap.",
+    "auth.registerSub": "A few seconds to join Amas Assurances.",
     "auth.email": "Email or phone",
     "auth.password": "Password",
     "auth.name": "Full name",

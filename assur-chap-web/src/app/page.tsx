@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Landing page
+// Amas Assurances — Landing page
 // ==========================================================================
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/Icons";
@@ -78,7 +78,7 @@ export default function LandingPage() {
             <div className="phone">
               <div className="phone-screen">
                 <div className="ps-top">
-                  <span>Assur Chap</span>
+                  <span>Amas Assurances</span>
                   <span>9:41</span>
                 </div>
                 <h3>Bonjour Awa 👋</h3>
@@ -197,6 +197,7 @@ export default function LandingPage() {
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="container">
           <div className="cta-band">
+            <div className="brand-bars" aria-hidden="true" />
             <h2>{t("cta.title")}</h2>
             <p>{t("cta.sub")}</p>
             <Link href="/register" className="btn btn-accent btn-lg">
@@ -236,7 +237,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} Assur Chap. Tous droits réservés.</span>
+            <span>© {new Date().getFullYear()} Amas Assurances. Tous droits réservés.</span>
             <span>Abidjan · Dakar · Lomé</span>
           </div>
         </div>

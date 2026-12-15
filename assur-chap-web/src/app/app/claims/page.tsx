@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Déclaration & suivi des sinistres
+// Amas Assurances — Déclaration & suivi des sinistres
 // ==========================================================================
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icons";

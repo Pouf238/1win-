@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Application client (SPA)
+   Amas Assurances — Application client (SPA)
    ========================================================================== */
 (function () {
   "use strict";
@@ -83,7 +83,7 @@
     root.innerHTML =
       '<div class="app">' +
         '<aside class="sidebar">' +
-          '<a href="#dashboard" class="logo"><span class="mark">' + I("shield", 22) + '</span><span>Assur<b>Chap</b></span></a>' +
+          UI.logo("#dashboard") +
           sideLinks +
           '<div class="side-sep"></div>' +
           '<a class="side-link" href="#referral">' + I("gift", 20) + "Parrainage</a>" +
@@ -129,17 +129,17 @@
     root.innerHTML =
       '<div class="auth-wrap">' +
         '<aside class="auth-aside">' +
-          '<div class="a-top"><a href="index.html" class="logo" style="color:#fff"><span class="mark">' + I("shield", 22) + '</span><span style="color:#fff">Assur<b style="color:var(--accent)">Chap</b></span></a></div>' +
+          '<div class="a-top">' + UI.logo("index.html", true) + '</div>' +
           '<div class="a-mid"><h2>L\'assurance auto, simple et instantanée.</h2>' +
             '<p>Souscrivez en moins de 3 minutes, payez par Mobile Money et recevez votre contrat immédiatement.</p>' +
             '<div class="auth-feat"><span class="ic-c">' + I("bolt", 18) + '</span> Devis en temps réel</div>' +
             '<div class="auth-feat"><span class="ic-c">' + I("wallet", 18) + '</span> Orange Money, Wave, MTN, carte…</div>' +
             '<div class="auth-feat"><span class="ic-c">' + I("file", 18) + '</span> Contrat PDF avec QR code sécurisé</div>' +
           '</div>' +
-          '<div class="a-bot muted" style="color:rgba(255,255,255,.7);font-size:.84rem">© ' + new Date().getFullYear() + ' Assur Chap</div>' +
+          '<div class="a-bot muted" style="color:rgba(255,255,255,.7);font-size:.84rem">© ' + new Date().getFullYear() + ' Amas Assurances</div>' +
         '</aside>' +
         '<main class="auth-main"><div class="auth-card">' +
-          '<a href="index.html" class="logo" style="display:none"></a>' +
+          '<div class="auth-logo">' + UI.logo("index.html") + '</div>' +
           '<div class="segment" style="margin-bottom:22px"><button data-m="login" class="' + (!isSignup ? "is-active" : "") + '">Se connecter</button><button data-m="signup" class="' + (isSignup ? "is-active" : "") + '">Créer un compte</button></div>' +
           (isSignup ? signupForm() : loginForm()) +
         '</div></main>' +
@@ -184,7 +184,7 @@
   }
   function loginForm() {
     return '<form id="liForm" class="stack" style="--gap:14px">' +
-      field("Email ou téléphone", '<input class="input" name="id" placeholder="demo@assurchap.com" value="demo@assurchap.com" required />') +
+      field("Email ou téléphone", '<input class="input" name="id" placeholder="demo@amas-assurances.com" value="demo@amas-assurances.com" required />') +
       field("Mot de passe", '<input class="input" name="password" type="password" value="demo" required />') +
       '<button class="btn btn-primary btn-block btn-lg">Se connecter</button>' +
       '<button type="button" class="btn btn-soft btn-block" id="demoBtn">' + I("bolt", 18) + ' Essayer la démo (compte pré-rempli)</button>' +
@@ -256,7 +256,7 @@
   }
   function emptyMini(t, d) { return '<div class="empty" style="padding:26px 10px"><div class="muted">' + t + '</div><div class="muted" style="font-size:.85rem;margin-top:4px">' + d + '</div></div>'; }
   function contractMini(c) {
-    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1F7A8C" };
+    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1B42A1" };
     var v = DB.vehicle(c.vehicleId) || {};
     var days = UI.daysBetween(new Date(), c.endDate);
     return '<a href="#contract/' + c.id + '" class="list-row" style="text-decoration:none">' +
@@ -503,7 +503,7 @@
     shell({ title: "Contrats", active: "contracts", content: content });
   }
   function contractFull(c) {
-    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1F7A8C" };
+    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1B42A1" };
     var v = DB.vehicle(c.vehicleId) || {};
     var days = UI.daysBetween(new Date(), c.endDate);
     return '<a href="#contract/' + c.id + '" class="card card-hover" style="display:block;text-decoration:none;color:inherit"><div class="contract-card">' +
@@ -521,14 +521,14 @@
     var c = DB.contracts().filter(function (x) { return x.id === id; })[0];
     if (!c) return shell({ title: "Contrat", active: "contracts", content: emptyState("file", "Contrat introuvable", "", "#contracts", "Retour aux contrats") });
     var v = DB.vehicle(c.vehicleId) || {};
-    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1F7A8C" };
+    var ins = PRICING.INSURERS.filter(function (x) { return x.id === c.insurerId; })[0] || { accent: "#1B42A1" };
     var days = UI.daysBetween(new Date(), c.endDate);
     var verifyUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "verify.html?n=" + encodeURIComponent(c.number) + "&t=" + encodeURIComponent(c.verifyToken);
 
     var content =
       '<a href="#contracts" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
       (c.status === "active" && days <= 30 ? expiringBanner(c) : "") +
-      '<div class="doc"><div class="doc-head"><div class="row" style="gap:12px"><span class="cc-logo" style="background:rgba(255,255,255,.2)">' + I("shield", 24) + '</span>' +
+      '<div class="doc"><div class="doc-head"><div class="row" style="gap:14px"><img class="doc-logo" src="assets/logo-white.png" alt="Amas Assurances" width="1214" height="476" />' +
         '<div><div style="font-size:.78rem;opacity:.85">Attestation d\'assurance</div><h3>' + esc(c.coverageName) + '</h3></div></div>' +
         '<span class="badge" style="background:rgba(255,255,255,.2);color:#fff"><span class="dot"></span>' + (c.status === "active" ? "Valide" : "Expiré") + '</span></div>' +
       '<div class="doc-body"><div class="doc-grid">' +
@@ -567,16 +567,16 @@
   function di(k, v) { return '<div class="di"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
   function downloadContract(c, v) {
     var u = DB.currentUser();
-    var txt = "ASSUR CHAP — ATTESTATION D'ASSURANCE AUTOMOBILE\n" +
+    var txt = "AMAS ASSURANCES — ATTESTATION D'ASSURANCE AUTOMOBILE\n" +
       "==================================================\n\n" +
       "N° de contrat : " + c.number + "\nAssureur : " + c.insurer + "\nFormule : " + c.coverageName + "\n\n" +
       "Assuré : " + u.name + "\nEmail : " + u.email + "\nTéléphone : " + u.phone + "\n\n" +
       "Véhicule : " + v.brand + " " + v.model + " (" + v.year + ")\nImmatriculation : " + v.plate + "\nN° de châssis : " + (v.vin || "—") + "\n\n" +
       "Prime payée : " + fcfa(c.price) + "\nPrise d'effet : " + fdate(c.startDate) + "\nÉchéance : " + fdate(c.endDate) + "\n\n" +
       "Code de vérification : " + c.verifyToken + "\nVérifiez sur : verify.html?n=" + c.number + "&t=" + c.verifyToken + "\n\n" +
-      "Signé électroniquement · Horodaté le " + new Date().toLocaleString("fr-FR") + "\n(Document de démonstration — Assur Chap MVP)";
+      "Signé électroniquement · Horodaté le " + new Date().toLocaleString("fr-FR") + "\n(Document de démonstration — Amas Assurances MVP)";
     var blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
-    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "AssurChap-" + c.number + ".txt"; a.click();
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "AmasAssurances-" + c.number + ".txt"; a.click();
     UI.toast("Contrat téléchargé", "success");
   }
 
@@ -632,7 +632,7 @@
   function viewAssistant() {
     var content =
       '<div class="card" style="max-width:760px;margin:0 auto"><div class="row" style="gap:12px;margin-bottom:8px"><span class="icon-tile accent lg">' + I("robot", 26) + '</span>' +
-      '<div><h3>Assistant Assur Chap</h3><div class="muted" style="font-size:.86rem">' + I("checkCircle", 13) + ' En ligne 24/7 · FR & EN</div></div></div>' +
+      '<div><h3>Assistant Amas Assurances</h3><div class="muted" style="font-size:.86rem">' + I("checkCircle", 13) + ' En ligne 24/7 · FR & EN</div></div></div>' +
       '<div class="chat"><div class="chat-log" id="chatLog"></div>' +
       '<div class="chat-suggest" id="chatSuggest"></div>' +
       '<form class="chat-input" id="chatForm"><input class="input" id="chatInput" placeholder="Posez votre question…" autocomplete="off" /><button class="btn btn-primary btn-icon">' + I("arrowRight", 20) + '</button></form></div></div>';
@@ -649,7 +649,7 @@
       else if (/paiement|orange|wave|mtn|moov|carte/.test(t)) r = "Vous pouvez payer par Orange Money, MTN MoMo, Moov Money, Wave, Visa ou Mastercard. Le contrat est généré immédiatement après paiement.";
       else if (/renouvel/.test(t)) r = "Je vous préviens 30, 15, 7 et 1 jour avant l'échéance. Le renouvellement se fait en un clic depuis votre contrat.";
       else if (/parrain|code|cashback/.test(t)) r = "Partagez votre code de parrainage : vous gagnez du cashback et vos filleuls une réduction. Voir <a href='#referral'>Parrainage</a>.";
-      else if (/bonjour|salut|hello|hi/.test(t)) r = "Bonjour 👋 Je suis l'assistant Assur Chap. Je peux vous aider à choisir une formule, obtenir un devis, déclarer un sinistre ou comprendre vos garanties.";
+      else if (/bonjour|salut|hello|hi/.test(t)) r = "Bonjour 👋 Je suis l'assistant Amas Assurances. Je peux vous aider à choisir une formule, obtenir un devis, déclarer un sinistre ou comprendre vos garanties.";
       else r = "Bonne question ! Je peux vous aider sur : les formules d'assurance, les tarifs, le paiement, les sinistres et le renouvellement. En production, je suis propulsé par l'IA (OpenAI) pour des réponses encore plus précises.";
       setTimeout(function () { add(r, "bot"); }, 450);
     }
@@ -657,7 +657,7 @@
     document.getElementById("chatSuggest").innerHTML = suggestions.map(function (s) { return '<button class="chip" data-s="' + esc(s) + '">' + s + '</button>'; }).join("");
     root.querySelectorAll("[data-s]").forEach(function (b) { b.addEventListener("click", function () { var q = b.getAttribute("data-s"); add(esc(q), "me"); botReply(q); }); });
     document.getElementById("chatForm").addEventListener("submit", function (e) { e.preventDefault(); var inp = document.getElementById("chatInput"); var q = inp.value.trim(); if (!q) return; add(esc(q), "me"); inp.value = ""; botReply(q); });
-    add("Bonjour 👋 Je suis l'assistant <b>Assur Chap</b>. Comment puis-je vous aider aujourd'hui ?", "bot");
+    add("Bonjour 👋 Je suis l'assistant <b>Amas Assurances</b>. Comment puis-je vous aider aujourd'hui ?", "bot");
   }
 
   /* ------------------------------------------------------------- Referral */
@@ -681,7 +681,7 @@
     shell({ title: "Parrainage", active: "referral", content: content, onMount: function () {
       document.getElementById("copyCode").addEventListener("click", function () { UI.copy(user.referralCode); });
       document.getElementById("copyLink").addEventListener("click", function () { UI.copy(link); });
-      document.getElementById("shareWa").addEventListener("click", function () { window.open("https://wa.me/?text=" + encodeURIComponent("Assure ton véhicule avec Assur Chap ! Utilise mon code " + user.referralCode + " : " + link), "_blank"); });
+      document.getElementById("shareWa").addEventListener("click", function () { window.open("https://wa.me/?text=" + encodeURIComponent("Assure ton véhicule avec Amas Assurances ! Utilise mon code " + user.referralCode + " : " + link), "_blank"); });
     }});
   }
   function rewardRow(icon, label, value) { return '<div class="list-row"><span class="icon-tile" style="width:40px;height:40px">' + I(icon, 20) + '</span><span style="flex:1;font-weight:500">' + label + '</span><b>' + value + '</b></div>'; }

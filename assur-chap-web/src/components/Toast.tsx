@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Toasts (notifications éphémères)
+// Amas Assurances — Toasts (notifications éphémères)
 // ==========================================================================
 import { createContext, useCallback, useContext, useState } from "react";
 import { Icon } from "./Icons";

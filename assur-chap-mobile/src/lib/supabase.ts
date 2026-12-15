@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap Mobile — Client Supabase (React Native, session AsyncStorage)
+// Amas Assurances Mobile — Client Supabase (React Native, session AsyncStorage)
 // ==========================================================================
 import "react-native-url-polyfill/auto";
 import AsyncStorage from "@react-native-async-storage/async-storage";

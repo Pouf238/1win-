@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Client Supabase NAVIGATEUR (session en cookies via @supabase/ssr)
+// Amas Assurances — Client Supabase NAVIGATEUR (session en cookies via @supabase/ssr)
 // Les cookies sont partagés avec le serveur (middleware + Server Components),
 // ce qui permet une auth SSR cohérente. Source unique de vérité en production.
 // ==========================================================================

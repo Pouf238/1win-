@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Sélection du backend (source unique de vérité)
+// Amas Assurances — Sélection du backend (source unique de vérité)
 // Supabase si configuré (NEXT_PUBLIC_SUPABASE_URL + ANON_KEY), sinon repli local.
 // ==========================================================================
 import { isSupabaseConfigured } from "@/lib/supabase/client";

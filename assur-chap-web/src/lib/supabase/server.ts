@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Client Supabase SERVEUR (Server Components / Route Handlers)
+// Amas Assurances — Client Supabase SERVEUR (Server Components / Route Handlers)
 // Lit/écrit la session dans les cookies de la requête (next/headers).
 // À n'importer que dans du code serveur.
 // ==========================================================================

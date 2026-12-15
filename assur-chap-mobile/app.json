@@ -1,16 +1,20 @@
 {
   "expo": {
-    "name": "Assur Chap",
+    "name": "Amas Assurances",
     "slug": "assur-chap",
     "scheme": "assurchap",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "splash": {
+      "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#1F7A8C"
+      "backgroundColor": "#FFFFFF"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.assurchap.app"
@@ -18,10 +22,17 @@
     "android": {
       "package": "com.assurchap.app",
       "adaptiveIcon": {
-        "backgroundColor": "#1F7A8C"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1B42A1"
       }
     },
-    "plugins": ["expo-router", "expo-image-picker"],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-image-picker"
+    ],
     "experiments": {
       "typedRoutes": false
     }

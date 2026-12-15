@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Historique des paiements
+// Amas Assurances — Historique des paiements
 // ==========================================================================
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icons";

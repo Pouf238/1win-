@@ -1,9 +1,9 @@
 // ==========================================================================
-// Assur Chap — Génération de QR code (data URL) via la lib `qrcode`
+// Amas Assurances — Génération de QR code (data URL) via la lib `qrcode`
 // ==========================================================================
 import QRCode from "qrcode";
 
-export async function qrDataUrl(text: string, dark = "#155767"): Promise<string> {
+export async function qrDataUrl(text: string, dark = "#0B1A3D"): Promise<string> {
   try {
     return await QRCode.toDataURL(text, {
       width: 220,

@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Interface Backend (source unique de vérité)
+// Amas Assurances — Interface Backend (source unique de vérité)
 // Deux implémentations : SupabaseBackend (production) & LocalBackend (repli démo).
 // Toutes les méthodes sont asynchrones.
 // ==========================================================================

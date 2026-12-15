@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Cartes & éléments métier réutilisables
+// Amas Assurances — Cartes & éléments métier réutilisables
 // ==========================================================================
 import { Icon } from "./Icons";
 import { Stars } from "./ui";
@@ -18,7 +18,7 @@ export function StatusBadge({ status, endDate }: { status: Contract["status"]; e
 export function ContractCard({
   contract,
   vehicle,
-  accent = "#1F7A8C",
+  accent = "#1B42A1",
   onView,
   onRenew,
 }: {

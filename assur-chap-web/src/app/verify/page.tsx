@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Vérification publique d'un contrat (numéro + code)
+// Amas Assurances — Vérification publique d'un contrat (numéro + code)
 // Lit ?n=<numéro>&t=<token> (QR) ou via le formulaire. RPC verify_contract.
 // ==========================================================================
 import Link from "next/link";
@@ -71,7 +71,7 @@ export default function VerifyPage() {
           <form onSubmit={submit} className="stack">
             <div className="field">
               <label className="label">Numéro de contrat</label>
-              <input className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="AC-2026-123456" />
+              <input className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="AMAS-2026-123456" />
             </div>
             <div className="field">
               <label className="label">Code de vérification</label>

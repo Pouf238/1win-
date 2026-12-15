@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Landing page interactions
+   Amas Assurances — Landing page interactions
    ========================================================================== */
 (function () {
   "use strict";
@@ -8,7 +8,6 @@
 
   // Logo marks + inline data-ic icons
   function fillIcons() {
-    document.querySelectorAll("#logoMark, #logoMark2").forEach(function (el) { el.innerHTML = UI.icon("shield", 22); });
     document.querySelectorAll("[data-ic]").forEach(function (el) { el.innerHTML = UI.icon(el.getAttribute("data-ic"), el.classList.contains("tick") ? 15 : 16); });
   }
 

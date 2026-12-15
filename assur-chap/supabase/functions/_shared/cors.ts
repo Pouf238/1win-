@@ -1,4 +1,4 @@
-// En-têtes CORS partagés par les Edge Functions Assur Chap.
+// En-têtes CORS partagés par les Edge Functions Amas Assurances.
 export const corsHeaders = {
   "Access-Control-Allow-Origin": Deno.env.get("ALLOWED_ORIGIN") ?? "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

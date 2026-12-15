@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Initialisation du client Supabase (chargé via CDN ESM).
+   Amas Assurances — Initialisation du client Supabase (chargé via CDN ESM).
    Expose window.SB = { enabled, ready (Promise), client, fnUrl, appUrl }.
    ========================================================================== */
 (function (global) {
@@ -24,7 +24,7 @@
         return true;
       })
       .catch(function (e) {
-        console.warn("[Assur Chap] Échec de chargement de Supabase, bascule en mode démo.", e);
+        console.warn("[Amas Assurances] Échec de chargement de Supabase, bascule en mode démo.", e);
         SB.enabled = false;
         return false;
       });

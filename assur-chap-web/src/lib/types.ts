@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Types du domaine
+// Amas Assurances — Types du domaine
 // ==========================================================================
 
 export type Role = "client" | "admin" | "agent";

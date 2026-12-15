@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Dashboard administrateur
+// Amas Assurances — Dashboard administrateur
 // ==========================================================================
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -103,7 +103,7 @@ export default function AdminPage() {
         <div className="hello">
           <div>
             <h2>Vue d&apos;ensemble</h2>
-            <p className="soft">Statistiques et gestion de la plateforme Assur Chap.</p>
+            <p className="soft">Statistiques et gestion de la plateforme Amas Assurances.</p>
           </div>
         </div>
 

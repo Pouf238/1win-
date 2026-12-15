@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Catalogue assureurs, moteur de tarification & comparateur
+// Amas Assurances — Catalogue assureurs, moteur de tarification & comparateur
 // (logique simulée — à remplacer par l'API assureurs en production)
 // ==========================================================================
 import type { Coverage, CoverageId, Duration, Insurer, Offer, Vehicle } from "./types";

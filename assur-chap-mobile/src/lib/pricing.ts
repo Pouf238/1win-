@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap Mobile — Moteur de tarification & comparateur (partagé avec le web)
+// Amas Assurances Mobile — Moteur de tarification & comparateur (partagé avec le web)
 // ==========================================================================
 import type { Coverage, CoverageId, Duration, Insurer, Offer, Vehicle } from "./types";
 

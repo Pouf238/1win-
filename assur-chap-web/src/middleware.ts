@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Middleware Next.js
+// Amas Assurances — Middleware Next.js
 // 1) Rafraîchit la session Supabase (cookies) sur chaque requête
 // 2) Protège /app/* (authentifié) et /admin/* (rôle admin)
 // 3) Redirige les utilisateurs déjà connectés hors de /login & /register

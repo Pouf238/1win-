@@ -1,9 +1,25 @@
 // ==========================================================================
-// Assur Chap Mobile — Composants UI réutilisables
+// Amas Assurances Mobile — Composants UI réutilisables
 // ==========================================================================
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
-import { radius, spacing, useColors, type Palette } from "@/lib/theme";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
+import { fonts, radius, spacing, useColors, useIsDark, type Palette } from "@/lib/theme";
+
+const LOGO = require("../../assets/logo.png");
+const LOGO_WHITE = require("../../assets/logo-white.png");
+
+/** Logo officiel Amas Assurances : couleur en thème clair, blanc en thème sombre (ou `reversed`). */
+export function BrandLogo({ height = 44, reversed = false }: { height?: number; reversed?: boolean }) {
+  const dark = useIsDark();
+  return (
+    <Image
+      source={reversed || dark ? LOGO_WHITE : LOGO}
+      style={{ height, width: (height * 1214) / 476 }}
+      resizeMode="contain"
+      accessibilityLabel="Amas Assurances"
+    />
+  );
+}
 
 export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const c = useColors();
@@ -15,9 +31,9 @@ export function Button({ label, onPress, variant = "primary", loading, disabled,
   const c = useColors();
   const map: Record<BtnVariant, { bg: string; fg: string; border?: string }> = {
     primary: { bg: c.brand, fg: "#fff" },
-    accent: { bg: c.accent, fg: "#1a1205" },
+    accent: { bg: c.accent, fg: "#fff" },
     ghost: { bg: c.surface, fg: c.text, border: c.borderStrong },
-    soft: { bg: c.brand50, fg: c.brand },
+    soft: { bg: c.brand50, fg: c.brandText },
     danger: { bg: c.dangerBg, fg: c.danger },
   };
   const s = map[variant];
@@ -39,7 +55,7 @@ type Tone = "brand" | "accent" | "success" | "danger" | "warning" | "neutral";
 export function Badge({ label, tone = "neutral" }: { label: string; tone?: Tone }) {
   const c = useColors();
   const map: Record<Tone, { bg: string; fg: string }> = {
-    brand: { bg: c.brand50, fg: c.brand },
+    brand: { bg: c.brand50, fg: c.brandText },
     accent: { bg: c.accent50, fg: c.accent600 },
     success: { bg: c.successBg, fg: c.success },
     danger: { bg: c.dangerBg, fg: c.danger },
@@ -70,11 +86,11 @@ export function Field({ label, ...props }: { label: string } & TextInputProps) {
 
 export function H1({ children }: { children: React.ReactNode }) {
   const c = useColors();
-  return <Text style={{ color: c.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.5 }}>{children}</Text>;
+  return <Text style={{ color: c.text, fontSize: 25, fontWeight: "700", letterSpacing: -0.3, fontFamily: fonts.display }}>{children}</Text>;
 }
 export function H2({ children }: { children: React.ReactNode }) {
   const c = useColors();
-  return <Text style={{ color: c.text, fontSize: 18, fontWeight: "700" }}>{children}</Text>;
+  return <Text style={{ color: c.text, fontSize: 19, fontWeight: "700", fontFamily: fonts.display }}>{children}</Text>;
 }
 export function Muted({ children, style }: { children: React.ReactNode; style?: object }) {
   const c = useColors();

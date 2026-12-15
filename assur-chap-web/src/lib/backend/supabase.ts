@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Backend Supabase (production)
+// Amas Assurances — Backend Supabase (production)
 // Auth + PostgreSQL (RLS) + Edge Functions (CinetPay, PDF, notifications).
 // Porté depuis assur-chap/js/api.js (couche supaLayer).
 // ==========================================================================
@@ -156,7 +156,7 @@ export const supabaseBackend: Backend = {
   },
 
   async loginDemo(): Promise<AuthResult> {
-    return this.login("demo@assurchap.com", "demo");
+    return this.login("demo@amas-assurances.com", "demo");
   },
 
   async logout() {

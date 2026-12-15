@@ -1,6 +1,6 @@
 "use client";
 // ==========================================================================
-// Assur Chap — Profil & parrainage
+// Amas Assurances — Profil & parrainage
 // ==========================================================================
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";

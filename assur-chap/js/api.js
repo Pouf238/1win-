@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Couche d'accès aux données (window.DB)
+   Amas Assurances — Couche d'accès aux données (window.DB)
    - MODE PRODUCTION : Supabase (Auth + PostgreSQL + Storage + Edge Functions)
    - MODE DÉMO       : repli local (js/store.js) si Supabase non configuré
    Les vues lisent un cache synchrone (DB.db) ; les mutations sont asynchrones.
@@ -206,7 +206,7 @@
         await this.bootstrap();
         return { user: cache.user };
       },
-      async loginDemo() { return this.login("demo@assurchap.com", "demo"); },
+      async loginDemo() { return this.login("demo@amas-assurances.com", "demo"); },
       async logout() { await sb().auth.signOut(); cache.user = null; },
       async addVehicle(d) {
         var row = { user_id: cache.user.id, brand: d.brand, model: d.model, year: d.year, plate: d.plate,

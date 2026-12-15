@@ -1,6 +1,6 @@
-# Assur Chap — Mobile (React Native / Expo)
+# Amas Assurances — Mobile (React Native / Expo)
 
-App mobile **Assur Chap** (Android & iOS) en **Expo SDK 51 + expo-router + TypeScript**,
+App mobile **Amas Assurances** (Android & iOS) en **Expo SDK 51 + expo-router + TypeScript**,
 réutilisant le **backend Supabase**, le moteur de tarification et les types de la
 version web. Sans variables Supabase, l'app tourne en **mode démo** (données en
 mémoire) — idéal pour tester immédiatement.
@@ -13,7 +13,7 @@ npm install
 npx expo start          # puis QR code avec l'app Expo Go (Android/iOS)
 ```
 
-Connexion démo : **demo@assurchap.com / demo** (ou bouton « Essayer le compte démo »).
+Connexion démo : **demo@amas-assurances.com / demo** (ou bouton « Essayer le compte démo »).
 
 ## Brancher Supabase (production)
 

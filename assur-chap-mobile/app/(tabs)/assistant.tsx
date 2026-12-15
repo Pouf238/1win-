@@ -12,7 +12,7 @@ export default function Assistant() {
   const c = useColors();
   const scroller = useRef<ScrollView>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", content: "Bonjour 👋 Je suis votre assistant Assur Chap. Posez vos questions sur les formules, garanties, tarifs ou la déclaration d'un sinistre." },
+    { role: "assistant", content: "Bonjour 👋 Je suis votre assistant Amas Assurances. Posez vos questions sur les formules, garanties, tarifs ou la déclaration d'un sinistre." },
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Configuration active.
+   Amas Assurances — Configuration active.
    Laissez vide pour le MODE DÉMO (données locales). Renseignez vos clés
    Supabase pour passer en MODE PRODUCTION. Voir config.example.js.
    ========================================================================== */

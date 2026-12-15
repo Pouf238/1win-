@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Dashboard administrateur
+   Amas Assurances — Dashboard administrateur
    ========================================================================== */
 (function () {
   "use strict";
@@ -34,7 +34,7 @@
 
     root.innerHTML =
       '<div class="app"><aside class="sidebar">' +
-        '<a href="index.html" class="logo"><span class="mark">' + I("shield", 22) + '</span><span>Assur<b>Chap</b></span></a>' +
+        UI.logo("index.html") +
         '<span class="badge badge-accent" style="margin:0 8px 10px">' + I("lock", 13) + ' Admin</span>' +
         side +
         '<div class="side-foot"><div class="side-sep"></div><a class="side-link" href="app.html">' + I("logout", 20) + 'Espace client</a></div>' +

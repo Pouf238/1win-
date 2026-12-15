@@ -1,5 +1,5 @@
 // ==========================================================================
-// Assur Chap — Rafraîchissement de session pour le middleware (@supabase/ssr)
+// Amas Assurances — Rafraîchissement de session pour le middleware (@supabase/ssr)
 // Crée un client serveur lié aux cookies de la requête/réponse, rafraîchit la
 // session (token), et renvoie l'utilisateur authentifié pour la protection.
 // ==========================================================================

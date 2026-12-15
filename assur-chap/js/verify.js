@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Assur Chap — Vérification publique de contrat
+   Amas Assurances — Vérification publique de contrat
    (lit le store local en MVP ; en production : requête publique Supabase RPC)
    ========================================================================== */
 (function () {
@@ -7,7 +7,6 @@
   UI.Theme.init();
   Store.init();
   var I = UI.icon, esc = UI.escapeHtml;
-  document.getElementById("lm").innerHTML = I("shield", 22);
 
   var params = new URLSearchParams(location.search);
   var preNum = params.get("n"), preTok = params.get("t");
