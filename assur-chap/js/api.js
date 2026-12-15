@@ -133,6 +133,7 @@
 
       /* ---- Véhicules, contrats, sinistres ---- */
       ocrVehicleCard: function () { return R(null); },
+      // En démo, seules les miniatures (d.docPhoto / d.docPhotoBack) sont gardées dans le navigateur
       addVehicle: function (d) { return R(demo.addVehicle(d)); },
       removeVehicle: function (id) {
         var r = demo.removeVehicle(id);
@@ -348,14 +349,32 @@
       },
 
       /* ---- Véhicules, contrats, sinistres ---- */
-      async ocrVehicleCard(blob) {
-        var r = await callFn("ocr-document", { imageBase64: await toB64(blob), mimeType: blob.type || "image/jpeg", docType: "carte_grise" });
+      // faces : [{ side: "recto"|"verso", blob }] — les deux faces sont lues ensemble par le serveur
+      async ocrVehicleCard(faces) {
+        if (!Array.isArray(faces)) faces = [{ side: "recto", blob: faces }];
+        var images = [];
+        for (var i = 0; i < faces.length && i < 2; i++) {
+          images.push({ side: faces[i].side, imageBase64: await toB64(faces[i].blob), mimeType: faces[i].blob.type || "image/jpeg" });
+        }
+        // imageBase64/mimeType : compatibilité avec une ancienne fonction qui ne lit qu'une image
+        var r = await callFn("ocr-document", { images: images, imageBase64: images[0].imageBase64, mimeType: images[0].mimeType, docType: "carte_grise" });
         if (r.error) throw new Error(r.error);
         return Object.assign({ simulated: !!r.simulated }, r.fields || {});
       },
-      async addVehicle(d) {
-        var row = { user_id: cache.user.id, brand: d.brand, model: d.model, year: d.year, plate: d.plate,
-          vin: d.vin, fiscal_power: d.power, fuel: String(d.fuel || "essence").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""), value: d.value, usage: d.usage };
+      // files : { recto: Blob, verso: Blob } — photos de la carte grise, rangées dans le stockage privé « documents/<id utilisateur>/… »
+      async addVehicle(d, files) {
+        var uid = cache.user.id, stamp = Date.now();
+        var row = { user_id: uid, brand: d.brand, model: d.model, year: d.year, plate: d.plate,
+          vin: d.vin, fiscal_power: d.power, fuel: String(d.fuel || "essence").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), value: d.value, usage: d.usage };
+        var sides = ["recto", "verso"];
+        for (var i = 0; i < sides.length; i++) {
+          var blob = files && files[sides[i]];
+          if (!blob) continue;
+          var path = uid + "/carte-grise-" + stamp + "-" + sides[i] + ".jpg";
+          var up = await sb().storage.from("documents").upload(path, blob, { contentType: blob.type || "image/jpeg", upsert: false });
+          if (up.error) throw new Error("Envoi de la photo du " + sides[i] + " impossible : " + up.error.message);
+          row[sides[i] === "recto" ? "registration_doc_url" : "registration_doc_back_url"] = path;
+        }
         var r = await sb().from("vehicles").insert(row).select().single();
         if (r.error) throw new Error(r.error.message);
         var v = nVehicle(r.data); cache.vehicles.unshift(v); return v;

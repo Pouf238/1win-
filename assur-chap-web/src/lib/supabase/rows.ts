@@ -38,6 +38,7 @@ export interface VehicleRow {
   value: number | string;
   usage: Vehicle["usage"];
   registration_doc_url: string | null;
+  registration_doc_back_url?: string | null; // migration 0010
   created_at: string;
 }
 
@@ -138,6 +139,7 @@ export function nVehicle(r: VehicleRow): Vehicle {
     value: Number(r.value),
     usage: r.usage,
     registrationDocUrl: r.registration_doc_url ?? undefined,
+    registrationDocBackUrl: r.registration_doc_back_url ?? undefined,
     createdAt: r.created_at,
   };
 }

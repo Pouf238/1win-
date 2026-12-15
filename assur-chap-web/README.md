@@ -18,7 +18,7 @@ Toutes les pages passent par une **interface `Backend`** unique
 
 Le mode actif est affiché : un badge **« Démo »** apparaît dans l'app quand le
 repli local est utilisé. Le schéma, les RLS, les RPC et les Edge Functions vivent
-dans `../assur-chap/supabase/` (migrations `0001`→`0009` + `functions/`).
+dans `../assur-chap/supabase/` (migrations `0001`→`0010` + `functions/`).
 
 ## Démarrer (mode démo, sans backend)
 
@@ -33,7 +33,7 @@ pré-rempli (données locales).
 ## Brancher Supabase (production)
 
 1. Créer un projet Supabase.
-2. Appliquer les migrations SQL (`assur-chap/supabase/migrations/0001→0009`)
+2. Appliquer les migrations SQL (`assur-chap/supabase/migrations/0001→0010`)
    via le SQL editor ou `supabase db push`.
 3. Déployer les Edge Functions (`assur-chap/supabase/functions/*`) et configurer
    leurs secrets (`CINETPAY_*`, `APP_URL`, `SUPABASE_URL`, `SERVICE_ROLE_KEY`).

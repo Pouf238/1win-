@@ -26,8 +26,15 @@ export interface NewVehicle {
   fuel: string;
   value: number;
   usage: Usage;
+  /** Photo du recto de la carte grise (chemin Storage) */
   registrationDocUrl?: string;
+  /** Photo du verso de la carte grise (chemin Storage) */
+  registrationDocBackUrl?: string;
 }
+
+/** Faces de la carte grise : les informations sont réparties sur le recto et le verso. */
+export type CardSide = "recto" | "verso";
+export type CardPhotos = Partial<Record<CardSide, File>>;
 
 export interface NewClaim {
   contractId: string;
@@ -90,6 +97,13 @@ export interface VehicleOcr {
   vin?: string;
   power?: number;
   fuel?: string;
+  usage?: Usage;
+  ownerName?: string;
+  /** false si aucune photo ne montre une carte grise */
+  isRegistrationCard?: boolean;
+  /** numéros des photos envoyées (1 = 1re…) qui ne montrent pas une carte grise */
+  notCardImages?: number[];
+  notes?: string;
   simulated?: boolean;
 }
 
@@ -153,8 +167,8 @@ export interface Backend {
   uploadFile(bucket: StorageBucket, file: File): Promise<string>;
 
   // --- OCR / IA ---
-  /** Extrait les champs d'une carte grise depuis une image (OpenAI Vision). */
-  ocrVehicleDoc(file: File): Promise<VehicleOcr>;
+  /** Extrait les champs d'une carte grise depuis les photos du recto et/ou du verso, lues ensemble (OpenAI Vision). */
+  ocrVehicleDoc(photos: CardPhotos): Promise<VehicleOcr>;
   /** Assistant conversationnel (OpenAI) — répond dans la langue donnée. */
   chat(messages: ChatMessage[], lang: string): Promise<ChatReply>;
 

@@ -425,14 +425,20 @@
       root.querySelectorAll("[data-docphoto]").forEach(function (b) {
         b.addEventListener("click", function () {
           var v = DB.vehicle(b.getAttribute("data-docphoto"));
-          if (v && v.docPhoto) UI.modal({ title: "Carte grise · " + esc(v.plate), body: '<img class="photo-full" src="' + esc(v.docPhoto) + '" alt="Photo de la carte grise" />' });
+          var faces = v ? [["Recto", v.docPhoto], ["Verso", v.docPhotoBack]].filter(function (x) { return x[1]; }) : [];
+          if (!faces.length) return;
+          UI.modal({ title: "Carte grise · " + esc(v.plate), body: '<div class="face-gallery">' + faces.map(function (x) {
+            return '<figure><figcaption>' + x[0] + '</figcaption><img class="photo-full" src="' + esc(x[1]) + '" alt="' + x[0] + ' de la carte grise" /></figure>';
+          }).join("") + '</div>' });
         });
       });
     }});
   }
   function vehicleCard(v) {
+    var photo = v.docPhoto || v.docPhotoBack, both = v.docPhoto && v.docPhotoBack;
     return '<div class="card card-hover"><div class="vehicle-card">' +
-      (v.docPhoto ? '<button type="button" class="veh-ic veh-photo" data-docphoto="' + esc(v.id) + '" title="Voir la carte grise"><img src="' + esc(v.docPhoto) + '" alt="" /></button>' : '<span class="veh-ic">' + I("car", 26) + '</span>') +
+      (photo ? '<button type="button" class="veh-ic veh-photo" data-docphoto="' + esc(v.id) + '" title="Voir la carte grise' + (both ? " (recto et verso)" : "") + '" aria-label="Voir la carte grise"><img src="' + esc(photo) + '" alt="" />' +
+        (both ? '<span class="veh-faces">2</span>' : "") + '</button>' : '<span class="veh-ic">' + I("car", 26) + '</span>') +
       '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:1.05rem">' + esc(v.brand + " " + v.model) + '</div>' +
       '<div class="muted" style="font-size:.86rem">' + esc(v.year) + ' · ' + esc(v.fuel) + ' · ' + esc(v.power) + ' CV</div></div>' +
       '<span class="badge ' + (v.usage === "professionnel" ? "badge-accent" : "badge-brand") + '">' + esc(v.usage) + '</span></div>' +
@@ -444,27 +450,46 @@
       '<button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="' + esc(v.id) + '" title="Supprimer le véhicule" aria-label="Supprimer le véhicule">' + I("trash", 16) + '</button></div></div>';
   }
 
-  // Ajout d'un véhicule : photo de la carte grise -> lecture par l'IA -> formulaire pré-rempli
+  // Ajout d'un véhicule : photos du recto et du verso de la carte grise -> lecture par l'IA -> formulaire pré-rempli
+  var FACES = {
+    recto: { label: "Recto", of: "du recto", other: "verso" },
+    verso: { label: "Verso", of: "du verso", other: "recto" }
+  };
   function viewVehicleAdd() {
-    var draft = { thumb: null, source: null, seq: 0 };
+    // faces[side] = { blob (pour l'IA), big (aperçu agrandi), thumb (miniature gardée avec le véhicule) }
+    var draft = { faces: { recto: null, verso: null }, fseq: { recto: 0, verso: 0 }, busy: 0, dirty: false, seq: 0, ctl: null, source: null };
     var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var maxYear = new Date().getFullYear() + 1;
+    var REQUIRED = ["brand", "model", "year", "plate", "power"];
+    var LABELS = { brand: "marque", model: "modèle", year: "année", plate: "immatriculation", power: "puissance fiscale" };
+
+    function slotHtml(side) {
+      var F = FACES[side];
+      return '<div class="face-slot" data-face="' + side + '">' +
+        '<div class="face-head"><span class="face-tag">' + F.label + '</span><span class="face-state">À ajouter</span></div>' +
+        '<div class="face-view"></div>' +
+        '<div class="face-actions">' +
+          (touch
+            ? '<input type="file" id="cam-' + side + '" class="sr-only" accept="image/*" capture="environment" />' +
+              '<label class="btn btn-primary btn-sm" for="cam-' + side + '" data-main>' + I("camera", 16) + ' <span>Photographier</span></label>' +
+              '<input type="file" id="file-' + side + '" class="sr-only" accept="image/*" multiple />' +
+              '<label class="btn btn-ghost btn-sm" for="file-' + side + '">' + I("image", 16) + ' <span>Galerie</span></label>'
+            : '<input type="file" id="file-' + side + '" class="sr-only" accept="image/*" multiple />' +
+              '<label class="btn btn-primary btn-sm" for="file-' + side + '" data-main>' + I("upload", 16) + ' <span>Choisir une photo</span></label>') +
+        '</div></div>';
+    }
+
     var content =
       '<a href="#vehicles" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
-      '<div class="wizard-head"><h2>Ajouter un véhicule</h2><p class="muted">Photographiez votre carte grise : l\'IA lit le document et remplit le formulaire pour vous.</p></div>' +
+      '<div class="wizard-head"><h2>Ajouter un véhicule</h2><p class="muted">Photographiez le recto et le verso de votre carte grise : l\'IA lit les deux faces et remplit le formulaire pour vous.</p></div>' +
       '<div class="stack" style="--gap:18px;max-width:760px">' +
         '<div class="card scan-card" id="scanCard">' +
           '<div class="row" style="gap:14px;align-items:flex-start"><span class="icon-tile accent lg">' + I("camera", 26) + '</span>' +
             '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:1.05rem">Scanner la carte grise</div>' +
-            '<div class="muted" style="font-size:.88rem;margin-top:3px">Recto, bien à plat, sans reflet. Vous vérifiez tout avant d\'enregistrer.</div></div></div>' +
-          '<div class="scan-actions">' +
-            '<label class="btn btn-primary" for="camInput">' + I("camera", 18) + (touch ? " Prendre une photo" : " Choisir une photo") + '</label>' +
-            '<label class="btn btn-ghost" for="fileInput">' + I("upload", 18) + ' Importer une image</label>' +
-          '</div>' +
-          (touch ? "" : '<div class="muted drop-hint">ou glissez-déposez l\'image de la carte grise ici</div>') +
-          '<input type="file" id="camInput" class="sr-only" accept="image/*" capture="environment" />' +
-          '<input type="file" id="fileInput" class="sr-only" accept="image/*" />' +
-          '<div id="scanResult"></div>' +
+            '<div class="muted" style="font-size:.88rem;margin-top:3px">Ajoutez les 2 faces : le recto puis le verso. Carte bien à plat, sans reflet. Vous vérifiez tout avant d\'enregistrer.</div></div></div>' +
+          '<div class="face-grid">' + slotHtml("recto") + slotHtml("verso") + '</div>' +
+          (touch ? "" : '<div class="muted drop-hint">Astuce : glissez-déposez vos 2 photos d\'un coup (la 1re pour le recto, la 2e pour le verso).</div>') +
+          '<div id="scanResult" aria-live="polite"></div>' +
         '</div>' +
         '<form id="vForm" class="card" novalidate><div class="form-grid">' +
           field("Marque", '<input class="input" name="brand" placeholder="Toyota" required />') +
@@ -481,78 +506,208 @@
 
     shell({ title: "Nouveau véhicule", active: "vehicles", content: content, onMount: function () {
       var form = document.getElementById("vForm"), out = document.getElementById("scanResult"), card = document.getElementById("scanCard");
-      ["camInput", "fileInput"].forEach(function (id) {
-        var inp = document.getElementById(id);
-        inp.addEventListener("change", function () { var f = inp.files && inp.files[0]; inp.value = ""; if (f) readCard(f); });
-      });
-      card.addEventListener("dragover", function (e) { e.preventDefault(); card.classList.add("is-drag"); });
-      card.addEventListener("dragleave", function () { card.classList.remove("is-drag"); });
-      card.addEventListener("drop", function (e) {
-        e.preventDefault(); card.classList.remove("is-drag");
-        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (f) readCard(f);
-      });
-      form.querySelectorAll(".input").forEach(function (inp) { inp.addEventListener("input", function () { inp.classList.remove("is-filled"); inp.closest(".field").classList.remove("has-error"); }); });
+      var slots = { recto: card.querySelector('[data-face="recto"]'), verso: card.querySelector('[data-face="verso"]') };
 
-      function status(kind, html) {
-        out.querySelector(".scan-status").className = "scan-status " + kind;
-        out.querySelector(".scan-status").innerHTML = html;
-      }
-      function readCard(file) {
-        if (!/^image\//.test(file.type || "") && !/\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(file.name || "")) {
-          return UI.toast("Ce fichier n'est pas une image. Choisissez une photo (JPEG, PNG…).", "error");
+      /* ---- Affichage d'une face ---- */
+      function setSlot(side, mode) {
+        var F = FACES[side], el = slots[side], face = draft.faces[side];
+        var view = el.querySelector(".face-view"), st = el.querySelector(".face-state"), main = el.querySelector("[data-main]");
+        var ok = mode === "ok" && !!face;
+        view.classList.toggle("has-img", ok);
+        el.classList.toggle("has-photo", ok);
+        if (mode === "loading") {
+          view.innerHTML = '<div class="face-busy">' + spin() + '</div>';
+          st.className = "face-state"; st.textContent = "Préparation…";
+        } else if (ok) {
+          view.innerHTML = '<button type="button" class="face-zoom" data-zoom aria-label="Agrandir la photo ' + F.of + '"><img src="' + face.thumb + '" alt="' + F.label + ' de la carte grise" /></button>' +
+            '<button type="button" class="mt-del" data-remove aria-label="Retirer la photo ' + F.of + '" title="Retirer la photo">' + I("x", 14) + '</button>';
+          st.className = "face-state ok"; st.innerHTML = I("checkCircle", 14) + " Ajoutée";
+        } else {
+          view.innerHTML = '<label class="face-ph" for="' + (touch ? "cam-" : "file-") + side + '">' + I(touch ? "camera" : "upload", 22) +
+            '<span>' + (touch ? "Photographier le " : "Ajouter le ") + side + '</span></label>';
+          st.className = "face-state"; st.textContent = "À ajouter";
         }
-        var seq = ++draft.seq;
-        draft.thumb = null; draft.source = null;
-        out.innerHTML = '<div class="scan-preview"><div class="sp-img"><div class="sp-ph">' + spin() + '</div></div>' +
-          '<div class="sp-body"><div class="scan-status pending">' + spin("Préparation de la photo…") + '</div>' +
-          '<label class="btn btn-ghost btn-sm" for="fileInput" style="margin-top:10px">' + I("refresh", 15) + ' Changer de photo</label></div></div>';
+        main.classList.toggle("btn-primary", !ok);
+        main.classList.toggle("btn-ghost", ok);
+        main.querySelector("span").textContent = ok ? (touch ? "Reprendre" : "Changer la photo") : (touch ? "Photographier" : "Choisir une photo");
+      }
+      function setWarn(side, on) {
+        slots[side].classList.toggle("has-warn", !!on);
+        if (on && draft.faces[side]) {
+          var st = slots[side].querySelector(".face-state");
+          st.className = "face-state warn"; st.innerHTML = I("warning", 14) + " À reprendre";
+        }
+      }
+      // Met en avant la face qui reste à ajouter
+      function markNext() {
+        var r = !!draft.faces.recto, v = !!draft.faces.verso;
+        slots.recto.classList.toggle("is-next", !r && v);
+        slots.verso.classList.toggle("is-next", r && !v);
+      }
+      function statusBox(kind, html) {
+        out.innerHTML = kind ? '<div class="scan-status ' + kind + '">' + html + '</div>' : "";
+      }
+      function stopReading() {
+        if (draft.ctl) draft.ctl.abort();
+        draft.ctl = null; draft.seq++;
+      }
+      setSlot("recto", "empty"); setSlot("verso", "empty");
+
+      /* ---- Ajout des photos ---- */
+      function isImage(f) { return /^image\//.test(f.type || "") || /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name || ""); }
+      // Place une ou deux photos : 2 photos d'un coup = la 1re sur la face visée (ou le recto), la 2e sur l'autre
+      function place(files, side) {
+        files = Array.prototype.slice.call(files || []);
+        if (!files.length) return;
+        var imgs = files.filter(isImage);
+        if (!imgs.length) return UI.toast("Ce fichier n'est pas une image. Choisissez une photo (JPEG, PNG…).", "error");
+        if (imgs.length > 1) {
+          var first = side || "recto";
+          addFace(first, imgs[0]);
+          addFace(FACES[first].other, imgs[1]);
+          if (imgs.length > 2) UI.toast("Seules 2 photos sont utilisées : le recto et le verso.", "info");
+          return;
+        }
+        side = side || (!draft.faces.recto ? "recto" : !draft.faces.verso ? "verso" : null);
+        if (!side) return UI.toast("Déposez la photo sur « Recto » ou « Verso » pour la remplacer.", "info");
+        addFace(side, imgs[0]);
+      }
+      function addFace(side, file) {
+        var s = ++draft.fseq[side];
+        draft.busy++;
+        setSlot(side, "loading");
         Promise.all([UI.imageToJpeg(file, 1600, 0.86), UI.imageToJpeg(file, 480, 0.7)]).then(function (imgs) {
-          if (seq !== draft.seq) return null;
-          draft.thumb = imgs[1].dataUrl;
-          out.querySelector(".sp-img").innerHTML = '<img src="' + imgs[1].dataUrl + '" alt="Carte grise" />';
-          status("pending", spin("Lecture de la carte grise par l'IA…"));
-          return AI.readVehicleCard(imgs[0].blob);
-        }).then(function (res) {
-          if (!res || seq !== draft.seq) return;
-          draft.source = res.source;
-          if (!res.fields) {
-            status("info", I("image", 16) + " <span>Photo ajoutée. La lecture automatique n'est pas disponible ici : complétez les champs en vous aidant de la photo.</span>");
-            form.brand.focus();
-            return;
-          }
-          var f = res.fields;
-          if (!f.isCard) {
-            status("warn", I("warning", 16) + " <span>Cette image ne ressemble pas à une carte grise" + (f.notes ? " (" + esc(f.notes) + ")" : "") + ". Reprenez une photo du recto de la carte grise.</span>");
-            return;
-          }
-          var map = { brand: f.brand, model: f.model, year: f.year, plate: f.plate, vin: f.vin, power: f.power, fuel: f.fuel, usage: f.usage };
-          var filled = [];
-          Object.keys(map).forEach(function (k) {
-            if (map[k] == null || map[k] === "") return;
-            form[k].value = map[k];
-            if (form[k].classList) form[k].classList.add("is-filled");
-            filled.push(k);
-          });
-          var missing = ["brand", "model", "year", "plate", "power"].filter(function (k) { return filled.indexOf(k) < 0; });
-          var labels = { brand: "marque", model: "modèle", year: "année", plate: "immatriculation", power: "puissance fiscale" };
-          status(filled.length ? "ok" : "warn", I(filled.length ? "checkCircle" : "warning", 16) + " <span><b>" + filled.length + " champ" + (filled.length > 1 ? "s" : "") + " rempli" + (filled.length > 1 ? "s" : "") + " par l'IA</b> — vérifiez-les." +
-            (missing.length ? " À compléter : " + missing.map(function (k) { return labels[k]; }).join(", ") + "." : "") +
-            (f.notes ? '<br><span class="muted">' + esc(f.notes) + "</span>" : "") + "</span>");
-          UI.toast(filled.length ? "Carte grise lue : formulaire pré-rempli" : "Aucune information lisible sur la photo", filled.length ? "success" : "info");
-          var next = missing.length ? form[missing[0]] : form.value;
-          next.focus();
-        }).catch(function (e) {
-          if (seq !== draft.seq) return;
-          if (!draft.thumb) out.querySelector(".sp-img").innerHTML = I("image", 28);
-          var msg = aiError(e);
-          if (msg) status("warn", I("warning", 16) + " <span>" + esc(msg) + " Vous pouvez remplir le formulaire à la main.</span>");
-          else status("info", I("image", 16) + " <span>Analyse annulée. Complétez les champs à la main.</span>");
+          if (s !== draft.fseq[side]) return;
+          draft.faces[side] = { blob: imgs[0].blob, big: imgs[0].dataUrl, thumb: imgs[1].dataUrl };
+          draft.dirty = true;
+          setSlot(side, "ok");
+          setWarn(side, false);
+        }, function (e) {
+          if (s !== draft.fseq[side]) return;
+          setSlot(side, draft.faces[side] ? "ok" : "empty");
+          UI.toast(errMsg(e), "error");
+        }).then(function () {
+          draft.busy--;
+          markNext();
+          // Les deux faces ajoutées d'un coup sont lues ensemble, en un seul appel
+          if (!draft.busy && draft.dirty) readFaces();
         });
       }
+      function removeFace(side) {
+        draft.fseq[side]++;
+        draft.faces[side] = null;
+        stopReading();
+        setSlot(side, "empty"); setWarn(side, false); markNext();
+        var other = FACES[side].other;
+        statusBox(draft.faces[other] ? "info" : null, I("image", 16) + " <span>Photo " + FACES[side].of + " retirée. Les champs déjà remplis restent modifiables.</span>");
+      }
+
+      /* ---- Lecture par l'IA (recto + verso ensemble) ---- */
+      function readFaces() {
+        draft.dirty = false;
+        stopReading();
+        var seq = draft.seq;
+        var list = ["recto", "verso"].filter(function (k) { return draft.faces[k]; }).map(function (k) { return { side: k, blob: draft.faces[k].blob }; });
+        if (!list.length) return statusBox(null);
+        var ctl = window.AbortController ? new AbortController() : null;
+        draft.ctl = ctl;
+        statusBox("pending", spin("Lecture " + (list.length > 1 ? "du recto et du verso" : FACES[list[0].side].of) + " par l'IA…"));
+        AI.readVehicleCard(list, ctl ? { signal: ctl.signal } : {}).then(function (res) {
+          if (seq !== draft.seq) return;
+          draft.ctl = null;
+          draft.source = res.source;
+          showResult(res, list.map(function (x) { return x.side; }));
+        }).catch(function (e) {
+          if (seq !== draft.seq) return;
+          draft.ctl = null;
+          var msg = aiError(e);
+          if (msg) statusBox("warn", I("warning", 16) + " <span>" + esc(msg) + " Vous pouvez remplir le formulaire à la main.</span>");
+          else statusBox("info", I("image", 16) + " <span>Lecture annulée. Complétez les champs à la main.</span>");
+        });
+      }
+      // Remplit les champs lus, sans toucher à ce que l'utilisateur a déjà saisi lui-même
+      function applyFields(f) {
+        var map = { brand: f.brand, model: f.model, year: f.year, plate: f.plate, vin: f.vin, power: f.power, fuel: f.fuel, usage: f.usage };
+        Object.keys(map).forEach(function (k) {
+          var el = form[k];
+          if (map[k] == null || map[k] === "" || el.dataset.user) return;
+          el.value = map[k];
+          el.classList.add("is-filled");
+          el.closest(".field").classList.remove("has-error");
+        });
+      }
+      function showResult(res, sides) {
+        var missingFace = !draft.faces.recto ? "recto" : !draft.faces.verso ? "verso" : null;
+        var several = sides.length > 1;
+        if (!res.fields) {
+          statusBox("info", I("image", 16) + " <span>" + (several ? "Photos ajoutées." : "Photo " + FACES[sides[0]].of + " ajoutée.") +
+            " La lecture automatique n'est pas disponible ici : complétez les champs en vous aidant des photos." +
+            (missingFace ? " Vous pouvez aussi ajouter le " + missingFace + "." : "") + "</span>");
+          return;
+        }
+        var f = res.fields;
+        ["recto", "verso"].forEach(function (k) { setWarn(k, f.notCard.indexOf(k) >= 0); });
+        if (!f.isCard) {
+          statusBox("warn", I("warning", 16) + " <span>" + (several ? "Ces photos ne ressemblent pas à une carte grise" : "Cette photo ne ressemble pas à une carte grise") +
+            (f.notes ? " (" + esc(f.notes) + ")" : "") + ". Reprenez la photo " + (several ? "du recto et du verso" : FACES[sides[0]].of) + " de la carte grise.</span>");
+          return;
+        }
+        applyFields(f);
+        var filled = form.querySelectorAll(".is-filled").length;
+        var missing = REQUIRED.filter(function (k) { return !String(form[k].value).trim(); });
+        var bad = f.notCard;
+        var html = filled
+          ? "<b>" + filled + " champ" + (filled > 1 ? "s" : "") + " rempli" + (filled > 1 ? "s" : "") + " par l'IA</b>" + (several ? " à partir du recto et du verso" : "") + " : vérifiez-les."
+          : "<b>L'IA n'a rien pu lire.</b> Reprenez une photo plus nette, bien à plat et sans reflet, ou remplissez le formulaire.";
+        if (filled && missing.length) html += " À compléter : " + missing.map(function (k) { return LABELS[k]; }).join(", ") + ".";
+        if (bad.length) html += "<br>La photo " + FACES[bad[0]].of + " ne ressemble pas à une carte grise : reprenez-la.";
+        else if (missingFace) html += "<br>Ajoutez maintenant le " + missingFace + " : l'IA complétera et vérifiera les informations.";
+        if (f.notes) html += '<br><span class="muted">' + esc(f.notes) + "</span>";
+        statusBox(filled ? "ok" : "warn", I(filled ? "checkCircle" : "warning", 16) + " <span>" + html + "</span>");
+        UI.toast(filled ? (several ? "Recto et verso lus : formulaire pré-rempli" : "Carte grise lue : formulaire pré-rempli") : "Aucune information lisible sur la photo", filled ? "success" : "info");
+        if (!touch && !missingFace && filled) (missing.length ? form[missing[0]] : form.value).focus();
+      }
+
+      /* ---- Événements ---- */
+      ["recto", "verso"].forEach(function (side) {
+        var el = slots[side];
+        el.querySelectorAll('input[type="file"]').forEach(function (inp) {
+          inp.addEventListener("change", function () {
+            var files = Array.prototype.slice.call(inp.files || []);
+            inp.value = "";
+            place(files, side);
+          });
+        });
+        el.addEventListener("click", function (e) {
+          var t = e.target.closest ? e.target.closest("[data-zoom],[data-remove]") : null;
+          if (!t) return;
+          var face = draft.faces[side];
+          if (t.hasAttribute("data-remove")) return removeFace(side);
+          if (face) UI.modal({ title: "Carte grise · " + FACES[side].label, body: '<img class="photo-full" src="' + face.big + '" alt="' + FACES[side].label + ' de la carte grise" />' });
+        });
+        el.addEventListener("dragover", function (e) { e.preventDefault(); el.classList.add("is-drag"); });
+        el.addEventListener("dragleave", function (e) { if (!el.contains(e.relatedTarget)) el.classList.remove("is-drag"); });
+      });
+      card.addEventListener("dragover", function (e) { e.preventDefault(); card.classList.add("is-drag"); });
+      card.addEventListener("dragleave", function (e) { if (!card.contains(e.relatedTarget)) card.classList.remove("is-drag"); });
+      card.addEventListener("drop", function (e) {
+        e.preventDefault();
+        card.classList.remove("is-drag");
+        var target = e.target.closest ? e.target.closest(".face-slot") : null;
+        card.querySelectorAll(".face-slot.is-drag").forEach(function (x) { x.classList.remove("is-drag"); });
+        place(e.dataTransfer && e.dataTransfer.files, target ? target.getAttribute("data-face") : null);
+      });
+      form.querySelectorAll(".input, .select").forEach(function (el) {
+        function mine() { el.dataset.user = "1"; el.classList.remove("is-filled"); el.closest(".field").classList.remove("has-error"); }
+        el.addEventListener("input", mine);
+        el.addEventListener("change", mine);
+      });
+      // En quittant l'écran, la lecture en cours est arrêtée
+      window.addEventListener("hashchange", stopReading, { once: true });
 
       form.addEventListener("submit", function (e) {
         e.preventDefault();
+        if (draft.busy) return UI.toast("Un instant : la photo est en cours de préparation.", "info");
         var d = { brand: form.brand.value.trim(), model: form.model.value.trim(), year: +form.year.value, plate: form.plate.value.trim().toUpperCase(),
           vin: form.vin.value.trim().toUpperCase(), power: +form.power.value, fuel: form.fuel.value, usage: form.usage.value, value: +form.value.value };
         var errors = [];
@@ -572,10 +727,12 @@
           form.plate.closest(".field").classList.add("has-error");
           return UI.toast("Un véhicule avec cette immatriculation existe déjà.", "error");
         }
-        if (draft.thumb) { d.docPhoto = draft.thumb; d.ocr = draft.source; }
+        stopReading();
+        var fr = draft.faces.recto, bk = draft.faces.verso;
+        if (fr || bk) { d.docPhoto = fr ? fr.thumb : null; d.docPhotoBack = bk ? bk.thumb : null; d.ocr = draft.source; }
         var btn = form.querySelector("[type=submit]");
         busy(btn, true, spin("Enregistrement…"));
-        DB.addVehicle(d).then(function (v) {
+        DB.addVehicle(d, { recto: fr ? fr.blob : null, verso: bk ? bk.blob : null }).then(function (v) {
           UI.toast("Véhicule enregistré ✅ Choisissez votre formule.", "success");
           wiz = newWiz(); wiz.vehicleId = v.id; wiz.step = 1; nav("#quote");
         }, function (er) { busy(btn, false); fail(er); });
@@ -590,7 +747,7 @@
     var vehicles = DB.vehicles();
     if (!vehicles.length) {
       return shell({ title: "Devis", active: "quote", content:
-        emptyState("car", "Ajoutez d'abord un véhicule", "Photographiez votre carte grise : le formulaire se remplit tout seul.", "#vehicle-add", "Ajouter un véhicule") });
+        emptyState("car", "Ajoutez d'abord un véhicule", "Photographiez le recto et le verso de votre carte grise : le formulaire se remplit tout seul.", "#vehicle-add", "Ajouter un véhicule") });
     }
     if (!wiz.vehicleId || !DB.vehicle(wiz.vehicleId)) { wiz.vehicleId = vehicles[0].id; wiz.step = Math.min(wiz.step, 1); }
     if (wiz.step === 3 && !wiz.offer) wiz.step = 2;
@@ -1222,7 +1379,7 @@
     if (/renouvel/.test(t)) return { text: "Vous êtes prévenu 30, 15, 7 et 1 jour avant l'échéance. Le renouvellement se fait en un clic depuis le contrat, sans perdre de jours de couverture.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
     if (/parrain|filleul|code|cashback/.test(t)) return { text: "Partagez votre code de parrainage : vous gagnez 2 500 FCFA de cashback par filleul inscrit, et une réduction tous les 2 filleuls.", actions: [{ href: "#referral", label: "Parrainage" }] };
     if (/attestation|pdf|document|qr/.test(t)) return { text: "Votre attestation PDF (avec QR code de vérification) se télécharge depuis la page de chaque contrat. Vous pouvez aussi l'envoyer sur WhatsApp.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
-    if (/carte grise|scanner|photo|véhicule|vehicule/.test(t)) return { text: "Pour ajouter un véhicule, prenez en photo votre carte grise : l'IA lit le document et remplit le formulaire. Vous vérifiez puis enregistrez.", actions: [{ href: "#vehicle-add", label: "Ajouter un véhicule" }] };
+    if (/carte grise|scanner|photo|véhicule|vehicule/.test(t)) return { text: "Pour ajouter un véhicule, prenez en photo le recto et le verso de votre carte grise : l'IA lit les deux faces et remplit le formulaire. Vous vérifiez puis enregistrez.", actions: [{ href: "#vehicle-add", label: "Ajouter un véhicule" }] };
     if (/bonjour|salut|hello|bonsoir|^hi\b/.test(t)) return { text: "Bonjour 👋 Je peux vous aider à choisir une formule, faire un devis, déclarer un sinistre ou comprendre vos garanties.", actions: [] };
     return { text: "Je peux vous aider sur les formules, les tarifs, le paiement, les sinistres, le renouvellement et le parrainage. Reformulez votre question avec l'un de ces mots, ou contactez le support sur WhatsApp.", actions: [{ href: "#quote", label: "Faire un devis" }] };
   }

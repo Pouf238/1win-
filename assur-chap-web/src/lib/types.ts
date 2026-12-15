@@ -30,7 +30,8 @@ export interface Vehicle {
   fuel: string;
   value: number; // valeur du véhicule (FCFA)
   usage: Usage;
-  registrationDocUrl?: string; // carte grise (Storage)
+  registrationDocUrl?: string; // carte grise, recto (Storage)
+  registrationDocBackUrl?: string; // carte grise, verso (Storage)
   createdAt: string;
 }
 

@@ -147,6 +147,24 @@ export const Icon = {
       <path d="M6 6l12 12M18 6L6 18" />
     </svg>
   ),
+  camera: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 8a2 2 0 012-2h1.5l1-2h5l1 2H20a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2V8z" />
+      <circle cx="12" cy="13" r="3.2" />
+    </svg>
+  ),
+  image: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="M21 16l-5-5-8 8" />
+    </svg>
+  ),
+  upload: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M12 16V5m-4 4l4-4 4 4M5 19h14" />
+    </svg>
+  ),
   bolt: (p: P) => (
     <svg {...base(p)}>
       <path d="M13 3L4 14h6l-1 7 9-11h-6z" />

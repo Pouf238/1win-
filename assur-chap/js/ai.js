@@ -45,8 +45,13 @@
     if (/essence|petrol|super|plomb|^es$/.test(s)) return "Essence";
     return null;
   }
-  function cleanCard(raw) {
+  var CARD_FIELDS = ["brand", "model", "year", "plate", "vin", "power", "fuel", "usage", "owner"];
+  var SIDE_NAME = { recto: "recto", verso: "verso" };
+
+  // sides : faces envoyées, dans l'ordre des images (["recto"], ["verso"], ["recto", "verso"])
+  function cleanCard(raw, sides) {
     raw = raw && typeof raw === "object" ? raw : {};
+    sides = sides && sides.length ? sides : ["recto"];
     var str = function (v) { var s = String(v == null ? "" : v).trim(); return s && s.toLowerCase() !== "null" ? s.slice(0, 60) : null; };
     var int = function (v) { var n = parseInt(String(v == null ? "" : v).replace(/[^0-9]/g, ""), 10); return isFinite(n) && n > 0 ? n : null; };
     var year = int(raw.year), maxYear = new Date().getFullYear() + 1;
@@ -55,8 +60,17 @@
     var usage = String(raw.usage || "").toLowerCase();
     var brand = str(raw.brand);
     if (brand && brand === brand.toUpperCase() && brand.length > 3) brand = brand.charAt(0) + brand.slice(1).toLowerCase();
+    var isCard = raw.isRegistrationCard !== false;
+    // Faces qui ne montrent pas une carte grise (numéros d'image 1, 2… -> "recto"/"verso")
+    var notCard = [];
+    (Array.isArray(raw.notCardImages) ? raw.notCardImages : []).forEach(function (n) {
+      var side = sides[(parseInt(n, 10) || 0) - 1];
+      if (side && notCard.indexOf(side) < 0) notCard.push(side);
+    });
+    if (!isCard) notCard = sides.slice();
     return {
-      isCard: raw.isRegistrationCard !== false,
+      isCard: isCard && notCard.length < sides.length,
+      notCard: notCard,
       brand: brand, model: str(raw.model),
       year: year && year >= 1950 && year <= maxYear ? year : null,
       plate: str(raw.plate) ? str(raw.plate).toUpperCase() : null,
@@ -68,41 +82,84 @@
       notes: str(raw.notes)
     };
   }
+  // Réunit les lectures faites face par face (quand la vue n'accepte qu'une image par appel)
+  function mergeCards(list) {
+    var out = { isCard: false, notCard: [], notes: null };
+    var notes = [];
+    list.forEach(function (r) {
+      if (r.isCard) out.isCard = true;
+      r.notCard.forEach(function (s) { if (out.notCard.indexOf(s) < 0) out.notCard.push(s); });
+      CARD_FIELDS.forEach(function (k) { if (out[k] == null && r[k] != null) out[k] = r[k]; });
+      if (r.notes) notes.push(r.notes);
+    });
+    CARD_FIELDS.forEach(function (k) { if (out[k] === undefined) out[k] = null; });
+    out.notes = notes.join(" · ") || null;
+    return out;
+  }
 
-  var CARD_PROMPT = [
-    "Tu lis la photo d'une carte grise (certificat d'immatriculation) d'un véhicule, délivrée dans un pays d'Afrique francophone (Côte d'Ivoire, Sénégal, Cameroun, Mali, Burkina Faso, Bénin, Togo, Guinée, Niger, Gabon, Congo…) ou en France.",
-    "Réponds UNIQUEMENT avec un objet JSON de cette forme (types indiqués) :",
-    '{"isRegistrationCard": boolean, "brand": string|null, "model": string|null, "year": number|null, "plate": string|null, "vin": string|null, "fiscalPower": number|null, "fuel": "Essence"|"Diesel"|"Hybride"|"Électrique"|null, "usage": "personnel"|"professionnel"|null, "ownerName": string|null, "notes": string}',
-    "Règles :",
-    "- brand : la marque (champ D.1 ou « Marque »), écrite avec une majuscule initiale (« Toyota », pas « TOYOTA »).",
-    "- model : la dénomination commerciale, le modèle ou le type (champ D.3, « Type », « Modèle »).",
-    "- year : l'année de première mise en circulation (champ B ou « Date de 1re mise en circulation »).",
-    "- plate : le numéro d'immatriculation (champ A) tel qu'il est écrit.",
-    "- vin : le numéro d'identification, de série ou de châssis (champ E), en général 17 caractères.",
-    "- fiscalPower : la puissance fiscale en CV (champ P.6 ou « Puissance fiscale »), nombre entier.",
-    "- fuel : ES = Essence ; GO, GAZOLE, GASOIL = Diesel ; EH, EE = Hybride ; EL = Électrique.",
-    "- usage : « professionnel » si la carte indique un usage commercial, taxi, transport public ou de marchandises ; « personnel » si elle indique un usage privé ; sinon null.",
-    "- ownerName : le nom du titulaire.",
-    "- Mets null pour tout champ illisible ou absent. N'invente jamais une valeur.",
-    "- Si l'image n'est pas une carte grise, réponds avec isRegistrationCard à false et décris en quelques mots ce qu'elle montre dans notes.",
-    "- notes : une courte remarque utile en français (ex. « photo floue », « seul le verso est visible »), sinon une chaîne vide."
-  ].join("\n");
+  function cardPrompt(sides) {
+    var head = sides.length > 1 ? [
+      "Tu lis les " + sides.length + " photos d'une même carte grise (certificat d'immatriculation) d'un véhicule, délivrée dans un pays d'Afrique francophone (Côte d'Ivoire, Sénégal, Cameroun, Mali, Burkina Faso, Bénin, Togo, Guinée, Niger, Gabon, Congo…) ou en France.",
+      sides.map(function (s, i) { return "Image " + (i + 1) + " : le " + SIDE_NAME[s] + " de la carte grise."; }).join("\n"),
+      "Les informations sont réparties sur les deux faces : combine-les pour donner un seul résultat. Les faces ont pu être inversées : prends chaque information là où elle se trouve. Si une même information diffère d'une face à l'autre, garde la plus lisible et signale-le dans notes."
+    ] : [
+      "Tu lis la photo d'une face (le " + SIDE_NAME[sides[0]] + ") d'une carte grise (certificat d'immatriculation) d'un véhicule, délivrée dans un pays d'Afrique francophone (Côte d'Ivoire, Sénégal, Cameroun, Mali, Burkina Faso, Bénin, Togo, Guinée, Niger, Gabon, Congo…) ou en France.",
+      "L'autre face n'est pas fournie : ne remplis que ce qui est lisible sur cette photo."
+    ];
+    return head.concat([
+      "Réponds UNIQUEMENT avec un objet JSON de cette forme (types indiqués) :",
+      '{"isRegistrationCard": boolean, "notCardImages": number[], "brand": string|null, "model": string|null, "year": number|null, "plate": string|null, "vin": string|null, "fiscalPower": number|null, "fuel": "Essence"|"Diesel"|"Hybride"|"Électrique"|null, "usage": "personnel"|"professionnel"|null, "ownerName": string|null, "notes": string}',
+      "Règles :",
+      "- isRegistrationCard : true si au moins une image montre une carte grise (recto ou verso).",
+      "- notCardImages : les numéros des images (1, 2…) qui ne montrent PAS une carte grise ; [] si toutes en montrent une.",
+      "- brand : la marque (champ D.1 ou « Marque »), écrite avec une majuscule initiale (« Toyota », pas « TOYOTA »).",
+      "- model : la dénomination commerciale, le modèle ou le type (champ D.3, « Type », « Modèle »).",
+      "- year : l'année de première mise en circulation (champ B ou « Date de 1re mise en circulation »).",
+      "- plate : le numéro d'immatriculation (champ A) tel qu'il est écrit.",
+      "- vin : le numéro d'identification, de série ou de châssis (champ E), en général 17 caractères.",
+      "- fiscalPower : la puissance fiscale en CV (champ P.6 ou « Puissance fiscale »), nombre entier.",
+      "- fuel : ES = Essence ; GO, GAZOLE, GASOIL = Diesel ; EH, EE = Hybride ; EL = Électrique.",
+      "- usage : « professionnel » si la carte indique un usage commercial, taxi, transport public ou de marchandises ; « personnel » si elle indique un usage privé ; sinon null.",
+      "- ownerName : le nom du titulaire.",
+      "- Mets null pour tout champ illisible ou absent. N'invente jamais une valeur.",
+      "- Si aucune image n'est une carte grise, mets isRegistrationCard à false et décris en quelques mots ce qu'elles montrent dans notes.",
+      "- notes : une courte remarque utile en français (ex. « verso flou », « reflet sur le numéro de châssis »), sinon une chaîne vide."
+    ]).join("\n");
+  }
 
-  // Lit une carte grise -> { fields: {...} | null, source: "claude"|"server"|"none" }
-  function readVehicleCard(image) {
+  // Lit une carte grise à partir de ses faces.
+  // faces : [{ side: "recto"|"verso", blob }] (ou un Blob seul = recto) ; opts.signal pour annuler.
+  // -> { fields: {...} | null, source: "claude"|"server"|"none", sides: [...] }
+  function readVehicleCard(faces, opts) {
+    opts = opts || {};
+    if (!Array.isArray(faces)) faces = [{ side: "recto", blob: faces }];
+    faces = faces.filter(function (f) { return f && f.blob; }).slice(0, 2);
+    var sides = faces.map(function (f) { return f.side === "verso" ? "verso" : "recto"; });
+    if (!faces.length) return Promise.resolve({ fields: null, source: "none", sides: sides });
     return imageAI().then(function (ai) {
       if (ai) {
-        return ai.sample.json(CARD_PROMPT, { images: [image], modelTier: "default" })
-          .then(function (raw) { return { fields: cleanCard(raw), source: "claude" }; }, fail);
+        var ask = function (idx) {
+          var s = idx.map(function (i) { return sides[i]; });
+          var o = { images: idx.map(function (i) { return faces[i].blob; }), modelTier: "default" };
+          if (opts.signal) o.signal = opts.signal;
+          return ai.sample.json(cardPrompt(s), o).then(function (raw) { return cleanCard(raw, s); }, fail);
+        };
+        var all = faces.map(function (f, i) { return i; });
+        // Les deux faces dans le même appel si la vue le permet, sinon une face après l'autre
+        var read = (ai.limits.maxCount || 1) >= faces.length ? ask(all) :
+          all.reduce(function (p, i) {
+            return p.then(function (list) { return ask([i]).then(function (r) { return list.concat([r]); }); });
+          }, Promise.resolve([])).then(mergeCards);
+        return read.then(function (fields) { return { fields: fields, source: "claude", sides: sides }; });
       }
       var DB = global.DB;
       if (DB && DB.mode === "supabase" && DB.ocrVehicleCard) {
-        return DB.ocrVehicleCard(image).then(function (r) {
-          if (!r || r.simulated) return { fields: null, source: "none" };
-          return { fields: cleanCard(r), source: "server" };
+        return DB.ocrVehicleCard(faces).then(function (r) {
+          if (!r || r.simulated) return { fields: null, source: "none", sides: sides };
+          return { fields: cleanCard(r, sides), source: "server", sides: sides };
         });
       }
-      return { fields: null, source: "none" };
+      return { fields: null, source: "none", sides: sides };
     });
   }
 
@@ -153,7 +210,7 @@
       "Ton : chaleureux, clair, concis. Réponds dans la langue de l'utilisateur (français par défaut). 6 phrases maximum, en texte simple, sans Markdown ni astérisques.",
       "Connaissances : 3 formules — Tiers (responsabilité civile), Tiers Étendu (vol, incendie, bris de glace, assistance 24/7), Tous Risques (dommages tous accidents, catastrophes naturelles, véhicule de remplacement).",
       "Durées 1, 3, 6 ou 12 mois. Paiement Orange Money, MTN MoMo, Moov Money, Wave, Visa, Mastercard. Le prix dépend de la valeur, de la puissance fiscale, de l'usage et de l'âge du véhicule et de l'assureur (6 partenaires comparés).",
-      "Souscription : ajouter le véhicule (photo de la carte grise lue par l'IA), comparer les offres, payer, recevoir l'attestation PDF avec QR code de vérification.",
+      "Souscription : ajouter le véhicule (photos du recto et du verso de la carte grise, lues par l'IA), comparer les offres, payer, recevoir l'attestation PDF avec QR code de vérification.",
       "Sinistre : décrire l'accident, ajouter photos/vidéos et le lieu, envoyer ; suivi en temps réel. Renouvellement en un clic depuis le contrat ; rappels avant l'échéance.",
       "Ne donne jamais de conseil juridique définitif ni de prix ferme : invite à faire un devis dans l'application.",
       "Données du client connecté (à utiliser pour répondre à ses questions personnelles) :",

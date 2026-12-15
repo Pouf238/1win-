@@ -5,7 +5,7 @@
 // ==========================================================================
 import { getStore } from "@/lib/store";
 import { daysUntil } from "@/lib/format";
-import type { AdminData, AgentStats, AuthResult, Backend, ChatMessage, ChatReply, MfaEnroll, NewClaim, NewVehicle, NotificationPrefs, OAuthProvider, StorageBucket, VehicleOcr } from "./types";
+import type { AdminData, AgentStats, AuthResult, Backend, CardPhotos, ChatMessage, ChatReply, MfaEnroll, NewClaim, NewVehicle, NotificationPrefs, OAuthProvider, StorageBucket, VehicleOcr } from "./types";
 import type { Offer, User, VerifyResult } from "@/lib/types";
 
 export const localBackend: Backend = {
@@ -129,10 +129,12 @@ export const localBackend: Backend = {
     return `${bucket}/demo/${Date.now()}-${file.name}`;
   },
 
-  // OCR simulé (mode démo) : échantillon plausible
-  async ocrVehicleDoc(_file: File): Promise<VehicleOcr> {
+  // OCR simulé (mode démo) : échantillon plausible ; le recto donne l'identité du véhicule, le verso les caractéristiques
+  async ocrVehicleDoc(photos: CardPhotos): Promise<VehicleOcr> {
     await new Promise((r) => setTimeout(r, 800));
-    return { brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", vin: "JTDBR32E720123456", power: 8, fuel: "essence", simulated: true };
+    const front = { brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI" };
+    const back = { vin: "JTDBR32E720123456", power: 8, fuel: "essence" };
+    return { ...(photos.recto ? front : {}), ...(photos.verso ? back : {}), isRegistrationCard: true, notCardImages: [], simulated: true };
   },
 
   // Assistant simulé (mode démo) : règles simples par mots-clés

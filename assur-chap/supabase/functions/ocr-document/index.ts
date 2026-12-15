@@ -1,9 +1,11 @@
 // ============================================================================
 // Edge Function : ocr-document
-// Extrait les informations d'une carte grise (ou pièce) à partir d'une image,
-// via l'API OpenAI Vision. Sans OPENAI_API_KEY -> mode simulation (échantillon).
-// Entrée  : { imageBase64, mimeType, docType? }
-// Sortie  : { simulated, fields: { brand, model, year, plate, vin, power, fuel } }
+// Extrait les informations d'une carte grise à partir de ses photos (recto et
+// verso), via l'API OpenAI Vision. Sans OPENAI_API_KEY -> mode simulation.
+// Entrée  : { images: [{ imageBase64, mimeType?, side?: "recto"|"verso" }] (2 max), docType? }
+//           (ancien format accepté : { imageBase64, mimeType } = une seule face)
+// Sortie  : { simulated, fields: { brand, model, year, plate, vin, power, fuel, usage,
+//             ownerName, isRegistrationCard, notCardImages, notes } }
 // ============================================================================
 import { handleOptions, json } from "../_shared/cors.ts";
 import { getUser } from "../_shared/supabase.ts";
@@ -11,15 +13,25 @@ import { getUser } from "../_shared/supabase.ts";
 const OPENAI_API = "https://api.openai.com/v1/chat/completions";
 
 const FUELS = ["essence", "diesel", "hybride", "electrique"];
+const MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_BASE64 = 8_000_000; // ~6 Mo par photo
+const SIDE_LABEL: Record<string, string> = { recto: "le recto (face avant)", verso: "le verso (face arrière)" };
 
 function normalizeFuel(v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
-  const s = v.toLowerCase().replace("é", "e").replace("è", "e");
-  if (s.includes("diesel") || s.includes("gasoil") || s.includes("gazole")) return "diesel";
-  if (s.includes("hybri")) return "hybride";
-  if (s.includes("electr")) return "electrique";
-  if (s.includes("essence") || s.includes("petrol") || s.includes("super")) return "essence";
+  const s = v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (s.includes("diesel") || s.includes("gasoil") || s.includes("gazole") || s === "go") return "diesel";
+  if (s.includes("hybri") || s === "eh" || s === "ee") return "hybride";
+  if (s.includes("electr") || s === "el") return "electrique";
+  if (s.includes("essence") || s.includes("petrol") || s.includes("super") || s === "es") return "essence";
   return FUELS.includes(s) ? s : undefined;
+}
+
+function normalizeUsage(v: unknown): string | undefined {
+  const s = String(v ?? "").toLowerCase();
+  if (s.startsWith("pro")) return "professionnel";
+  if (s.startsWith("perso")) return "personnel";
+  return undefined;
 }
 
 interface OcrFields {
@@ -30,28 +42,59 @@ interface OcrFields {
   vin?: string;
   power?: number;
   fuel?: string;
+  usage?: string;
+  ownerName?: string;
+  isRegistrationCard: boolean;
+  notCardImages: number[];
+  notes?: string;
 }
 
-function clean(raw: Record<string, unknown>): OcrFields {
+interface InImage {
+  imageBase64?: unknown;
+  mimeType?: unknown;
+  side?: unknown;
+}
+
+function clean(raw: Record<string, unknown>, count: number): OcrFields {
   const num = (v: unknown) => {
     const n = Number(String(v ?? "").replace(/[^0-9]/g, ""));
     return Number.isFinite(n) && n > 0 ? n : undefined;
   };
   const str = (v: unknown) => {
     const s = String(v ?? "").trim();
-    return s && s.toLowerCase() !== "null" ? s : undefined;
+    return s && s.toLowerCase() !== "null" ? s.slice(0, 80) : undefined;
   };
   const year = num(raw.year);
+  const power = num(raw.fiscalPower ?? raw.power);
+  const notCard = Array.isArray(raw.notCardImages)
+    ? [...new Set(raw.notCardImages.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= count))]
+    : [];
   return {
     brand: str(raw.brand),
     model: str(raw.model),
     year: year && year >= 1950 && year <= new Date().getFullYear() + 1 ? year : undefined,
-    plate: str(raw.plate),
-    vin: str(raw.vin),
-    power: num(raw.fiscalPower ?? raw.power),
+    plate: str(raw.plate)?.toUpperCase(),
+    vin: str(raw.vin)?.replace(/[\s-]/g, "").toUpperCase(),
+    power: power && power <= 60 ? power : undefined,
     fuel: normalizeFuel(raw.fuel),
+    usage: normalizeUsage(raw.usage),
+    ownerName: str(raw.ownerName),
+    isRegistrationCard: raw.isRegistrationCard !== false,
+    notCardImages: notCard,
+    notes: str(raw.notes),
   };
 }
+
+const SYSTEM_PROMPT =
+  "Tu es un moteur OCR spécialisé dans les cartes grises (certificats d'immatriculation) d'Afrique francophone et de France. " +
+  "On te donne une ou deux photos de la même carte grise : le recto et le verso. Les informations sont réparties sur les deux faces : " +
+  "combine-les en un seul résultat ; les faces ont pu être inversées, prends chaque information là où elle se trouve. " +
+  "Réponds UNIQUEMENT en JSON avec les clés exactes : isRegistrationCard (booléen : au moins une photo montre une carte grise), " +
+  "notCardImages (numéros des photos 1, 2… qui ne montrent PAS une carte grise, [] sinon), brand (marque), model (modèle ou type), " +
+  "year (année de première mise en circulation, entier), plate (immatriculation), vin (numéro de châssis), " +
+  "fiscalPower (puissance fiscale en CV, entier), fuel (un de : essence, diesel, hybride, electrique), " +
+  "usage (personnel ou professionnel, sinon null), ownerName (titulaire), notes (courte remarque en français, ex. « verso flou »). " +
+  "Mets null si une information est absente ou illisible. N'invente jamais une valeur.";
 
 Deno.serve(async (req) => {
   const pre = handleOptions(req);
@@ -60,8 +103,24 @@ Deno.serve(async (req) => {
     const user = await getUser(req.headers.get("Authorization"));
     if (!user) return json({ error: "Non authentifié" }, 401);
 
-    const { imageBase64, mimeType } = await req.json();
-    if (!imageBase64) return json({ error: "Image manquante" }, 400);
+    const body = await req.json();
+    // Nouveau format (recto + verso) ou ancien format (une seule image)
+    const list: InImage[] = Array.isArray(body?.images) && body.images.length
+      ? body.images
+      : body?.imageBase64 ? [{ imageBase64: body.imageBase64, mimeType: body.mimeType, side: "recto" }] : [];
+    const images = list
+      .filter((i) => i && typeof i.imageBase64 === "string" && i.imageBase64.length > 0)
+      .slice(0, 2)
+      .map((i) => ({
+        imageBase64: i.imageBase64 as string,
+        mimeType: typeof i.mimeType === "string" ? i.mimeType : "image/jpeg",
+        side: i.side === "verso" ? "verso" : "recto",
+      }));
+    if (!images.length) return json({ error: "Image manquante" }, 400);
+    for (const img of images) {
+      if (img.imageBase64.length > MAX_BASE64) return json({ error: "Photo trop lourde (6 Mo maximum par face)" }, 413);
+      if (!MIME_TYPES.includes(img.mimeType)) return json({ error: "Format de photo non pris en charge (JPEG, PNG ou WebP)" }, 415);
+    }
 
     const apiKey = Deno.env.get("OPENAI_API_KEY");
 
@@ -69,33 +128,34 @@ Deno.serve(async (req) => {
     if (!apiKey) {
       return json({
         simulated: true,
-        fields: { brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", vin: "JTDBR32E720123456", power: 8, fuel: "essence" },
+        fields: {
+          brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", vin: "JTDBR32E720123456", power: 8, fuel: "essence",
+          isRegistrationCard: true, notCardImages: [],
+        },
         message: "OPENAI_API_KEY non configurée — extraction simulée.",
       });
     }
 
-    const dataUrl = `data:${mimeType ?? "image/jpeg"};base64,${imageBase64}`;
+    const intro = images.length > 1
+      ? `Voici ${images.length} photos de la même carte grise : ` +
+        images.map((img, k) => `photo ${k + 1} = ${SIDE_LABEL[img.side]}`).join(", ") +
+        ". Combine les informations des deux faces."
+      : `Voici une seule face de la carte grise : ${SIDE_LABEL[images[0].side]}. Ne remplis que ce qui est lisible sur cette photo.`;
+
     const res = await fetch(OPENAI_API, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: "gpt-4o-mini",
-        max_tokens: 500,
+        max_tokens: 600,
         response_format: { type: "json_object" },
         messages: [
-          {
-            role: "system",
-            content:
-              "Tu es un moteur OCR spécialisé dans les cartes grises (certificats d'immatriculation) d'Afrique de l'Ouest. " +
-              "Réponds UNIQUEMENT en JSON avec les clés exactes : brand (marque), model (modèle), year (année, entier), " +
-              "plate (immatriculation), vin (numéro de châssis), fiscalPower (puissance fiscale en CV, entier), " +
-              "fuel (un de: essence, diesel, hybride, electrique). Mets null si une information est absente ou illisible.",
-          },
+          { role: "system", content: SYSTEM_PROMPT },
           {
             role: "user",
             content: [
-              { type: "text", text: "Extrais les informations de ce document." },
-              { type: "image_url", image_url: { url: dataUrl } },
+              { type: "text", text: intro },
+              ...images.map((img) => ({ type: "image_url", image_url: { url: `data:${img.mimeType};base64,${img.imageBase64}` } })),
             ],
           },
         ],
@@ -113,7 +173,7 @@ Deno.serve(async (req) => {
     } catch {
       parsed = {};
     }
-    return json({ simulated: false, fields: clean(parsed) });
+    return json({ simulated: false, fields: clean(parsed, images.length) });
   } catch (e) {
     return json({ error: String(e) }, 500);
   }

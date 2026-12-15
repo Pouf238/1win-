@@ -20,7 +20,7 @@ import {
   type UserRow,
   type VehicleRow,
 } from "@/lib/supabase/rows";
-import type { AdminData, AgentStats, AuthResult, Backend, ChatMessage, ChatReply, MfaEnroll, NewClaim, NewVehicle, NotificationPrefs, OAuthProvider, StorageBucket, VehicleOcr } from "./types";
+import type { AdminData, AgentStats, AuthResult, Backend, CardPhotos, CardSide, ChatMessage, ChatReply, MfaEnroll, NewClaim, NewVehicle, NotificationPrefs, OAuthProvider, StorageBucket, VehicleOcr } from "./types";
 import type { AdminStats, Contract, Offer, User, VerifyResult } from "@/lib/types";
 
 let companiesCache: CompanyRow[] = [];
@@ -228,6 +228,8 @@ export const supabaseBackend: Backend = {
       value: d.value,
       usage: d.usage,
       registration_doc_url: d.registrationDocUrl ?? null,
+      // colonne ajoutée par la migration 0010 : envoyée seulement quand il y a un verso
+      ...(d.registrationDocBackUrl ? { registration_doc_back_url: d.registrationDocBackUrl } : {}),
     };
     const { data, error } = await sb().from("vehicles").insert(row).select().single();
     if (error) throw new Error(error.message);
@@ -357,11 +359,21 @@ export const supabaseBackend: Backend = {
   },
 
   // --- OCR / IA ---
-  async ocrVehicleDoc(file: File): Promise<VehicleOcr> {
-    const { base64, mimeType } = await fileToBase64(file);
+  async ocrVehicleDoc(photos: CardPhotos): Promise<VehicleOcr> {
+    const sides = (["recto", "verso"] as CardSide[]).filter((s) => photos[s]);
+    if (!sides.length) throw new Error("Ajoutez une photo de la carte grise.");
+    const images = await Promise.all(
+      sides.map(async (side) => {
+        const { base64, mimeType } = await fileToBase64(photos[side] as File);
+        return { side, imageBase64: base64, mimeType };
+      }),
+    );
+    // imageBase64/mimeType : compatibilité avec une ancienne fonction qui ne lit qu'une image
     const res = await callFn<{ error?: string; simulated?: boolean; fields?: VehicleOcr }>("ocr-document", {
-      imageBase64: base64,
-      mimeType,
+      images,
+      imageBase64: images[0].imageBase64,
+      mimeType: images[0].mimeType,
+      docType: "carte_grise",
     });
     if (res.error) throw new Error(res.error);
     return { ...(res.fields ?? {}), simulated: res.simulated };

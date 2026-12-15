@@ -15,6 +15,7 @@
   white-space: nowrap; text-decoration: none;
 }
 .btn:hover { text-decoration: none; }
+.btn > .ic { flex-shrink: 0; }
 .btn:active { transform: translateY(1px) scale(.995); }
 .btn[disabled], .btn.is-loading { opacity: .6; pointer-events: none; }
 /* subtle top sheen on filled buttons */

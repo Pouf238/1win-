@@ -60,7 +60,7 @@ automatique quand Supabase n'est pas configuré.
 1. **Installer & builder** : `npm install` puis `npm run build` n'ont **pas pu
    être exécutés ici** (registre npm bloqué par la politique réseau de
    l'environnement). À lancer en local — voir « Tests » ci-dessous.
-2. **Déployer le backend Supabase** : appliquer les migrations `0001→0009` et
+2. **Déployer le backend Supabase** : appliquer les migrations `0001→0010` et
    déployer les Edge Functions + leurs secrets (non automatisable depuis ce dépôt).
 3. ~~Auth SSR par cookies~~ ✅ **Fait** : `@supabase/ssr` + middleware
    (`src/middleware.ts`). Voir `AUTH_SSR.md`.
@@ -78,7 +78,10 @@ automatique quand Supabase n'est pas configuré.
 8. **États chargement/erreur** : ✅ ajoutés aux pages de données (dashboard,
    véhicules, contrats, sinistres, paiements, admin).
 9. **OCR carte grise** : ✅ **Fait** — Edge Function `ocr-document` (OpenAI Vision)
-   + `Backend.ocrVehicleDoc()` ; analyse auto à l'ajout véhicule (pré-remplissage).
+   + `Backend.ocrVehicleDoc({ recto, verso })` ; analyse auto à l'ajout véhicule
+   (pré-remplissage). Les **deux faces** de la carte grise sont lues ensemble
+   (photo ou appareil photo), les deux photos sont conservées
+   (`registration_doc_url` + `registration_doc_back_url`, migration `0010`).
    Mode simulé sans `OPENAI_API_KEY`.
 10. **Assistant IA (chat)** : ✅ **Fait** — Edge Function `ai-assistant` (OpenAI) +
     `Backend.chat()` + page `/app/assistant` (FR/EN, suggestions). Mode simulé

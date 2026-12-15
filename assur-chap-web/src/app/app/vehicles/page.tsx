@@ -1,15 +1,18 @@
 "use client";
 // ==========================================================================
 // Amas Assurances — Gestion des véhicules
+// Carte grise : photos du recto et du verso, lues ensemble par l'IA.
 // ==========================================================================
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icons";
 import { Modal } from "@/components/ui";
 import { VehicleCard } from "@/components/cards";
 import { Loading, ErrorState } from "@/components/Loading";
 import { useToast } from "@/components/Toast";
 import { getBackend } from "@/lib/backend";
+import type { CardPhotos, CardSide } from "@/lib/backend/types";
+import { shrinkPhoto, UNREADABLE_IMAGE } from "@/lib/image";
 import type { Usage, Vehicle } from "@/lib/types";
 
 const FUEL_LABEL: Record<string, string> = {
@@ -30,40 +33,154 @@ const EMPTY = {
   value: 5000000,
   usage: "personnel" as Usage,
 };
+type FormState = typeof EMPTY;
+
+const SIDES: { side: CardSide; label: string }[] = [
+  { side: "recto", label: "Recto" },
+  { side: "verso", label: "Verso" },
+];
+const OTHER: Record<CardSide, CardSide> = { recto: "verso", verso: "recto" };
+
+type ScanStatus = { kind: "pending" | "ok" | "warn" | "info"; text: string } | null;
 
 export default function VehiclesPage() {
   const { toast } = useToast();
   const router = useRouter();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY);
-  const [docFile, setDocFile] = useState<File | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY);
+  const [docs, setDocs] = useState<CardPhotos>({});
+  const [previews, setPreviews] = useState<Partial<Record<CardSide, string>>>({});
+  const [warn, setWarn] = useState<CardSide[]>([]);
+  const [scan, setScan] = useState<ScanStatus>(null);
+  const [touch, setTouch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const seqRef = useRef(0); // ignore les lectures dépassées
+  const touchedRef = useRef<Set<string>>(new Set()); // champs saisis à la main : l'IA ne les écrase pas
+  // Dernier état connu (les photos sont préparées en asynchrone : évite d'écraser une face ajoutée entre-temps)
+  const docsRef = useRef(docs);
+  docsRef.current = docs;
+  const previewsRef = useRef(previews);
+  previewsRef.current = previews;
 
-  async function analyze(file: File) {
-    setDocFile(file);
+  function setPhotos(d: CardPhotos, p: Partial<Record<CardSide, string>>) {
+    docsRef.current = d;
+    previewsRef.current = p;
+    setDocs(d);
+    setPreviews(p);
+  }
+
+  useEffect(() => {
+    setTouch(typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches);
+    return () => {
+      Object.values(previewsRef.current).forEach((u) => u && URL.revokeObjectURL(u));
+    };
+  }, []);
+
+  // Lit les faces présentes, ensemble, et remplit les champs que l'utilisateur n'a pas modifiés
+  async function analyze(photos: CardPhotos) {
+    const sides = SIDES.map((s) => s.side).filter((s) => photos[s]);
+    if (!sides.length) return;
+    const seq = ++seqRef.current;
+    const both = sides.length > 1;
     setAnalyzing(true);
+    setScan({ kind: "pending", text: both ? "Lecture du recto et du verso par l'IA…" : `Lecture du ${sides[0]} par l'IA…` });
     try {
-      const r = await getBackend().ocrVehicleDoc(file);
+      const r = await getBackend().ocrVehicleDoc(photos);
+      if (seq !== seqRef.current) return;
+      const bad = (r.notCardImages ?? []).map((n) => sides[n - 1]).filter(Boolean) as CardSide[];
+      if (r.isRegistrationCard === false) {
+        setWarn(sides);
+        setScan({ kind: "warn", text: `${both ? "Ces photos ne ressemblent" : "Cette photo ne ressemble"} pas à une carte grise. Reprenez la photo ${both ? "du recto et du verso" : "du " + sides[0]}.` });
+        return;
+      }
+      setWarn(bad);
+      const t = touchedRef.current;
+      const keep = <K extends keyof FormState>(k: K, v: FormState[K] | undefined, cur: FormState[K]): FormState[K] =>
+        v !== undefined && v !== null && (v as unknown) !== "" && !t.has(k) ? v : cur;
       setForm((f) => ({
         ...f,
-        brand: r.brand ?? f.brand,
-        model: r.model ?? f.model,
-        year: r.year ?? f.year,
-        plate: r.plate ?? f.plate,
-        vin: r.vin ?? f.vin,
-        power: r.power ?? f.power,
-        fuel: r.fuel ? FUEL_LABEL[r.fuel] ?? f.fuel : f.fuel,
+        brand: keep("brand", r.brand, f.brand),
+        model: keep("model", r.model, f.model),
+        year: keep("year", r.year, f.year),
+        plate: keep("plate", r.plate, f.plate),
+        vin: keep("vin", r.vin, f.vin),
+        power: keep("power", r.power, f.power),
+        fuel: keep("fuel", r.fuel ? FUEL_LABEL[r.fuel] : undefined, f.fuel),
+        usage: keep("usage", r.usage, f.usage),
       }));
-      toast(r.simulated ? "Champs pré-remplis (OCR simulé — configurez OpenAI)" : "Carte grise analysée ✅", "ok");
+      const missing = !photos.recto ? "recto" : !photos.verso ? "verso" : null;
+      const parts = [
+        r.simulated ? "Champs pré-remplis (lecture simulée : configurez OpenAI sur le serveur)." : `Champs pré-remplis à partir ${both ? "du recto et du verso" : "du " + sides[0]} : vérifiez-les.`,
+      ];
+      if (bad.length) parts.push(`La photo du ${bad[0]} ne ressemble pas à une carte grise : reprenez-la.`);
+      else if (missing) parts.push(`Ajoutez maintenant le ${missing} : l'IA complétera et vérifiera les informations.`);
+      if (r.notes) parts.push(r.notes);
+      setScan({ kind: bad.length ? "warn" : "ok", text: parts.join(" ") });
+      toast(both ? "Recto et verso analysés ✅" : "Carte grise analysée ✅", "ok");
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Analyse impossible", "err");
+      if (seq !== seqRef.current) return;
+      setScan({ kind: "warn", text: (e instanceof Error ? e.message : "Analyse impossible") + " Vous pouvez remplir le formulaire à la main." });
     } finally {
-      setAnalyzing(false);
+      if (seq === seqRef.current) setAnalyzing(false);
     }
+  }
+
+  // Ajoute une ou deux photos : 2 photos d'un coup = la 1re sur la face choisie, la 2e sur l'autre
+  async function addPhotos(side: CardSide, files: File[]) {
+    const picked = files.filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+    if (!picked.length) {
+      if (files.length) toast("Ce fichier n'est pas une image. Choisissez une photo (JPEG, PNG…).", "err");
+      return;
+    }
+    if (picked.length > 2) toast("Seules 2 photos sont utilisées : le recto et le verso.", "info");
+    let imgs: File[];
+    try {
+      // 1600 px en JPEG : envoi rapide sur réseau mobile, lecture IA identique
+      imgs = await Promise.all(picked.slice(0, 2).map((f) => shrinkPhoto(f)));
+    } catch (e) {
+      setScan({ kind: "warn", text: e instanceof Error ? e.message : UNREADABLE_IMAGE });
+      return;
+    }
+    const cur = docsRef.current;
+    const next: CardPhotos = { ...cur, [side]: imgs[0] };
+    if (imgs[1]) next[OTHER[side]] = imgs[1];
+    const nextPrev = { ...previewsRef.current };
+    for (const { side: s } of SIDES) {
+      if (next[s] !== cur[s]) {
+        if (nextPrev[s]) URL.revokeObjectURL(nextPrev[s] as string);
+        nextPrev[s] = next[s] ? URL.createObjectURL(next[s] as File) : undefined;
+      }
+    }
+    setPhotos(next, nextPrev);
+    setWarn((w) => w.filter((s) => next[s] === cur[s]));
+    analyze(next);
+  }
+
+  function removePhoto(side: CardSide) {
+    seqRef.current++;
+    setAnalyzing(false);
+    const url = previewsRef.current[side];
+    if (url) URL.revokeObjectURL(url);
+    const d = { ...docsRef.current };
+    delete d[side];
+    setPhotos(d, { ...previewsRef.current, [side]: undefined });
+    setWarn((w) => w.filter((s) => s !== side));
+    setScan({ kind: "info", text: `Photo du ${side} retirée. Les champs déjà remplis restent modifiables.` });
+  }
+
+  function resetDraft() {
+    seqRef.current++;
+    Object.values(previewsRef.current).forEach((u) => u && URL.revokeObjectURL(u));
+    setPhotos({}, {});
+    setWarn([]);
+    setScan(null);
+    setAnalyzing(false);
+    setForm(EMPTY);
+    touchedRef.current = new Set();
   }
 
   async function refresh() {
@@ -80,7 +197,8 @@ export default function VehiclesPage() {
     refresh();
   }, []);
 
-  function set<K extends keyof typeof EMPTY>(k: K, v: (typeof EMPTY)[K]) {
+  function set<K extends keyof FormState>(k: K, v: FormState[K]) {
+    touchedRef.current.add(k);
     setForm((f) => ({ ...f, [k]: v }));
   }
 
@@ -93,12 +211,12 @@ export default function VehiclesPage() {
     setBusy(true);
     try {
       const b = getBackend();
-      const registrationDocUrl = docFile ? await b.uploadFile("documents", docFile) : undefined;
-      await b.addVehicle({ ...form, registrationDocUrl });
+      const registrationDocUrl = docs.recto ? await b.uploadFile("documents", docs.recto) : undefined;
+      const registrationDocBackUrl = docs.verso ? await b.uploadFile("documents", docs.verso) : undefined;
+      await b.addVehicle({ ...form, registrationDocUrl, registrationDocBackUrl });
       toast("Véhicule ajouté 🚗", "ok");
       setOpen(false);
-      setForm(EMPTY);
-      setDocFile(null);
+      resetDraft();
       await refresh();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erreur lors de l'ajout", "err");
@@ -116,6 +234,12 @@ export default function VehiclesPage() {
       toast(err instanceof Error ? err.message : "Erreur lors de la suppression", "err");
     }
   }
+
+  const pickInput = (side: CardSide, camera: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    void addPhotos(side, camera ? files.slice(0, 1) : files);
+  };
 
   return (
     <div className="stack">
@@ -135,9 +259,9 @@ export default function VehiclesPage() {
             <Icon.sparkle size={20} />
           </span>
           <div>
-            <strong>OCR carte grise par IA</strong>
+            <strong>Carte grise lue par l&apos;IA</strong>
             <div className="soft" style={{ fontSize: ".88rem" }}>
-              Cliquez sur « Ajouter », joignez une photo de votre carte grise : l&apos;IA pré-remplit automatiquement les champs.
+              Cliquez sur « Ajouter », photographiez le recto et le verso de votre carte grise : l&apos;IA lit les deux faces et pré-remplit les champs.
             </div>
           </div>
         </div>
@@ -167,6 +291,76 @@ export default function VehiclesPage() {
         <Modal title="Ajouter un véhicule" onClose={() => setOpen(false)}>
           <form onSubmit={save}>
             <div className="modal-body">
+              <div className="field full" style={{ marginBottom: 16 }}>
+                <span className="label">
+                  Carte grise — <span className="brand-orange">analyse IA</span> : recto et verso
+                </span>
+                <div className="face-grid" style={{ marginTop: 8 }}>
+                  {SIDES.map(({ side, label }) => {
+                    const has = !!docs[side];
+                    const next = !has && !!docs[OTHER[side]];
+                    const bad = has && warn.includes(side);
+                    return (
+                      <div key={side} className={`face-slot${next ? " is-next" : ""}${bad ? " has-warn" : ""}`}>
+                        <div className="face-head">
+                          <span className="face-tag">{label}</span>
+                          <span className={`face-state${bad ? " warn" : has ? " ok" : ""}`}>
+                            {bad ? <Icon.warning size={14} /> : has ? <Icon.checkCircle size={14} /> : null}
+                            {bad ? "À reprendre" : has ? "Ajoutée" : "À ajouter"}
+                          </span>
+                        </div>
+                        <div className={`face-view${has ? " has-img" : ""}`}>
+                          {has && previews[side] ? (
+                            <>
+                              <a className="face-zoom" href={previews[side]} target="_blank" rel="noopener noreferrer" aria-label={`Agrandir la photo du ${side}`}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={previews[side]} alt={`${label} de la carte grise`} />
+                              </a>
+                              <button type="button" className="mt-del" aria-label={`Retirer la photo du ${side}`} title="Retirer la photo" onClick={() => removePhoto(side)}>
+                                <Icon.x size={14} />
+                              </button>
+                            </>
+                          ) : (
+                            <label className="face-ph" htmlFor={`${touch ? "cam" : "file"}-${side}`}>
+                              {touch ? <Icon.camera size={22} className="ic" /> : <Icon.upload size={22} className="ic" />}
+                              <span>{touch ? `Photographier le ${side}` : `Ajouter le ${side}`}</span>
+                            </label>
+                          )}
+                        </div>
+                        <div className="face-actions">
+                          {touch && (
+                            <>
+                              <input id={`cam-${side}`} type="file" accept="image/*" capture="environment" className="sr-only" onChange={pickInput(side, true)} />
+                              <label htmlFor={`cam-${side}`} className={`btn btn-sm ${has ? "btn-ghost" : "btn-primary"}`}>
+                                <Icon.camera size={16} /> <span>{has ? "Reprendre" : "Photographier"}</span>
+                              </label>
+                            </>
+                          )}
+                          <input id={`file-${side}`} type="file" accept="image/*" multiple className="sr-only" onChange={pickInput(side, false)} />
+                          <label htmlFor={`file-${side}`} className={`btn btn-sm ${touch || has ? "btn-ghost" : "btn-primary"}`}>
+                            {touch ? <Icon.image size={16} /> : <Icon.upload size={16} />}{" "}
+                            <span>{touch ? "Galerie" : has ? "Changer la photo" : "Choisir une photo"}</span>
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {scan && (
+                  <div className={`scan-status ${scan.kind}`} style={{ marginTop: 12 }} aria-live="polite">
+                    {scan.kind === "pending" ? (
+                      <span className="spinner" aria-hidden="true" />
+                    ) : scan.kind === "ok" ? (
+                      <Icon.checkCircle size={16} className="ic" />
+                    ) : scan.kind === "warn" ? (
+                      <Icon.warning size={16} className="ic" />
+                    ) : (
+                      <Icon.camera size={16} className="ic" />
+                    )}
+                    <span>{scan.text}</span>
+                  </div>
+                )}
+              </div>
               <div className="form-grid">
                 <div className="field">
                   <label className="label">Marque</label>
@@ -212,42 +406,6 @@ export default function VehiclesPage() {
                     <option value="professionnel">Professionnel</option>
                   </select>
                 </div>
-                <div className="field full">
-                  <label className="label">
-                    Carte grise — <span className="brand-orange">analyse IA</span> (pré-remplissage auto)
-                  </label>
-                  <label className="upload-zone" style={{ display: "block", padding: 18, pointerEvents: analyzing ? "none" : "auto" }}>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      disabled={analyzing}
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) analyze(f);
-                      }}
-                    />
-                    <div className="row gap-sm" style={{ justifyContent: "center" }}>
-                      {analyzing ? (
-                        <>
-                          <span className="spin">
-                            <Icon.refresh size={18} />
-                          </span>
-                          <span className="soft" style={{ fontSize: ".88rem" }}>
-                            Analyse de la carte grise…
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Icon.sparkle size={18} />
-                          <span className="soft" style={{ fontSize: ".88rem" }}>
-                            {docFile ? docFile.name : "Prendre/joindre la carte grise — l'IA remplit le formulaire"}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </label>
-                </div>
               </div>
             </div>
             <div className="modal-foot">
@@ -255,7 +413,7 @@ export default function VehiclesPage() {
                 Annuler
               </button>
               <button type="submit" className={`btn btn-primary btn-block ${busy ? "is-loading" : ""}`} disabled={busy}>
-                {busy ? "Enregistrement…" : "Enregistrer"}
+                {busy ? "Enregistrement…" : analyzing ? "Enregistrer (lecture en cours…)" : "Enregistrer"}
               </button>
             </div>
           </form>
