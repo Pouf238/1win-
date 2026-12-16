@@ -130,9 +130,9 @@ module.exports = async function (X) {
     return { pass: a.status === 200 && b.status === 200 && n(a) === n(b) && n(a) >= 4, note: n(a) + '/' + n(b) };
   });
 
-  sect('7 bis. Accueil « Atelier » (public depuis le 13 déc. 2026) : une imprimerie au premier regard, rien de cassé, rien en ligne dans la page');
-  await t('A-01', 'accueil « Atelier » : titre « Votre imprimerie à Abidjan », 6 métiers avec photo décrite et lien valide, étapes, plus demandés, texte de présentation, pas de « noindex » ni de badge d\'aperçu', async () => {
-    fh('setfeatures', '{}'); const h = await new Client().r('GET', '/'); const b = h.body;
+  sect('7 bis. Accueil « Atelier » (public du 13 au 16 déc. 2026, encore affiché avec ?m5=0) : une imprimerie au premier regard, rien de cassé, rien en ligne dans la page');
+  await t('A-01', 'accueil « Atelier » (?m5=0) : titre « Votre imprimerie à Abidjan », 6 métiers avec photo décrite et lien valide, étapes, plus demandés, texte de présentation, pas de « noindex » ni de badge d\'aperçu', async () => {
+    fh('setfeatures', '{}'); const h = await new Client().r('GET', '/?m5=0'); const b = h.body;
     const cards = b.split('<li class="ik-metier">').slice(1).map(x => x.slice(0, x.indexOf('class="ik-go"')));
     const links = cards.map(c => (c.match(/href="(\/c\/[a-z0-9-]+)"/) || [])[1]).filter(Boolean); const st = []; for (const l of links) st.push((await new Client().r('GET', l)).status);
     const alts = cards.map(c => (c.match(/<img[^>]*alt="([^"]*)"/) || [])[1] || '');
@@ -140,18 +140,66 @@ module.exports = async function (X) {
       && (b.match(/<ol class="ik-steps"[\s\S]*?<\/ol>/) || [''])[0].split('<li').length - 1 === 4 && /class="ik-sec ik-seo"/.test(b) && !/noindex/.test(b) && !/class="ik-apercu"/.test(b);
     return { pass, note: cards.length + ' métiers, liens ' + st.join(',') };
   });
-  await t('A-02', 'accueil « Atelier » : compatible CSP (aucun script ni style en ligne), animations chargées sur l\'accueil seulement, toutes les images répondent 200', async () => {
-    const c = new Client(), h = await c.r('GET', '/'), cat = await c.r('GET', '/catalogue');
+  await t('A-02', 'accueil « Atelier » (?m5=0) : compatible CSP (aucun script ni style en ligne), animations chargées sur l\'accueil seulement, toutes les images répondent 200', async () => {
+    const c = new Client(), h = await c.r('GET', '/?m5=0'), cat = await c.r('GET', '/catalogue?m5=0');
     const inline = (h.body.match(/<script(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>/g) || []).length;
     const bad = []; for (const m of h.body.matchAll(/<img[^>]+\bsrc="([^"]+)"/g)) { const u = m[1].replace(/&amp;/g, '&'); if (/^https?:|^data:/.test(u)) continue; const x = await fetch((X.BASE || process.env.BASE) + u); await x.arrayBuffer(); if (x.status !== 200) bad.push(u + ' ' + x.status); }
     const pass = inline === 0 && !/<style[\s>]/i.test(h.body) && /css\/ink\.css/.test(h.body) && /js\/ink\.js/.test(h.body) && /gsap\.min\.js/.test(h.body) && !/gsap\.min\.js|js\/ink\.js/.test(cat.body) && bad.length === 0;
     return { pass, note: 'inline=' + inline + ' ; ' + bad.slice(0, 3).join(' | ') };
   });
-  await t('A-03', 'accueil « Atelier » : ne dépend d\'aucun interrupteur (mêmes métiers fonctions fermées ou ouvertes) ; ?apercu=0 rend l\'ancien accueil sans rien mémoriser', async () => {
-    fh('setfeatures', '{}'); const a = await new Client().r('GET', '/'); fh('allon'); const b = await new Client().r('GET', '/'); fh('setfeatures', '{}');
+  await t('A-03', 'accueil « Atelier » (?m5=0) : ne dépend d\'aucun interrupteur (mêmes métiers fonctions fermées ou ouvertes) ; ?apercu=0 rend l\'ancien accueil sans rien mémoriser', async () => {
+    fh('setfeatures', '{}'); const a = await new Client().r('GET', '/?m5=0'); fh('allon'); const b = await new Client().r('GET', '/?m5=0'); fh('setfeatures', '{}');
     const n = x => (x.body.match(/<li class="ik-metier">/g) || []).length;
-    const c = new Client(); const old = await c.r('GET', '/?apercu=0'); const again = await c.r('GET', '/');
+    const c = new Client(); const old = await c.r('GET', '/?apercu=0'); const again = await c.r('GET', '/?m5=0');
     return { pass: a.status === 200 && b.status === 200 && n(a) === n(b) && n(a) >= 5 && /class="px-mosaic"/.test(old.body) && !/ik-home/.test(old.body) && /ik-home/.test(again.body), note: n(a) + '/' + n(b) };
+  });
+
+  sect('7 ter. Modèle 5 « Néon Couleurs + Emblème » (public depuis le 16 déc. 2026) : vraies données, vraies photos, rien en ligne dans la page, retour possible');
+  await t('M5-01', 'accueil modèle 5 : titre « Votre imprimerie à Abidjan », familles avec photo décrite et lien valide, plus demandés (photos du propriétaire, liens valides), 4 étapes, livraison, texte de présentation, armoiries, pas de « noindex »', async () => {
+    fh('setfeatures', '{}'); const h = await new Client().r('GET', '/'); const b = h.body;
+    const fams = b.split('<li class="n5-fam ').slice(1).map(x => x.slice(0, x.indexOf('</li>')));
+    const flinks = fams.map(c => (c.match(/href="(\/c\/[a-z0-9-]+)"/) || [])[1]).filter(Boolean);
+    const alts = fams.map(c => (c.match(/<img[^>]*alt="([^"]*)"/) || [])[1] || '');
+    const grid = (b.match(/<ul class="n5-grid"[\s\S]*?<\/ul>/) || [''])[0];
+    const plinks = [...grid.matchAll(/href="(\/p\/[a-z0-9-]+)"/g)].map(m => m[1]);
+    const real = (grid.match(/produits\/reel-[a-z0-9-]+\.webp/g) || []).length;
+    const st = []; for (const l of flinks.concat(plinks)) st.push((await new Client().r('GET', l)).status);
+    const pass = h.status === 200 && /<body class="[^"]*\bm5\b/.test(b) && /<h1[^>]*>[\s\S]*Votre imprimerie à Abidjan[\s\S]*<\/h1>/.test(b) && fams.length >= 5 && flinks.length === fams.length && alts.every(a => a.length > 8)
+      && plinks.length >= 6 && real === plinks.length && st.every(x => x === 200) && (b.match(/<ol class="n5-tl"[\s\S]*?<\/ol>/) || [''])[0].split('<li').length - 1 === 4
+      && /class="n5-sec n5-deliv"/.test(b) && /class="n5-sec n5-seo"/.test(b) && /class="n5-crest"/.test(b) && !/class="prefoot/.test(b) && !/noindex/.test(b) && /class="n5-logo/.test(b);
+    return { pass, note: fams.length + ' familles, ' + plinks.length + ' produits (' + real + ' vraies photos), liens ' + st.join(',') };
+  });
+  await t('M5-02', 'modèle 5 : compatible CSP (aucun script ni style en ligne), m5.css partout, animations (GSAP, ScrollTrigger, SplitText, m5.js) sur l\'accueil seulement, police et images répondent 200', async () => {
+    const c = new Client(), h = await c.r('GET', '/'), cat = await c.r('GET', '/catalogue'), ct = await c.r('GET', '/contact');
+    const inline = (h.body.match(/<script(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>/g) || []).length;
+    const urls = [...h.body.matchAll(/<img[^>]+\bsrc="([^"]+)"/g)].map(m => m[1].replace(/&amp;/g, '&')).filter(u => !/^https?:|^data:/.test(u));
+    urls.push('/assets/fonts/unbounded-latin-wght-normal.woff2', '/assets/img/m5/kita.svg', '/assets/vendor/gsap/SplitText.min.js');
+    const bad = []; for (const u of urls) { const x = await fetch((X.BASE || process.env.BASE) + u); await x.arrayBuffer(); if (x.status !== 200) bad.push(u + ' ' + x.status); }
+    const pass = inline === 0 && !/<style[\s>]/i.test(h.body) && /css\/m5\.css/.test(h.body) && !/css\/ink\.css/.test(h.body) && /js\/m5\.js/.test(h.body) && /gsap\.min\.js/.test(h.body) && /ScrollTrigger\.min\.js/.test(h.body) && /SplitText\.min\.js/.test(h.body)
+      && /css\/m5\.css/.test(cat.body) && /css\/m5\.css/.test(ct.body) && !/gsap\.min\.js|js\/m5\.js/.test(cat.body + ct.body) && bad.length === 0;
+    return { pass, note: 'inline=' + inline + ', ' + urls.length + ' fichiers ; ' + bad.slice(0, 3).join(' | ') };
+  });
+  await t('M5-03', 'modèle 5 : ne dépend d\'aucun interrupteur (mêmes familles fonctions fermées ou ouvertes, devis → catalogue quand les devis sont fermés) ; ?m5=0 et ?apercu=0 rendent les anciens accueils sans rien mémoriser', async () => {
+    fh('setfeatures', '{"quotes":false}'); const a = await new Client().r('GET', '/'); fh('allon'); const b = await new Client().r('GET', '/'); fh('setfeatures', '{}');
+    const n = x => (x.body.match(/<li class="n5-fam /g) || []).length;
+    const cta = x => (x.body.match(/<div class="n5-cta">[\s\S]*?<\/div>/) || [''])[0];
+    const c = new Client(); const atelier = await c.r('GET', '/?m5=0'); const pro = await c.r('GET', '/?apercu=0'); const again = await c.r('GET', '/');
+    const pass = a.status === 200 && b.status === 200 && n(a) === n(b) && n(a) >= 5 && /href="\/devis"/.test(cta(b)) && /href="\/catalogue"/.test(cta(a))
+      && /ik-home/.test(atelier.body) && !/css\/m5\.css/.test(atelier.body) && /class="px-mosaic"/.test(pro.body) && !/css\/m5\.css/.test(pro.body) && /class="n5-hx"|class="n5-hx /.test(again.body);
+    return { pass, note: n(a) + '/' + n(b) };
+  });
+  await t('M5-04', 'modèle 5 sur les pages intérieures : en-tête, recherche, menus, liens du compte, bandeau de contact avec sceau, pied de page tissé ; fiche produit et devis intacts', async () => {
+    fh('setfeatures', '{"quotes":true}'); const out = [];
+    for (const u of ['/catalogue', '/c/affiches', '/p/depliants', '/devis', '/contact', '/faq', '/a-propos', '/nos-services']) {
+      const r = await new Client().r('GET', u); const b = r.body;
+      const ok = r.status === 200 && /<body class="[^"]*\bm5\b/.test(b) && /class="n5-logo/.test(b) && /<form class="search"/.test(b) && /href="\/compte\/favoris"/.test(b) && /class="mega"/.test(b)
+        && /class="n5-weave n5-weave-ft"/.test(b) && (/class="prefoot n5-pf"[\s\S]*class="n5-seal"/.test(b) || /class="prefoot/.test(b) === false);
+      out.push(u + (ok ? '' : ' !'));
+    }
+    const p = await new Client().r('GET', '/p/depliants'), d = await new Client().r('GET', '/devis');
+    fh('setfeatures', '{}');
+    const pass = out.every(x => !/!$/.test(x)) && /class="buybox/.test(p.body) && /<form[^>]+action="\/devis"/.test(d.body);
+    return { pass, note: out.filter(x => /!$/.test(x)).join(' ') };
   });
 
   sect('8. Refonte graphique : visuels, pages, liens d\'images, licences, accessibilité de base');

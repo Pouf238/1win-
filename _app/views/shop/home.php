@@ -1,4 +1,4 @@
-<?php if (!function_exists('apercu')) require APP . '/views/_apercu.php'; if (apercu()) { include __DIR__ . '/home_v2.php'; return; } ?>
+<?php if (!function_exists('apercu')) require APP . '/views/_apercu.php'; if (!function_exists('m5')) require APP . '/views/_m5.php'; if (m5()) { include __DIR__ . '/home_m5.php'; return; } if (apercu()) { include __DIR__ . '/home_v2.php'; return; } ?>
 <?php
 /** @var array $banners @var array $cats @var array $best @var array $pop @var array $promo @var array $new @var array $tests @var array $vitrine
  * Accueil « pro » (refonte du 10 nov. 2026, 2e version) : structure des grands sites d'impression en ligne

@@ -1,4 +1,4 @@
-<?php if (!function_exists('apercu')) require APP . '/views/_apercu.php'; ?>
+<?php if (!function_exists('apercu')) require APP . '/views/_apercu.php'; if (!function_exists('m5')) require APP . '/views/_m5.php'; ?>
 <?php
 /** @var string $content @var array $meta */
 $name = shop('shop_name', 'Symo Print');
@@ -15,21 +15,21 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <meta name="description" content="<?= e(meta_cut($desc, 160)) ?>"><?= site_verification_meta() ?>
 <link rel="canonical" href="<?= e($canon) ?>">
 <?php if (!empty($meta['noindex'])): ?><meta name="robots" content="noindex,nofollow"><?php endif; ?>
-<meta name="theme-color" content="#1F7A8C">
+<meta name="theme-color" content="<?= m5() ? '#107291' : '#1F7A8C' ?>">
 <meta property="og:type" content="website"><meta property="og:site_name" content="<?= e($name) ?>"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="<?= e($title) ?>"><meta property="og:description" content="<?= e(mb_substr($desc, 0, 200)) ?>"><meta property="og:url" content="<?= e($canon) ?>"><meta property="og:image" content="<?= e($ogimg) ?>">
 <?php if (str_contains($ogimg, '/og/')): ?><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><?php endif; ?><meta name="twitter:card" content="summary_large_image">
 <?= site_icons() ?>
-<link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><?php if (m5()): ?><link rel="preload" href="/assets/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><?php endif; ?>
 <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/site.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/pro.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/futur.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/symo-print.css')) ?>">
-<?php if (apercu()): ?><link rel="stylesheet" href="<?= e(asset('css/ink.css')) ?>"><?php endif; ?>
+<?php if (m5()): /* modèle 5 « Néon Couleurs + Emblème » (public depuis le 16 déc. 2026, ?m5=0 = design « Atelier ») */ ?><link rel="stylesheet" href="<?= e(asset('css/m5.css')) ?>"><?php elseif (apercu()): ?><link rel="stylesheet" href="<?= e(asset('css/ink.css')) ?>"><?php endif; ?>
 <?php foreach ($meta['jsonld'] as $j): ?><script type="application/ld+json"><?= jsafe($j) ?></script>
 <?php endforeach; ?>
 </head>
-<body class="<?= e($meta['body'] ?? '') ?><?= !empty($meta['mobbar']) ? ' has-mobbar' : '' ?><?= apercu() ? ' ink' : '' ?>" data-csrf="<?= e(csrf_token()) ?>">
+<body class="<?= e($meta['body'] ?? '') ?><?= !empty($meta['mobbar']) ? ' has-mobbar' : '' ?><?= m5() ? ' m5' : (apercu() ? ' ink' : '') ?>" data-csrf="<?= e(csrf_token()) ?>">
 <a class="skip" href="#main">Aller au contenu</a>
 <?php $ann = mb_substr(trim((string) shop('announce_text')), 0, 160); $annUrl = safe_path(trim((string) shop('announce_link')), ''); if ($ann !== ''): ?><div class="announce" role="note"><div class="wrap"><?php if ($annUrl !== ''): ?><a href="<?= e($annUrl) ?>"><?= e($ann) ?> <?= ic('arrow') ?></a><?php else: ?><span><?= e($ann) ?></span><?php endif; ?></div></div><?php endif; ?>
 <div class="topbar"><div class="wrap">
@@ -38,7 +38,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 </div></div>
 <header class="header"><div class="hband"><div class="wrap main">
   <button class="burger" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="navbar" data-burger><?= ic('menu') ?></button>
-  <a class="logo" href="/" aria-label="<?= e($name) ?>, accueil"><?php if (apercu()): ?><?= str_replace('<svg ', '<svg aria-hidden="true" focusable="false" ', (string) @file_get_contents(ROOT . '/assets/img/brand/logo-light.svg')) ?><?php else: ?><img src="<?= e(asset('img/brand/logo-light.svg')) ?>" alt="<?= e($name) ?>" width="150" height="46"><?php endif; ?></a>
+  <a class="logo" href="/" aria-label="<?= e($name) ?>, accueil"><?php if (m5()): ?><?= m5_logo() ?><?php elseif (apercu()): ?><?= str_replace('<svg ', '<svg aria-hidden="true" focusable="false" ', (string) @file_get_contents(ROOT . '/assets/img/brand/logo-light.svg')) ?><?php else: ?><img src="<?= e(asset('img/brand/logo-light.svg')) ?>" alt="<?= e($name) ?>" width="150" height="46"><?php endif; ?></a>
   <form class="search" action="/recherche" method="get" role="search" autocomplete="off">
     <label class="sr" for="q">Rechercher un produit</label><input id="q" name="q" type="search" placeholder="Rechercher : flyers, cartes de visite, bâche, t-shirt…" value="<?= e(get('q')) ?>" data-suggest>
     <button type="submit" aria-label="Rechercher"><?= ic('search') ?></button><div class="suggest" id="suggest" role="listbox"></div>
@@ -77,9 +77,11 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <?php foreach (flashes() as [$t, $m]): ?><div class="wrap" style="padding-top:18px"><div class="alert a-<?= e($t) ?>" role="status"><?= e($m) ?></div></div><?php endforeach; ?>
 <?= $content ?>
 </main>
-<?php if (empty($meta['no_prefoot'])): ?><section class="prefoot" aria-label="Contact"><div class="wrap"><div class="pf-in"><div><span class="eyebrow">Un projet d'impression ?</span><h2>Parlons de votre prochain support.</h2><p>Décrivez votre besoin : notre équipe vous répond rapidement sur WhatsApp ou par e-mail, avec un conseil et un prix clair.</p></div>
-  <div class="pf-act"><?php if (feature('quotes')): ?><a class="btn btn-a btn-lg" href="/devis">Demander un devis <?= ic('arrow') ?></a><?php endif; ?><a class="btn btn-lg btn-ghost" href="<?= e(wa_go('Bonjour Symo Print, j\'ai un projet d\'impression.')) ?>" rel="noopener"><?= ic('wa') ?>WhatsApp</a></div></div></div></section><?php endif; ?>
-<footer class="footer">
+<?php if (empty($meta['no_prefoot']) && empty($GLOBALS['m5_home'])): /* l'accueil du modèle 5 a ses propres armoiries de fin de page */ ?><?php if (m5()): ?><section class="prefoot n5-pf" aria-labelledby="n5-pf-h"><div class="wrap"><div class="n5-pf-in"><div class="n5-pf-seal" aria-hidden="true"><?= m5_seal('n5-sc-pf') ?></div><div class="n5-pf-tx"><h2 id="n5-pf-h">Parlons de votre prochain support.</h2><p>Décrivez votre besoin : notre équipe vous répond rapidement sur WhatsApp ou par e-mail, avec un conseil et un prix clair.</p>
+  <div class="pf-act"><?php if (feature('quotes')): ?><a class="btn btn-a btn-lg" href="/devis">Demander un devis <?= ic('arrow') ?></a><?php endif; ?><a class="btn btn-lg btn-wa" href="<?= e(wa_go('Bonjour Symo Print, j\'ai un projet d\'impression.')) ?>" rel="noopener"><?= ic('wa') ?>WhatsApp</a></div></div></div></div></section>
+<?php else: ?><section class="prefoot" aria-label="Contact"><div class="wrap"><div class="pf-in"><div><span class="eyebrow">Un projet d'impression ?</span><h2>Parlons de votre prochain support.</h2><p>Décrivez votre besoin : notre équipe vous répond rapidement sur WhatsApp ou par e-mail, avec un conseil et un prix clair.</p></div>
+  <div class="pf-act"><?php if (feature('quotes')): ?><a class="btn btn-a btn-lg" href="/devis">Demander un devis <?= ic('arrow') ?></a><?php endif; ?><a class="btn btn-lg btn-ghost" href="<?= e(wa_go('Bonjour Symo Print, j\'ai un projet d\'impression.')) ?>" rel="noopener"><?= ic('wa') ?>WhatsApp</a></div></div></div></section><?php endif; ?><?php endif; ?>
+<footer class="footer"><?php if (m5()): ?><div class="n5-weave n5-weave-ft" aria-hidden="true"></div><?php endif; ?>
 <div class="wrap fgrid">
   <div class="fbrand"><img src="<?= e(asset('img/brand/logo-light.svg')) ?>" alt="<?= e($name) ?>" width="140" height="43" loading="lazy"><p><?= e(shop('tagline')) ?>. Impression et personnalisation sur tout type de support, à Abidjan et dans toute la Côte d'Ivoire.</p>
     <ul class="ct">
@@ -100,6 +102,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <script src="<?= e(asset('js/site.js')) ?>" defer></script>
 <script src="<?= e(asset('js/futur.js')) ?>" defer></script>
 <?php if (!empty($meta['scripts'])) foreach ($meta['scripts'] as $s): ?><script src="<?= e(asset($s)) ?>" defer></script><?php endforeach; ?>
+<?php if (m5() && !empty($GLOBALS['m5_home'])): /* modèle 5 : animations de l'accueil seulement */ ?><script src="<?= e(asset('vendor/gsap/gsap.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/ScrollTrigger.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/SplitText.min.js')) ?>" defer></script><script src="<?= e(asset('js/m5.js')) ?>" defer></script><?php endif; ?>
 <?php if (apercu() && !empty($GLOBALS['ik_home'])): /* animations : accueil seulement */ ?><script src="<?= e(asset('vendor/gsap/gsap.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/ScrollTrigger.min.js')) ?>" defer></script><script src="<?= e(asset('js/ink.js')) ?>" defer></script><?php endif; ?>
 </body>
 </html>
