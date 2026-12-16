@@ -1,0 +1,37 @@
+# Maquettes de la page d'accueil (3 modèles)
+
+Ce dossier contient trois propositions de page d'accueil pour Symo Print.
+Ce sont des aperçus : rien ici n'est en ligne, et ce dossier n'est jamais envoyé sur le site.
+
+| Modèle | Style | Aperçu |
+| --- | --- | --- |
+| 1 « Lumière » | Clair et chic, beaucoup de blanc, grands titres élégants | `apercus/modele-1-lumiere.jpg` |
+| 2 « Néon » | Sombre et futuriste, la vidéo de l'atelier en fond | `apercus/modele-2-neon.jpg` |
+| 3 « Couleurs » | Gai et coloré, pétrole et orange, bande de motifs tissés | `apercus/modele-3-couleurs.jpg` |
+
+## Règles respectées
+
+- Logo et couleurs officiels : pétrole `#107291` et orange `#EF963B`.
+- Aucune photo prise sur internet, aucune image générée, aucune image en 3D.
+  Chaque cadre vide attend une vraie photo ou vidéo envoyée par Symo Print.
+  Les numéros (produits 1 à 122) et les lettres A à F (atelier) renvoient à
+  `docs/photos/Symo-Print-photos-a-faire.pdf`.
+- Textes, prix, délais, adresse et horaires repris du site actuel. Aucun service ni tarif inventé.
+- Les animations sont faites avec GSAP 3.13 (ScrollTrigger, SplitText), copié dans `shared/js`
+  et gratuit. Les polices viennent de Fontsource (licence libre OFL) et sont copiées dans `shared/fonts`.
+- Pas de script dans la page ni de fichier chargé depuis un autre site, comme l'exige la sécurité du site.
+- Les animations s'arrêtent si le visiteur a demandé « moins d'animations » sur son appareil.
+
+## Ouvrir un modèle
+
+Ouvrir `1-lumiere/index.html`, `2-neon/index.html` ou `3-couleurs/index.html` dans un navigateur.
+
+## Pour la personne qui modifie les maquettes
+
+- Modifier `src.html`, puis reconstruire `index.html` avec
+  `python3 build.py 1-lumiere 2-neon 3-couleurs` (le logo et les icônes y sont insérés).
+- `node shot.js <dossier> <préfixe>` : captures ordinateur et téléphone, avec un contrôle du
+  débordement sur le côté et des erreurs.
+- `node story.js <dossier> <préfixe> [ordi|tel|both] [video]` : écrans successifs pendant le
+  défilement, et vidéo si demandé. `python3 montage.py <préfixe> <ordi|tel> <colonnes> <lignes> <échelle>`
+  assemble les écrans en planches.
