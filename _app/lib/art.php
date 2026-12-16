@@ -58,6 +58,12 @@ function product_real(array $p): string {
     foreach (array_unique(['reel-' . $s, 'reel-' . (PRODUCT_REAL_ALIAS[$s] ?? $s)]) as $n) if (is_file(ROOT . '/assets/img/produits/' . $n . '.webp')) return $n;
     return '';
 }
+/** Photos suivantes du propriétaire pour la galerie d'un produit (16 déc. 2026) : reel-<produit>-2.webp, reel-<produit>-3.webp…, dans l'ordre ; [] si aucune. */
+function product_real_more(array $p): array {
+    if (($r = product_real($p)) === '') return [];
+    $out = []; for ($i = 2; $i <= 12; $i++) if (is_file(ROOT . '/assets/img/produits/' . $r . '-' . $i . '.webp')) $out[] = $r . '-' . $i;
+    return $out;
+}
 function product_photo(array $p): string {
     if (($r = product_real($p)) !== '') return $r;   // 30 nov. 2026 : les nouvelles photos du propriétaire remplacent les anciennes
     foreach (array_merge([(string) ($p['image'] ?? '')], array_map('strval', (array) (json_decode((string) ($p['gallery'] ?? ''), true) ?: []))) as $n) {

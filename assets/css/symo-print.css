@@ -17,6 +17,9 @@
 .gallery .main::before{content:"Visuel d'exemple : nous imprimons VOTRE logo sur ce support";position:absolute;left:12px;top:12px;right:56px;z-index:3;
   pointer-events:none;width:max-content;max-width:calc(100% - 70px);background:rgba(15,61,71,.92);color:#fff;
   font:600 12.5px/1.3 Inter,system-ui,sans-serif;padding:8px 12px;border-radius:10px;border-left:4px solid #F4A62A}
+/* plusieurs photos par produit (16 déc. 2026) : les vignettes passent à la ligne au lieu d'être coupées */
+.gallery .thumbs{flex-wrap:wrap}
+.gallery .thumbs button{flex:0 0 auto}
 
 /* section animée « Comment on imprime votre logo » (accueil) */
 .sp-how{padding:34px 0 8px}
