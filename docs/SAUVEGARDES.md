@@ -84,6 +84,10 @@ Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits
 - `pre-anim` (8 déc. 00:52 UTC) — prise avant le 1er essai des animations 3D (refusé, rien appliqué) : base `db-2026-12-08_005202.sql.gz` (158 Ko, 31 tables, 4 481 lignes, `20dccd03…`), fichiers clients (10, `60818605…`), `code-avant.tgz` (975 entrées, `770e9264…`).
 - `pre-anim2` (8 déc. 01:01 UTC) — avant les animations 3D de l'accueil : base `db-2026-12-08_010102.sql.gz` (158 Ko, 31 tables, 4 484 lignes, `8da5cd0f…`), fichiers clients (10, `60818605…`), `code-avant.tgz` (975 entrées, `770e9264…`). Retour arrière du code : `ops.sh rollback pre-anim2`.
 
+## 4 octies. Copie indépendante du 16 déc. 2026 (photos lot 4)
+Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
+- `pre-photos4` (20:01 UTC) — avant les photos du propriétaire pour 9 produits (galerie de plusieurs photos) : base `db-2026-12-16_200102.sql.gz` (196 Ko, 31 tables, 6 073 lignes, gzip vérifié, `8780a376…`), fichiers clients `uploads-2026-12-16_200102.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (1 029 entrées, `f8969e3e…`), `code-sha256-avant.txt` (`7204b94d…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-photos4`.
+
 ## 5. Bonnes pratiques à garder
 - Avant toute opération sensible : sauvegarde fraîche **nommée à part** (hors rotation) + contrôle d'intégrité + copie des empreintes.
 - Ne jamais supprimer une sauvegarde sans l'accord du propriétaire.

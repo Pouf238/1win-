@@ -4,3 +4,5 @@ D="$(cd "$(dirname "$0")" && pwd)"
 sh "$D/run.sh" check
 sh "$D/run.sh" apply
 sh "$D/run.sh" post
+
+cat "$D/rapport-check.txt" "$D/rapport-apply.txt" "$D/rapport-post.txt"
