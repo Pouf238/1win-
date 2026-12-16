@@ -88,6 +88,10 @@ Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits
 Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
 - `pre-photos4` (20:01 UTC) — avant les photos du propriétaire pour 9 produits (galerie de plusieurs photos) : base `db-2026-12-16_200102.sql.gz` (196 Ko, 31 tables, 6 073 lignes, gzip vérifié, `8780a376…`), fichiers clients `uploads-2026-12-16_200102.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (1 029 entrées, `f8969e3e…`), `code-sha256-avant.txt` (`7204b94d…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-photos4`.
 
+## 4 nonies. Copie indépendante du 16 déc. 2026 (modèle 5)
+Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
+- `pre-m5` (20:51 UTC) — avant la mise en ligne du design « Modèle 5 : Néon Couleurs + Emblème » sur tout le site : base `db-2026-12-16_205102.sql.gz` (196 Ko, 31 tables, 6 105 lignes, gzip vérifié, `67e982ad…`), fichiers clients `uploads-2026-12-16_205102.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (1 051 entrées, `601e559f…`), `code-sha256-avant.txt` (`eaaa6b2c…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-m5` (ou, sans rien restaurer, faire renvoyer `false` à `m5()` dans `_app/views/_m5.php` : le design « Atelier » revient pour tous).
+
 ## 5. Bonnes pratiques à garder
 - Avant toute opération sensible : sauvegarde fraîche **nommée à part** (hors rotation) + contrôle d'intégrité + copie des empreintes.
 - Ne jamais supprimer une sauvegarde sans l'accord du propriétaire.
