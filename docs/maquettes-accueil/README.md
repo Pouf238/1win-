@@ -1,6 +1,6 @@
-# Maquettes de la page d'accueil (3 modèles)
+# Maquettes de la page d'accueil
 
-Ce dossier contient trois propositions de page d'accueil pour Symo Print.
+Ce dossier contient les propositions de page d'accueil pour Symo Print.
 Ce sont des aperçus : rien ici n'est en ligne, et ce dossier n'est jamais envoyé sur le site.
 
 | Modèle | Style | Aperçu |
@@ -8,6 +8,7 @@ Ce sont des aperçus : rien ici n'est en ligne, et ce dossier n'est jamais envoy
 | 1 « Lumière » | Clair et chic, beaucoup de blanc, grands titres élégants | `apercus/modele-1-lumiere.jpg` |
 | 2 « Néon » | Sombre et futuriste, la vidéo de l'atelier en fond | `apercus/modele-2-neon.jpg` |
 | 3 « Couleurs » | Gai et coloré, pétrole et orange, bande de motifs tissés | `apercus/modele-3-couleurs.jpg` |
+| 4 « Néon Couleurs » | Demandé par Symo Print : la mise en page et les animations du modèle 2, avec les couleurs du modèle 3 | `apercus/modele-4-neon-couleurs.jpg`, `apercus/modele-4-neon-couleurs-page-entiere.jpg` |
 
 ## Règles respectées
 
@@ -24,14 +25,17 @@ Ce sont des aperçus : rien ici n'est en ligne, et ce dossier n'est jamais envoy
 
 ## Ouvrir un modèle
 
-Ouvrir `1-lumiere/index.html`, `2-neon/index.html` ou `3-couleurs/index.html` dans un navigateur.
+Ouvrir `1-lumiere/index.html`, `2-neon/index.html`, `3-couleurs/index.html` ou
+`4-neon-couleurs/index.html` dans un navigateur.
 
 ## Pour la personne qui modifie les maquettes
 
 - Modifier `src.html`, puis reconstruire `index.html` avec
-  `python3 build.py 1-lumiere 2-neon 3-couleurs` (le logo et les icônes y sont insérés).
+  `python3 build.py 1-lumiere 2-neon 3-couleurs 4-neon-couleurs` (le logo et les icônes y sont insérés).
 - `node shot.js <dossier> <préfixe>` : captures ordinateur et téléphone, avec un contrôle du
   débordement sur le côté et des erreurs.
 - `node story.js <dossier> <préfixe> [ordi|tel|both] [video]` : écrans successifs pendant le
   défilement, et vidéo si demandé. `python3 montage.py <préfixe> <ordi|tel> <colonnes> <lignes> <échelle>`
   assemble les écrans en planches.
+- `node sections.js <dossier> <préfixe>` : un écran par partie de la page (ordinateur), pour une
+  vue d'ensemble.
