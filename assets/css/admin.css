@@ -40,12 +40,13 @@ body.adm-body :focus-visible,body.adm-auth :focus-visible{outline:2.5px solid va
   background-size:16px 16px,16px 16px,80px 80px,80px 80px}
 .adm .adm-nav>*{position:relative}
 .adm-nav-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:22px 20px 12px}
-.adm .adm-nav .adm-logo img{height:40px;width:auto;margin:0}
+.adm .adm-nav .adm-logo img{display:block;height:40px;width:auto;margin:0}   /* display : l'ancienne règle de app.css (« .adm aside img », téléphones) cachait le logo du menu */
 .adm-nav-links{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 30px;-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 26px),transparent);scrollbar-width:thin;scrollbar-color:rgba(143,211,230,.28) transparent;overscroll-behavior:contain}
 .adm .adm-nav h5{display:block;margin:20px 12px 6px;font:600 12px/1.2 var(--k-sans);letter-spacing:.01em;text-transform:none;color:#6E98A3}
 .adm .adm-nav a,.adm .adm-nav .adm-out{position:relative;display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;margin:1px 0;border:0;border-radius:10px;background:none;color:#C3DAE0;font:550 14.5px/1.25 var(--k-sans);text-align:left;cursor:pointer;transition:background .15s,color .15s}
 .adm .adm-nav a .ic,.adm .adm-nav .adm-out .ic{width:19px;height:19px;opacity:.8}
 .adm .adm-nav a:hover,.adm .adm-nav .adm-out:hover{background:rgba(143,211,230,.09);color:#fff}
+.adm .adm-nav a.adm-logo,.adm .adm-nav a.adm-logo:hover{width:auto;padding:4px;background:none}   /* le logo n'est pas un bouton du menu */
 .adm .adm-nav a.on{color:#fff;background:linear-gradient(90deg,rgba(16,114,145,.62),rgba(16,114,145,.14));box-shadow:inset 0 0 0 1px rgba(143,211,230,.16)}
 .adm .adm-nav a.on .ic{opacity:1;color:var(--k-orange-l)}
 /* croix de repérage : la page ouverte est « calée » comme une feuille sur la presse */
@@ -201,7 +202,7 @@ body.adm-body :focus-visible,body.adm-auth :focus-visible{outline:2.5px solid va
 .adm #qlines .q-rm{text-align:center;padding-top:12px}
 .adm .q-card{--k-pad:22px}
 .adm .q-bar{position:sticky;bottom:calc(var(--k-tabs) + env(safe-area-inset-bottom,0px));z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;margin:20px calc(-1 * var(--k-pad)) calc(-1 * var(--k-pad));padding:14px var(--k-pad);
-  background:rgba(255,255,255,.9);-webkit-backdrop-filter:saturate(1.3) blur(10px);backdrop-filter:saturate(1.3) blur(10px);border-top:1px solid var(--k-line2);border-radius:0 0 var(--k-r) var(--k-r)}
+  background:rgba(255,255,255,.97);-webkit-backdrop-filter:saturate(1.3) blur(10px);backdrop-filter:saturate(1.3) blur(10px);border-top:1px solid var(--k-line2);border-radius:0 0 var(--k-r) var(--k-r)}   /* .97 : le texte qui défile dessous ne doit pas transparaître sous les boutons */
 .adm .q-bar::before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;background:linear-gradient(90deg,var(--k-petrol),var(--k-orange));opacity:.85}
 .q-sum small{display:block;color:var(--k-ink2);font-weight:600;font-size:13px}
 .q-sum strong{display:block;font:600 clamp(20px,2.3vw,26px)/1.15 var(--k-disp);letter-spacing:-.025em;color:var(--k-ink);font-variant-numeric:tabular-nums}

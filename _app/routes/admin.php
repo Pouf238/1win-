@@ -159,7 +159,11 @@ function quote_line_from_request(array $q): array {
     $det = implode(' · ', array_map(fn($d) => $short((string) $d[0]) . ' : ' . $d[1], jd($q['details'] ?? '')));
     return ['desc' => $svc === 'autre' ? '' : $label, 'sub' => mb_substr($det, 0, 400), 'qty' => 1, 'unit' => 0];
 }
-function quote_final_lines(array $q): array { $m = (int) $q['margin_pct']; return array_map(function ($l) use ($m) { $l['unit'] = round_price($l['unit'] * (100 + $m) / 100); return $l; }, jd($q['qlines'])); }
+/** Prix unitaire facturé au client pour une ligne de devis. Lignes enregistrées depuis le 20 déc. 2026 (« exact ») : le prix tapé est le prix
+ *  du client ; avec une marge, il est arrondi au franc. (L'arrondi du catalogue, 50 F en ligne, transformait 105 F tapés en 100 F.)
+ *  Lignes plus anciennes : calcul d'origine (arrondi du réglage), pour qu'un devis déjà envoyé ne change pas de montant. */
+function quote_unit_price(array $l, int $m): int { $v = (int) $l['unit'] * (100 + $m) / 100; return empty($l['exact']) ? round_price($v) : (int) round($v); }
+function quote_final_lines(array $q): array { $m = (int) $q['margin_pct']; return array_map(function ($l) use ($m) { $l['unit'] = quote_unit_price($l, $m); return $l; }, jd($q['qlines'])); }
 route('GET', '/admin/devis', function () {
     require_perm('quotes'); $w = ['1=1']; $p = []; if (get('status') !== '') { $w[] = 'status=?'; $p[] = get('status'); } if (get('q') !== '') { $w[] = '(ref LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ?)'; $l = '%' . get('q') . '%'; array_push($p, $l, $l, $l, $l); }
     adm('quotes', ['rows' => DB::all('SELECT * FROM quotes WHERE ' . implode(' AND ', $w) . ' ORDER BY id DESC LIMIT 200', $p)], 'Devis', 'quotes');
@@ -177,7 +181,7 @@ function save_quote(array $q): array {
         DB::upd('quotes', (int) $q['id'], ['valid_until' => $vu, 'admin_notes' => mb_substr(post('admin_notes'), 0, 5000), 'updated_at' => now()]); return DB::find('quotes', (int) $q['id']);
     }
     $lines = []; $lost = 0; $d = (array) ($_POST['l_desc'] ?? []);
-    foreach ($d as $i => $desc) { if (trim((string) $desc) === '') { if ((int) ($_POST['l_unit'][$i] ?? 0) > 0 || trim((string) ($_POST['l_sub'][$i] ?? '')) !== '') $lost++; continue; } $lines[] = ['desc' => mb_substr(trim($desc), 0, 190), 'sub' => mb_substr(trim($_POST['l_sub'][$i] ?? ''), 0, 400), 'qty' => max(1, (int) ($_POST['l_qty'][$i] ?? 1)), 'unit' => max(0, (int) ($_POST['l_unit'][$i] ?? 0))]; }
+    foreach ($d as $i => $desc) { if (trim((string) $desc) === '') { if ((int) ($_POST['l_unit'][$i] ?? 0) > 0 || trim((string) ($_POST['l_sub'][$i] ?? '')) !== '') $lost++; continue; } $lines[] = ['desc' => mb_substr(trim($desc), 0, 190), 'sub' => mb_substr(trim($_POST['l_sub'][$i] ?? ''), 0, 400), 'qty' => max(1, (int) ($_POST['l_qty'][$i] ?? 1)), 'unit' => max(0, (int) ($_POST['l_unit'][$i] ?? 0)), 'exact' => 1]; }
     $m = max(-50, min(300, (int) post('margin_pct'))); $tmp = $q; $tmp['margin_pct'] = $m; $tmp['qlines'] = je($lines); $sub = 0; foreach (quote_final_lines($tmp) as $l) $sub += $l['qty'] * $l['unit'];
     DB::upd('quotes', (int) $q['id'], ['qlines' => je($lines), 'margin_pct' => $m, 'subtotal' => $sub, 'total' => $sub, 'valid_until' => $vu, 'admin_notes' => mb_substr(post('admin_notes'), 0, 5000), 'updated_at' => now(), 'status' => in_array($q['status'], ['new'], true) ? 'in_progress' : $q['status']]);
     if ($lost) flash('error', $lost . ($lost > 1 ? ' lignes avec un prix ou des détails mais sans désignation n\'ont pas été enregistrées' : ' ligne avec un prix ou des détails mais sans désignation n\'a pas été enregistrée') . ' : ajoutez la désignation puis enregistrez de nouveau.');

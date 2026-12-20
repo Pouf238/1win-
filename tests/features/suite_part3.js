@@ -357,7 +357,7 @@ module.exports = async function (X) {
   sect('9. Espace d\'administration : éditeur de devis utilisable, devis transformé verrouillé, statuts lisibles, boutons qui marchent, nouveau gabarit');
   const txt = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const navLink = (b, href) => { const i = b.indexOf('<a href="' + href + '"'); return i < 0 ? '' : b.slice(i, b.indexOf('</a>', i) + 4); };
-  await t('AD-01', 'devis demandé par le formulaire : la ligne est préparée (prestation + précisions du client), quantité 1, prix à remplir ; champs utilisables au doigt (pavé numérique) ; l\'arrondi suit le réglage ; confirmation avant l\'envoi ; aucun attribut bloqué par la politique de sécurité', async () => {
+  await t('AD-01', 'devis demandé par le formulaire : la ligne est préparée (prestation + précisions du client), quantité 1, prix à remplir ; champs utilisables au doigt (pavé numérique) ; le total en direct garde le prix exact tapé (l\'arrondi du catalogue ne s\'applique pas) ; confirmation avant l\'envoi ; aucun attribut bloqué par la politique de sécurité', async () => {
     fh('allon'); sh('resetlimits'); const su = await S('super'); const r0 = sh('setting', 'rounding') || '5'; sh('setsetting', 'rounding', '10');
     const q = await quote(new Client(), { email: 'ad1@t.local', service_type: 'grand_format', d_largeur: '300', d_hauteur: '200', d_support: 'Bâche 510 g', d_lieu: 'exterieur' }); const id = sh('qid', q.ref);
     const pg = await su.r('GET', '/admin/devis/' + id); sh('setsetting', 'rounding', r0); const b = pg.body;
@@ -366,7 +366,7 @@ module.exports = async function (X) {
     const qty = (b.match(/<input[^>]*name="l_qty\[\]"[^>]*>/) || [''])[0], unit = (b.match(/<input[^>]*name="l_unit\[\]"[^>]*>/) || [''])[0];
     const line = rows === 1 && desc === 'Grand format' && /Largeur \(cm\) : 300/.test(sub) && /Support \/ matière : Bâche 510 g/.test(sub) && /Usage : Extérieur/.test(sub) && /value="1"/.test(qty) && /value="0"/.test(unit) && /Ligne préparée à partir de la demande du client/.test(b);
     const touch = /inputmode="numeric"/.test(qty) && /inputmode="numeric"/.test(unit) && /data-label="Quantité"/.test(b) && /data-label="Prix unitaire"/.test(b);
-    const js = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8'); const round = /id="qlines" data-step="10"/.test(b) && /getAttribute\('data-step'\)/.test(js);
+    const js = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8'); const round = /id="qlines" data-step="1"/.test(b) && /getAttribute\('data-step'\)/.test(js);
     const confirmSend = /data-confirm-send="[^"]*ad1@t\.local/.test(b) && /\[data-confirm-send\]/.test(js) && /confirm\(/.test(js);
     const csp = !/\son[a-z]+="/i.test(b) && !/<style[\s>]/i.test(b);
     return { pass: pg.status === 200 && line && touch && round && confirmSend && csp, note: `http=${pg.status} lignes=${rows} désignation=${desc} détails=« ${sub.slice(0, 80)} » doigt=${touch} arrondi=${round} confirmation=${confirmSend} csp=${csp}` };
@@ -421,6 +421,25 @@ module.exports = async function (X) {
     const ph = /name="l_desc\[\]"[^>]*placeholder="À écrire : ex\. bâche 510 g"/.test(b) && !/placeholder="Ex\. Bâche 510 g imprimée"/.test(b);
     const js = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8'); const guard = /setCustomValidity\('Écrivez la désignation/.test(js) && /reportValidity\(\)/.test(js);
     return { pass: warned && kept && ph && guard, note: `prévenu=${warned} gardé=${kept} (${lines.length} ligne, total ${st.total}) exemple=${ph} garde-fou-navigateur=${guard}` };
+  });
+  await t('AD-07', 'prix tapé = prix du client, même quand le catalogue arrondit à 50 F (500 × 105 F = 52 500 F, et non 50 000 F) ; avec une marge, prix client arrondi au franc ; la page du client reprend ces montants ; un devis enregistré avant la correction garde ses montants, y compris dans la commande', async () => {
+    fh('allon'); sh('resetlimits'); const su = await S('super'); const r0 = sh('setting', 'rounding') || '5'; sh('setsetting', 'rounding', '50');
+    try {
+      const q = await quote(new Client(), { email: 'ad7@t.local' }); const id = sh('qid', q.ref); const from = { from: '/admin/devis/' + id };
+      await su.post('/admin/devis/' + id, { 'l_desc[]': 'Flyers A5', 'l_sub[]': '', 'l_qty[]': 500, 'l_unit[]': 105, margin_pct: 0, valid_until: '' }, from);
+      const t0 = +JSON.parse(sh('quote', q.ref)).total; const l0 = JSON.parse(sh('getcol', 'quotes', `id=${id}`, 'qlines') || '[]')[0] || {};
+      const ed = (await su.r('GET', '/admin/devis/' + id)).body; const live = /id="qlines" data-step="1"/.test(ed) && /52\s500\sFCFA/.test(ed);
+      await su.post('/admin/devis/' + id + '/envoyer', { 'l_desc[]': 'Flyers A5', 'l_sub[]': '', 'l_qty[]': 500, 'l_unit[]': 105, margin_pct: 10, valid_until: '' }, from);   // 105 × 1,10 = 115,5 → 116 F
+      const st1 = JSON.parse(sh('quote', q.ref)); const tok = sh('getcol', 'quotes', `id=${id}`, 'access_token');
+      const cv = txt((await new Client().r('GET', '/devis/' + q.ref + '?t=' + encodeURIComponent(tok))).body); const client = / 116 FCFA/.test(cv) && /58 000 FCFA/.test(cv);
+      // devis enregistré AVANT la correction (ligne sans repère « exact ») : montants d'origine, y compris une fois transformé en commande
+      const q2 = await quote(new Client(), { email: 'ad7b@t.local' }); const id2 = sh('qid', q2.ref);
+      sh('setcol', 'quotes', `id=${id2}`, 'qlines', JSON.stringify([{ desc: 'Ancienne ligne', sub: '', qty: 500, unit: 105 }])); sh('setcol', 'quotes', `id=${id2}`, 'total', '50000');
+      await su.post('/admin/devis/' + id2 + '/convertir', { shipping: 0, payment: 'cod', delivery_method: 'pickup' }, { from: '/admin/devis/' + id2 });
+      const oid = +JSON.parse(sh('quote', q2.ref)).order_id; const ou = oid ? sh('getcol', 'order_items', `order_id=${oid}`, 'unit_price') : '';
+      const old = oid > 0 && ou === '100' && /id="qlines" data-step="50"/.test((await su.r('GET', '/admin/devis/' + id2)).body);
+      return { pass: t0 === 52500 && l0.exact === 1 && live && st1.status === 'sent' && +st1.total === 58000 && client && old, note: `500×105=${t0} exact=${l0.exact} direct=${live} marge10=${st1.total} (${st1.status}) page-client=${client} ancien-devis=${old} (commande ${oid}, prix ${ou})` };
+    } finally { sh('setsetting', 'rounding', r0); }
   });
   fh('setfeatures', '{}');
 };

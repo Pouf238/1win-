@@ -43,6 +43,8 @@ async function login(page, who) {   // un pas TOTP n'est accepté qu'une fois (a
     ok(`${label} : connexion`, await login(page, who));
     await page.goto(BASE + '/admin/devis?q=' + encodeURIComponent(ref)); await Promise.all([page.waitForNavigation(), page.locator(`a:has-text("${ref}")`).first().click()]);
     const rows = () => page.$$('#qlines tbody tr'); let r = (await rows())[0];
+    await (await r.$('[name="l_qty[]"]')).fill('500'); await (await r.$('[name="l_unit[]"]')).fill('103');   // l'ancien calcul arrondissait 103 F (à 105 F, ou à 100 F avec l'arrondi de 50 F)
+    ok(`${label} : le prix tapé est le prix du client (500 × 103 F = 51 500 F)`, norm(await page.textContent('#qtotal')) === '51 500 FCFA', norm(await page.textContent('#qtotal')));
     await (await r.$('[name="l_qty[]"]')).fill('3'); await (await r.$('[name="l_unit[]"]')).fill('12000');
     ok(`${label} : total en direct, devise correcte`, norm(await page.textContent('#qtotal')) === '36 000 FCFA', norm(await page.textContent('#qtotal')));
     let moved = page.waitForNavigation({ timeout: 2500 }).then(() => true).catch(() => false); await page.click('.q-btns button:not([formaction])');
@@ -72,6 +74,8 @@ async function login(page, who) {   // un pas TOTP n'est accepté qu'une fois (a
     if (label === 'téléphone') {
       await page.click('.adm-burger'); await page.waitForTimeout(450);
       const open = await page.evaluate(() => document.body.classList.contains('nav-open') && document.querySelector('#adm-nav').getBoundingClientRect().left >= -1 && document.activeElement && document.activeElement.classList.contains('adm-nav-close'));
+      const logo = await page.evaluate(() => { const i = document.querySelector('#adm-nav .adm-logo img'); return i ? Math.round(i.getBoundingClientRect().width) : 0; });
+      ok('téléphone : le logo Symo Print s\'affiche en haut du menu', logo > 60, `largeur=${logo}px`);
       await page.keyboard.press('Escape'); await page.waitForTimeout(450);
       ok('téléphone : le menu s\'ouvre en tiroir (focus sur « Fermer ») et se ferme avec Échap', open && !(await page.evaluate(() => document.body.classList.contains('nav-open'))));
     }
