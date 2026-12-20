@@ -1,88 +1,170 @@
 // ============================================================================
 // Edge Function : generate-contract-pdf
-// Génère l'attestation d'assurance PDF (avec QR de vérification) et la stocke
-// dans le bucket "contracts". Met à jour contracts.pdf_url.
+// Génère l'attestation d'assurance PDF (QR de vérification dessiné localement)
+// et la range dans le bucket privé "contracts". Met à jour contracts.pdf_url.
+//
+// Appelants autorisés :
+//   - le webhook de paiement et les tâches serveur (appel interne) ;
+//   - le titulaire du contrat, seulement si le PDF manque encore ;
+//   - un administrateur (régénération).
+// Avant : n'importe qui muni de la clé publique pouvait viser n'importe quel
+// contrat, et le lien de vérification partait chez un service tiers de QR code.
 // ============================================================================
-import { corsHeaders, handleOptions, json } from "../_shared/cors.ts";
-import { adminClient } from "../_shared/supabase.ts";
-import { PDFDocument, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
+import { json, withCors } from "../_shared/cors.ts";
+import { readJson } from "../_shared/http.ts";
+import { isAdmin, isInternal, isUuid } from "../_shared/auth.ts";
+import { rateLimit } from "../_shared/ratelimit.ts";
+import { qrMatrix } from "../_shared/qr.ts";
+import { adminClient, getUser } from "../_shared/supabase.ts";
+import { PDFDocument, type PDFFont, type PDFPage, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
 
-const BRAND = rgb(0.106, 0.259, 0.631);   // #1B42A1 bleu royal (logo)
-const ACCENT = rgb(0, 0.506, 0.831);      // #0081D4 bleu ciel (logo)
+const BRAND = rgb(0.106, 0.259, 0.631); // #1B42A1 bleu royal (logo)
+const ACCENT = rgb(0, 0.506, 0.831); // #0081D4 bleu ciel (logo)
+const INK = rgb(0.043, 0.102, 0.239); // #0B1A3D
+const MUTED = rgb(0.5, 0.55, 0.58);
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n)) + " FCFA";
 
-Deno.serve(async (req) => {
-  const pre = handleOptions(req); if (pre) return pre;
-  try {
-    const { contractId } = await req.json();
-    const sb = adminClient();
+// Les polices standard du PDF (WinAnsi) ne savent pas écrire tous les caractères :
+// l'espace fine insécable des montants français (« 60 000 ») faisait échouer
+// toute la génération. On remplace ou on simplifie ce qui n'est pas écrivable.
+const SPACES = new Set([0x202f, 0x00a0, 0x2007, 0x2009]);
+function writable(font: PDFFont, s: unknown): string {
+  const ok = new Set(font.getCharacterSet());
+  const isMark = (c: string) => {
+    const cp = c.codePointAt(0) ?? 0;
+    return cp >= 0x300 && cp <= 0x36f;
+  };
+  return [...String(s ?? "")]
+    .map((ch) => {
+      const cp = ch.codePointAt(0) ?? 0;
+      if (SPACES.has(cp)) return " ";
+      if (ok.has(cp)) return ch;
+      const base = [...ch.normalize("NFD")].filter((c) => !isMark(c)).join("");
+      return base && [...base].every((c) => ok.has(c.codePointAt(0) ?? 0)) ? base : "?";
+    })
+    .join("");
+}
 
-    const { data: c } = await sb.from("contracts").select("*").eq("id", contractId).single();
-    if (!c) return json({ error: "Contrat introuvable" }, 404);
-    const { data: u } = await sb.from("users").select("*").eq("id", c.user_id).single();
-    const { data: v } = await sb.from("vehicles").select("*").eq("id", c.vehicle_id).single();
-    const { data: ic } = await sb.from("insurance_companies").select("*").eq("id", c.company_id).single();
-
-    const appUrl = Deno.env.get("APP_URL") ?? "";
-    const verifyUrl = `${appUrl}/verify.html?n=${encodeURIComponent(c.contract_number)}&t=${encodeURIComponent(c.verify_token)}`;
-
-    const pdf = await PDFDocument.create();
-    const page = pdf.addPage([595, 842]); // A4
-    const font = await pdf.embedFont(StandardFonts.Helvetica);
-    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-
-    // En-tête
-    page.drawRectangle({ x: 0, y: 762, width: 595, height: 80, color: BRAND });
-    page.drawText("AMAS ASSURANCES", { x: 40, y: 805, size: 22, font: bold, color: rgb(1, 1, 1) });
-    page.drawText("Attestation d'assurance automobile", { x: 40, y: 783, size: 11, font, color: rgb(0.86, 0.9, 0.98) });
-    page.drawRectangle({ x: 40, y: 740, width: 120, height: 4, color: ACCENT });
-
-    const rows: [string, string][] = [
-      ["N° de contrat", c.contract_number],
-      ["Assureur", ic?.name ?? ""],
-      ["Formule", c.coverage_name ?? c.coverage],
-      ["Assuré", u?.full_name ?? ""],
-      ["Téléphone", u?.phone ?? "-"],
-      ["Véhicule", `${v?.brand ?? ""} ${v?.model ?? ""} (${v?.year ?? ""})`],
-      ["Immatriculation", v?.plate ?? ""],
-      ["N° de châssis", v?.vin ?? "-"],
-      ["Prime payée", fmt(Number(c.premium))],
-      ["Franchise", fmt(Number(c.franchise))],
-      ["Prise d'effet", String(c.start_date)],
-      ["Échéance", String(c.end_date)],
-    ];
-    let y = 700;
-    for (const [k, val] of rows) {
-      page.drawText(k.toUpperCase(), { x: 40, y, size: 8, font, color: rgb(0.5, 0.55, 0.58) });
-      page.drawText(String(val), { x: 40, y: y - 14, size: 12, font: bold, color: rgb(0.07, 0.1, 0.11) });
-      y -= 40;
-    }
-
-    // QR de vérification (généré via service d'image, fallback : texte)
-    try {
-      const qrRes = await fetch(`https://api.qrserver.com/v1/create-qr-code/?size=150x150&margin=0&data=${encodeURIComponent(verifyUrl)}`);
-      if (qrRes.ok) {
-        const qrImg = await pdf.embedPng(new Uint8Array(await qrRes.arrayBuffer()));
-        page.drawImage(qrImg, { x: 410, y: 540, width: 140, height: 140 });
+function drawQr(page: PDFPage, text: string, x: number, y: number, size: number) {
+  const q = qrMatrix(text, "M");
+  const margin = 2;
+  const cell = size / (q.size + margin * 2);
+  page.drawRectangle({ x, y, width: size, height: size, color: rgb(1, 1, 1) });
+  for (let r = 0; r < q.size; r++) {
+    let c = 0;
+    while (c < q.size) {
+      if (!q.modules[r][c]) {
+        c++;
+        continue;
       }
-    } catch (_) { /* ignore */ }
-    page.drawText("Vérification du contrat", { x: 410, y: 528, size: 8, font, color: rgb(0.5, 0.55, 0.58) });
-    page.drawText(`Code : ${c.verify_token}`, { x: 410, y: 514, size: 9, font: bold, color: BRAND });
-
-    // Pied de page
-    page.drawText("Signé électroniquement et horodaté le " + new Date().toLocaleString("fr-FR"), { x: 40, y: 70, size: 8, font, color: rgb(0.5, 0.55, 0.58) });
-    page.drawText("Amas Assurances — L'assurance auto digitale de l'Afrique francophone", { x: 40, y: 56, size: 8, font, color: rgb(0.5, 0.55, 0.58) });
-
-    const bytes = await pdf.save();
-    const path = `${c.user_id}/${c.contract_number}.pdf`;
-    const up = await sb.storage.from("contracts").upload(path, bytes, { contentType: "application/pdf", upsert: true });
-    if (up.error) return json({ error: up.error.message }, 500);
-
-    const { data: signed } = await sb.storage.from("contracts").createSignedUrl(path, 60 * 60 * 24 * 365);
-    await sb.from("contracts").update({ pdf_url: path, signed_at: new Date().toISOString() }).eq("id", contractId);
-
-    return json({ ok: true, path, signed_url: signed?.signedUrl });
-  } catch (e) {
-    return json({ error: String(e) }, 500);
+      const start = c;
+      while (c < q.size && q.modules[r][c]) c++;
+      page.drawRectangle({
+        x: x + (start + margin) * cell,
+        y: y + size - (r + margin + 1) * cell,
+        width: (c - start) * cell,
+        height: cell + 0.05, // évite les fines lignes blanches entre rangées
+        color: INK,
+      });
+    }
   }
-});
+}
+
+Deno.serve(withCors("generate-contract-pdf", async (req) => {
+  const body = await readJson(req, 10_000);
+  if (body instanceof Response) return body;
+  const contractId = body.contractId;
+  if (!isUuid(contractId)) return json({ error: "Contrat invalide" }, 400);
+
+  // Qui appelle ?
+  let callerId: string | null = null;
+  if (!isInternal(req)) {
+    const user = await getUser(req.headers.get("Authorization"));
+    if (!user) return json({ error: "Non authentifié" }, 401);
+    callerId = user.id;
+  }
+
+  const sb = adminClient();
+  const { data: c } = await sb.from("contracts").select("*").eq("id", contractId).maybeSingle();
+  if (!c) return json({ error: "Contrat introuvable" }, 404);
+
+  if (callerId) {
+    const owner = c.user_id === callerId;
+    const admin = !owner && (await isAdmin(callerId));
+    // 404 plutôt que 403 : on ne confirme pas l'existence du contrat d'un autre
+    if (!owner && !admin) return json({ error: "Contrat introuvable" }, 404);
+    if (owner && c.pdf_url) return json({ ok: true, path: c.pdf_url });
+    if (!["active", "expired"].includes(c.status)) return json({ error: "Ce contrat n'est pas encore émis" }, 409);
+    const limited = await rateLimit(`pdf:${callerId}`, 10, 600);
+    if (limited) return limited;
+  }
+
+  const [{ data: u }, { data: v }, { data: ic }] = await Promise.all([
+    sb.from("users").select("full_name, phone").eq("id", c.user_id).maybeSingle(),
+    sb.from("vehicles").select("brand, model, year, plate, vin").eq("id", c.vehicle_id).maybeSingle(),
+    sb.from("insurance_companies").select("name").eq("id", c.company_id).maybeSingle(),
+  ]);
+
+  // Page de vérification : /verify sur le site Next.js (VERIFY_URL pour la changer)
+  const verifyBase = Deno.env.get("VERIFY_URL") ?? `${(Deno.env.get("APP_URL") ?? "").replace(/\/+$/, "")}/verify`;
+  const verifyUrl = `${verifyBase}?n=${encodeURIComponent(c.contract_number)}&t=${encodeURIComponent(c.verify_token)}`;
+  const signedAt = c.signed_at ? new Date(c.signed_at) : new Date();
+
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(`Attestation ${c.contract_number}`);
+  pdf.setAuthor("Amas Assurances");
+  const page = pdf.addPage([595, 842]); // A4
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const text = (s: unknown, opts: { x: number; y: number; size: number; font: PDFFont; color: ReturnType<typeof rgb> }) =>
+    page.drawText(writable(opts.font, s), opts);
+
+  // En-tête
+  page.drawRectangle({ x: 0, y: 762, width: 595, height: 80, color: BRAND });
+  text("AMAS ASSURANCES", { x: 40, y: 805, size: 22, font: bold, color: rgb(1, 1, 1) });
+  text("Attestation d'assurance automobile", { x: 40, y: 783, size: 11, font, color: rgb(0.86, 0.9, 0.98) });
+  page.drawRectangle({ x: 40, y: 740, width: 120, height: 4, color: ACCENT });
+
+  const rows: [string, string][] = [
+    ["N° de contrat", c.contract_number],
+    ["Assureur", ic?.name ?? ""],
+    ["Formule", c.coverage_name ?? c.coverage],
+    ["Assuré", u?.full_name ?? ""],
+    ["Téléphone", u?.phone ?? "-"],
+    ["Véhicule", `${v?.brand ?? ""} ${v?.model ?? ""} (${v?.year ?? ""})`],
+    ["Immatriculation", v?.plate ?? ""],
+    ["N° de châssis", v?.vin ?? "-"],
+    ["Prime payée", fmt(Number(c.premium))],
+    ["Franchise", fmt(Number(c.franchise))],
+    ["Prise d'effet", String(c.start_date)],
+    ["Échéance", String(c.end_date)],
+  ];
+  let y = 700;
+  for (const [k, val] of rows) {
+    text(k.toUpperCase(), { x: 40, y, size: 8, font, color: MUTED });
+    text(val, { x: 40, y: y - 14, size: 12, font: bold, color: rgb(0.07, 0.1, 0.11) });
+    y -= 40;
+  }
+
+  // QR de vérification, dessiné ici même (aucun service tiers)
+  drawQr(page, verifyUrl, 410, 540, 140);
+  text("Vérification du contrat", { x: 410, y: 528, size: 8, font, color: MUTED });
+  text(`Code : ${c.verify_token}`, { x: 410, y: 514, size: 9, font: bold, color: BRAND });
+
+  // Pied de page
+  text("Signé électroniquement et horodaté le " + signedAt.toLocaleString("fr-FR"), { x: 40, y: 70, size: 8, font, color: MUTED });
+  text("Amas Assurances — L'assurance auto digitale de l'Afrique francophone", { x: 40, y: 56, size: 8, font, color: MUTED });
+
+  const bytes = await pdf.save();
+  const path = `${c.user_id}/${c.contract_number}.pdf`;
+  const up = await sb.storage.from("contracts").upload(path, bytes, { contentType: "application/pdf", upsert: true });
+  if (up.error) {
+    console.error("generate-contract-pdf: upload", up.error.message);
+    return json({ error: "Enregistrement du PDF impossible. Réessayez dans un instant." }, 500);
+  }
+  await sb.from("contracts").update({ pdf_url: path, signed_at: signedAt.toISOString() }).eq("id", contractId);
+
+  // Lien court (1 h) : le site recrée un lien à chaque téléchargement
+  const { data: signed } = await sb.storage.from("contracts").createSignedUrl(path, 3600);
+  return json({ ok: true, path, signed_url: signed?.signedUrl });
+}));

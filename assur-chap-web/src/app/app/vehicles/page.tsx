@@ -41,7 +41,8 @@ const SIDES: { side: CardSide; label: string }[] = [
 ];
 const OTHER: Record<CardSide, CardSide> = { recto: "verso", verso: "recto" };
 
-type ScanStatus = { kind: "pending" | "ok" | "warn" | "info"; text: string } | null;
+// action : libellé d'un bouton qui (re)lance la lecture des photos présentes
+type ScanStatus = { kind: "pending" | "ok" | "warn" | "info"; text: string; action?: string } | null;
 
 export default function VehiclesPage() {
   const { toast } = useToast();
@@ -56,6 +57,8 @@ export default function VehiclesPage() {
   const [touch, setTouch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [retryAt, setRetryAt] = useState(0); // après « trop de demandes » : relecture possible à partir de…
+  const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const seqRef = useRef(0); // ignore les lectures dépassées
@@ -72,6 +75,17 @@ export default function VehiclesPage() {
     setDocs(d);
     setPreviews(p);
   }
+
+  // Compte à rebours du bouton « Relire » après un refus « trop de demandes »
+  useEffect(() => {
+    if (retryAt <= Date.now()) return;
+    const t = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= retryAt) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [retryAt]);
+  const waitLeft = Math.max(0, Math.ceil((retryAt - now) / 1000));
 
   useEffect(() => {
     setTouch(typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches);
@@ -123,7 +137,16 @@ export default function VehiclesPage() {
       toast(both ? "Recto et verso analysés ✅" : "Carte grise analysée ✅", "ok");
     } catch (e) {
       if (seq !== seqRef.current) return;
-      setScan({ kind: "warn", text: (e instanceof Error ? e.message : "Analyse impossible") + " Vous pouvez remplir le formulaire à la main." });
+      const wait = e && typeof e === "object" && "retryAfter" in e ? Number((e as { retryAfter?: unknown }).retryAfter) || 0 : 0;
+      if (wait > 0) {
+        setRetryAt(Date.now() + wait * 1000);
+        setNow(Date.now());
+      }
+      setScan({
+        kind: "warn",
+        text: (e instanceof Error ? e.message : "Analyse impossible.") + " Vous pouvez remplir le formulaire à la main : vos photos sont gardées.",
+        action: "Relire la carte grise",
+      });
     } finally {
       if (seq === seqRef.current) setAnalyzing(false);
     }
@@ -157,7 +180,18 @@ export default function VehiclesPage() {
     }
     setPhotos(next, nextPrev);
     setWarn((w) => w.filter((s) => next[s] === cur[s]));
-    analyze(next);
+    if (next.recto && next.verso) {
+      void analyze(next); // une seule lecture pour les deux faces
+    } else {
+      const has: CardSide = next.recto ? "recto" : "verso";
+      seqRef.current++;
+      setAnalyzing(false);
+      setScan({
+        kind: "info",
+        text: `Photo du ${has} ajoutée. Ajoutez maintenant le ${OTHER[has]} : l'IA lira les deux faces en une seule fois.`,
+        action: `Lire seulement le ${has}`,
+      });
+    }
   }
 
   function removePhoto(side: CardSide) {
@@ -206,6 +240,11 @@ export default function VehiclesPage() {
     e.preventDefault();
     if (!form.brand || !form.model || !form.plate) {
       toast("Marque, modèle et immatriculation requis.", "err");
+      return;
+    }
+    // Même borne que la base (migration 0011) : message clair plutôt qu'un refus brut
+    if (!(Number(form.value) >= 100000)) {
+      toast("Indiquez la valeur du véhicule (100 000 FCFA minimum).", "err");
       return;
     }
     setBusy(true);
@@ -357,7 +396,21 @@ export default function VehiclesPage() {
                     ) : (
                       <Icon.camera size={16} className="ic" />
                     )}
-                    <span>{scan.text}</span>
+                    <div className="scan-msg">
+                      <div>{scan.text}</div>
+                      {scan.action && (
+                        <div className="scan-do">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={analyzing || waitLeft > 0}
+                            onClick={() => void analyze(docsRef.current)}
+                          >
+                            <Icon.refresh size={15} /> <span>{waitLeft > 0 ? `${scan.action} (${waitLeft} s)` : scan.action}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -397,7 +450,7 @@ export default function VehiclesPage() {
                 </div>
                 <div className="field">
                   <label className="label">Valeur (FCFA)</label>
-                  <input className="input" type="number" value={form.value} onChange={(e) => set("value", +e.target.value)} />
+                  <input className="input" type="number" inputMode="numeric" min={100000} step={50000} value={form.value} onChange={(e) => set("value", +e.target.value)} />
                 </div>
                 <div className="field">
                   <label className="label">Usage</label>

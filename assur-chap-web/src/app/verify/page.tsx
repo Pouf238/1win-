@@ -17,15 +17,18 @@ export default function VerifyPage() {
   const [result, setResult] = useState<VerifyResult | null>(null);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState("");
 
   async function run(n: string, t: string) {
     if (!n.trim() || !t.trim()) return;
     setLoading(true);
+    setNotice("");
     try {
       const r = await getBackend().verifyContract(n.trim(), t.trim());
       setResult(r);
-    } catch {
+    } catch (e) {
       setResult(null);
+      setNotice(e instanceof Error ? e.message : "");
     } finally {
       setSearched(true);
       setLoading(false);
@@ -139,8 +142,8 @@ export default function VerifyPage() {
               <span className="big-ic">
                 <Icon.warning size={38} />
               </span>
-              <h2>Contrat introuvable ou expiré</h2>
-              <p className="soft">Aucun contrat valide ne correspond à ce numéro et ce code de vérification.</p>
+              <h2>{notice ? "Vérification momentanément bloquée" : "Contrat introuvable ou expiré"}</h2>
+              <p className="soft">{notice || "Aucun contrat valide ne correspond à ce numéro et ce code de vérification."}</p>
             </div>
           </div>
         )}

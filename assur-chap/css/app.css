@@ -341,6 +341,9 @@ a.notif-item.unread:hover { background: var(--brand-100); }
 .scan-status.warn { color: var(--text); background: var(--warning-bg); }
 .scan-status.warn > .ic { color: var(--warning); }
 .scan-status.info { color: var(--text-soft); background: var(--surface-2); }
+.scan-status > .scan-msg { flex: 1; min-width: 0; }
+.scan-do { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.scan-do .btn[disabled] { opacity: .55; cursor: not-allowed; }
 .input.is-filled, .select.is-filled { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
 @media (max-width: 480px) { .scan-actions .btn { flex: 1; } }
 .veh-photo { padding: 0; overflow: hidden; cursor: zoom-in; }

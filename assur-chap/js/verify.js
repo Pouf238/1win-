@@ -36,9 +36,11 @@
       btn.disabled = false; btn.classList.remove("is-loading");
       result.innerHTML = r ? found(r) : invalid();
       result.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, function () {
+    }, function (er) {
       btn.disabled = false; btn.classList.remove("is-loading");
-      result.innerHTML = '<div class="card">' + I("warning", 18) + ' Service de vérification injoignable. Réessayez dans un instant.</div>';
+      var msg = er && er.throttled ? "Vérification momentanément bloquée : trop de tentatives pour ce contrat. Réessayez dans une heure."
+        : "Service de vérification injoignable. Réessayez dans un instant.";
+      result.innerHTML = '<div class="card">' + I("warning", 18) + " " + UI.escapeHtml(msg) + "</div>";
     });
   }
   function found(r) {

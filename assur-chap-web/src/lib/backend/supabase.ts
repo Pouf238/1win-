@@ -33,7 +33,10 @@ function sb(): SupabaseClient {
 
 async function loadCompanies(): Promise<CompanyRow[]> {
   if (companiesCache.length) return companiesCache;
-  const { data } = await sb().from("insurance_companies").select("*").eq("is_active", true);
+  const { data } = await sb()
+    .from("insurance_companies")
+    .select("id, name, slug, logo_url, brand_color, rating, claim_days, description, is_active")
+    .eq("is_active", true);
   companiesCache = (data as CompanyRow[]) || [];
   return companiesCache;
 }
@@ -67,12 +70,37 @@ async function callFn<T = Record<string, unknown>>(name: string, body: unknown, 
     const t = await accessToken();
     if (t) headers.Authorization = "Bearer " + t;
   }
-  const res = await fetch(functionsUrl() + "/" + name, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(body ?? {}),
-  });
-  return (await res.json()) as T;
+  let res: Response;
+  try {
+    res = await fetch(functionsUrl() + "/" + name, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body ?? {}),
+    });
+  } catch {
+    return { error: "Connexion impossible. Vérifiez votre réseau puis réessayez." } as T;
+  }
+  // Toujours un objet : { error } quand le serveur refuse ou répond autre chose que du JSON
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (!res.ok && typeof obj.error !== "string") obj.error = httpError(res.status);
+    return obj as T;
+  }
+  return { error: res.ok ? "Réponse inattendue du serveur." : httpError(res.status) } as T;
+}
+
+function httpError(status: number): string {
+  if (status === 429) return "Trop de demandes : patientez quelques secondes puis réessayez.";
+  if (status === 401 || status === 403) return "Session expirée : reconnectez-vous.";
+  if (status === 413) return "Fichier trop lourd.";
+  if (status >= 500) return "Service momentanément indisponible. Réessayez dans un instant.";
+  return "La demande n'a pas abouti. Réessayez.";
 }
 
 async function loadProfile(): Promise<User | null> {
@@ -109,6 +137,7 @@ async function purchase(params: {
 
   // Paiement réel : redirection vers la page du prestataire
   if (init.payment_url && !init.simulated) {
+    if (!/^https:\/\//i.test(init.payment_url)) throw new Error("Lien de paiement invalide.");
     window.location.href = init.payment_url;
     return null;
   }
@@ -116,8 +145,7 @@ async function purchase(params: {
   // Mode simulation (clés CinetPay non configurées) : finalisation via webhook
   const hook = await callFn<{ error?: string; contract_number?: string }>(
     "cinetpay-webhook",
-    { transaction_id: init.transaction_id, simulated: true },
-    false
+    { transaction_id: init.transaction_id, simulated: true }
   );
   if (hook.error) throw new Error(hook.error);
 
@@ -200,12 +228,22 @@ export const supabaseBackend: Backend = {
     if (!au.user) return null;
     const { data, error } = await sb()
       .from("users")
-      .update({ full_name: d.name, email: d.email, phone: d.phone })
+      .update({ full_name: d.name, phone: d.phone })
       .eq("id", au.user.id)
       .select()
       .single();
     if (error) return null;
-    return nUser(data as UserRow);
+    const user = nUser(data as UserRow);
+    if (!user) return null;
+    // Nouvel e-mail : Supabase envoie un lien de confirmation ; la table users
+    // est mise à jour par trigger une fois l'adresse confirmée (migration 0011).
+    const email = d.email.trim();
+    if (email && email.toLowerCase() !== (au.user.email ?? "").toLowerCase()) {
+      const { error: mailErr } = await sb().auth.updateUser({ email });
+      if (mailErr) throw new Error(mailErr.message);
+      return { ...user, emailPending: email };
+    }
+    return user;
   },
 
   // --- Véhicules ---
@@ -368,14 +406,14 @@ export const supabaseBackend: Backend = {
         return { side, imageBase64: base64, mimeType };
       }),
     );
-    // imageBase64/mimeType : compatibilité avec une ancienne fonction qui ne lit qu'une image
-    const res = await callFn<{ error?: string; simulated?: boolean; fields?: VehicleOcr }>("ocr-document", {
+    const res = await callFn<{ error?: string; retryAfter?: number; simulated?: boolean; fields?: VehicleOcr }>("ocr-document", {
       images,
-      imageBase64: images[0].imageBase64,
-      mimeType: images[0].mimeType,
       docType: "carte_grise",
     });
-    if (res.error) throw new Error(res.error);
+    if (res.error) {
+      // retryAfter (secondes) : l'écran attend avant de proposer une relecture
+      throw Object.assign(new Error(res.error), { retryAfter: Number(res.retryAfter) || 0 });
+    }
     return { ...(res.fields ?? {}), simulated: res.simulated };
   },
 
@@ -450,6 +488,7 @@ export const supabaseBackend: Backend = {
   // --- Public ---
   async verifyContract(contractNumber, token): Promise<VerifyResult | null> {
     const { data, error } = await sb().rpc("verify_contract", { p_number: contractNumber, p_token: token });
+    if (error && /tentatives/i.test(error.message)) throw new Error(error.message);
     if (error || !Array.isArray(data) || data.length === 0) return null;
     return data[0] as VerifyResult;
   },

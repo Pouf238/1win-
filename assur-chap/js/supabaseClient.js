@@ -16,7 +16,7 @@
   };
 
   if (enabled) {
-    SB.ready = import("https://esm.sh/@supabase/supabase-js@2")
+    SB.ready = import("https://esm.sh/@supabase/supabase-js@2.45.4")
       .then(function (mod) {
         SB.client = mod.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }

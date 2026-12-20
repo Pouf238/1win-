@@ -7,7 +7,9 @@
 // Sortie  : { simulated, fields: { brand, model, year, plate, vin, power, fuel, usage,
 //             ownerName, isRegistrationCard, notCardImages, notes } }
 // ============================================================================
-import { handleOptions, json } from "../_shared/cors.ts";
+import { json, withCors } from "../_shared/cors.ts";
+import { fetchT, readJson } from "../_shared/http.ts";
+import { rateLimit } from "../_shared/ratelimit.ts";
 import { getUser } from "../_shared/supabase.ts";
 
 const OPENAI_API = "https://api.openai.com/v1/chat/completions";
@@ -96,14 +98,19 @@ const SYSTEM_PROMPT =
   "usage (personnel ou professionnel, sinon null), ownerName (titulaire), notes (courte remarque en français, ex. « verso flou »). " +
   "Mets null si une information est absente ou illisible. N'invente jamais une valeur.";
 
-Deno.serve(async (req) => {
-  const pre = handleOptions(req);
-  if (pre) return pre;
-  try {
+Deno.serve(withCors("ocr-document", async (req) => {
     const user = await getUser(req.headers.get("Authorization"));
     if (!user) return json({ error: "Non authentifié" }, 401);
 
-    const body = await req.json();
+    // 2 photos de 6 Mo maximum (en base64) : au-delà, la requête est refusée d'emblée
+    const raw = await readJson(req, 18_000_000);
+    if (raw instanceof Response) return raw;
+    const body = raw as { images?: InImage[]; imageBase64?: unknown; mimeType?: unknown };
+
+    // Coût OpenAI : 12 lectures par 10 minutes et par compte
+    const limited = await rateLimit(`ocr:${user.id}`, 12, 600,
+      "Vous avez lancé beaucoup de lectures. Réessayez dans quelques minutes ou remplissez les champs à la main.");
+    if (limited) return limited;
     // Nouveau format (recto + verso) ou ancien format (une seule image)
     const list: InImage[] = Array.isArray(body?.images) && body.images.length
       ? body.images
@@ -142,7 +149,7 @@ Deno.serve(async (req) => {
         ". Combine les informations des deux faces."
       : `Voici une seule face de la carte grise : ${SIDE_LABEL[images[0].side]}. Ne remplis que ce qui est lisible sur cette photo.`;
 
-    const res = await fetch(OPENAI_API, {
+    const res = await fetchT(OPENAI_API, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -160,11 +167,17 @@ Deno.serve(async (req) => {
           },
         ],
       }),
-    });
+    }, 45_000);
 
     if (!res.ok) {
-      const detail = await res.text();
-      return json({ error: "Échec OpenAI", detail }, 502);
+      // Le détail reste dans les journaux du serveur : il n'est jamais renvoyé au navigateur
+      const detail = await res.text().catch(() => "");
+      console.error("ocr-document: OpenAI", res.status, detail.slice(0, 500));
+      if (res.status === 429) {
+        const wait = Math.min(Math.max(Number(res.headers.get("retry-after")) || 20, 5), 120);
+        return json({ error: "Le service de lecture reçoit trop de demandes. Réessayez dans quelques secondes.", retryAfter: wait }, 429);
+      }
+      return json({ error: "La lecture automatique est momentanément indisponible. Remplissez les champs à la main." }, 502);
     }
     const out = await res.json();
     let parsed: Record<string, unknown> = {};
@@ -174,7 +187,4 @@ Deno.serve(async (req) => {
       parsed = {};
     }
     return json({ simulated: false, fields: clean(parsed, images.length) });
-  } catch (e) {
-    return json({ error: String(e) }, 500);
-  }
-});
+}));

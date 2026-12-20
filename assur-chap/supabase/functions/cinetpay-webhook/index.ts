@@ -1,108 +1,180 @@
 // ============================================================================
-// Edge Function : cinetpay-webhook
+// Edge Function : cinetpay-webhook (public : appelé par CinetPay, sans JWT)
 // Reçoit la notification CinetPay, vérifie le statut réel, et en cas de succès :
-//   1) marque le paiement "success"
+//   1) marque le paiement "success" (une seule fois, même si CinetPay rappelle)
 //   2) crée le CONTRAT (+ via API assureur)
 //   3) déclenche la génération du PDF
 //   4) envoie les notifications (WhatsApp / Email / Push)
+//
+// Sécurité :
+//   - le corps reçu n'est jamais cru : le statut, le montant et la devise
+//     viennent de l'API de vérification CinetPay ;
+//   - passage en "success" atomique + index unique : pas de double contrat ;
+//   - un statut « en cours » ne marque plus le paiement en échec ;
+//   - mode simulation : ALLOW_SIMULATED_PAYMENTS=true ET clés CinetPay absentes
+//     ET appel du titulaire du paiement (développement uniquement).
 // ============================================================================
-import { corsHeaders, handleOptions, json } from "../_shared/cors.ts";
-import { adminClient } from "../_shared/supabase.ts";
+import { json, withCors } from "../_shared/cors.ts";
+import { fetchT } from "../_shared/http.ts";
+import { internalHeaders } from "../_shared/auth.ts";
+import { adminClient, getUser } from "../_shared/supabase.ts";
 import { franchise } from "../_shared/pricing.ts";
 
 const CINETPAY_CHECK = "https://api-checkout.cinetpay.com/v2/payment/check";
+const TX_RE = /^(AC|AMAS)-\d{10,16}-[0-9A-Za-z]{6,12}$/;
+const FINAL_FAILURES = new Set(["REFUSED", "CANCELED", "CANCELLED", "FAILED"]);
 
-Deno.serve(async (req) => {
-  const pre = handleOptions(req); if (pre) return pre;
+// CinetPay envoie un formulaire (application/x-www-form-urlencoded) ; nos sites
+// envoient du JSON en mode simulation. Les deux sont acceptés.
+async function readBody(req: Request): Promise<Record<string, unknown>> {
+  const text = (await req.text().catch(() => "")).slice(0, 20_000);
+  const type = req.headers.get("content-type") ?? "";
+  if (!type.includes("application/json")) {
+    const form = Object.fromEntries(new URLSearchParams(text));
+    if (Object.keys(form).length && !text.trimStart().startsWith("{")) return form;
+  }
   try {
-    const body = await req.json().catch(() => ({}));
-    const txId = body.cpm_trans_id ?? body.transaction_id;
-    if (!txId) return json({ error: "transaction_id manquant" }, 400);
+    const v = JSON.parse(text || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
 
-    const sb = adminClient();
-    const { data: payment } = await sb.from("payments").select("*").eq("transaction_id", txId).single();
-    if (!payment) return json({ error: "Paiement introuvable" }, 404);
-    if (payment.status === "success") return json({ ok: true, already: true });
+// Tâche de fond qui doit survivre à la réponse (sinon l'isolat peut l'interrompre)
+function background(p: Promise<unknown>) {
+  const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(p);
+}
 
-    // Vérification du statut réel auprès de CinetPay (anti-fraude).
-    // SÉCURITÉ : ne jamais faire confiance à `simulated` en production. Le statut
-    // réel CinetPay fait autorité ; la simulation exige un opt-in explicite (dev).
-    const apiKey = Deno.env.get("CINETPAY_API_KEY");
-    const siteId = Deno.env.get("CINETPAY_SITE_ID");
-    let paid = false;
-    if (apiKey && siteId) {
-      const res = await fetch(CINETPAY_CHECK, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+function callFunction(name: string, body: unknown): Promise<unknown> {
+  return fetchT(`${Deno.env.get("SUPABASE_URL")}/functions/v1/${name}`, {
+    method: "POST", headers: internalHeaders(), body: JSON.stringify(body),
+  }).catch((e) => console.error(`cinetpay-webhook: ${name}`, e));
+}
+
+Deno.serve(withCors("cinetpay-webhook", async (req) => {
+  // CinetPay peut tester l'URL de notification en GET
+  if (req.method === "GET") return json({ ok: true });
+  if (req.method !== "POST") return json({ error: "Méthode non autorisée" }, 405);
+
+  const body = await readBody(req);
+  const txId = String(body.cpm_trans_id ?? body.transaction_id ?? "");
+  if (!TX_RE.test(txId)) return json({ error: "Transaction invalide" }, 400);
+
+  const sb = adminClient();
+  const { data: payment } = await sb.from("payments").select("*").eq("transaction_id", txId).maybeSingle();
+  if (!payment) return json({ error: "Paiement introuvable" }, 404);
+  if (payment.status === "success") return json({ ok: true, already: true, contract_id: payment.contract_id });
+
+  const apiKey = Deno.env.get("CINETPAY_API_KEY");
+  const siteId = Deno.env.get("CINETPAY_SITE_ID");
+  if (apiKey && siteId) {
+    // Statut réel auprès de CinetPay (fait autorité)
+    let out: { data?: { status?: string; amount?: string | number; currency?: string } } | null = null;
+    try {
+      const res = await fetchT(CINETPAY_CHECK, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apikey: apiKey, site_id: siteId, transaction_id: txId }),
       });
-      const out = await res.json();
-      paid = out?.data?.status === "ACCEPTED";
-      await sb.from("payments").update({ raw_payload: { ...payment.raw_payload, check: out } }).eq("id", payment.id);
-    } else if (body.simulated === true) {
-      if (Deno.env.get("ALLOW_SIMULATED_PAYMENTS") === "true") {
-        paid = true; // mode dev/démo explicitement autorisé
-      } else {
-        return json({ error: "Paiement simulé désactivé. Configurez CINETPAY_API_KEY/SITE_ID (prod) ou ALLOW_SIMULATED_PAYMENTS=true (dev)." }, 403);
-      }
+      out = await res.json();
+    } catch (e) {
+      console.error("cinetpay-webhook: vérification", e);
+      return json({ error: "Vérification du paiement impossible pour le moment" }, 502);
     }
+    await sb.from("payments").update({ raw_payload: { ...(payment.raw_payload ?? {}), check: out } }).eq("id", payment.id);
 
-    if (!paid) {
-      await sb.from("payments").update({ status: "failed" }).eq("id", payment.id);
+    const status = String(out?.data?.status ?? "").toUpperCase();
+    if (FINAL_FAILURES.has(status)) {
+      await sb.from("payments").update({ status: "failed" }).eq("id", payment.id).eq("status", "pending");
       return json({ ok: false, status: "failed" });
     }
+    if (status !== "ACCEPTED") return json({ ok: false, status: "pending" }); // paiement en cours
+    const amountOk = Number(out?.data?.amount) === Number(payment.amount);
+    const currencyOk = String(out?.data?.currency ?? "").toUpperCase() === String(payment.currency ?? "XOF").toUpperCase();
+    if (!amountOk || !currencyOk) {
+      console.error("cinetpay-webhook: montant ou devise différents", txId, out?.data?.amount, out?.data?.currency);
+      return json({ ok: false, status: "review" });
+    }
+  } else {
+    // Mode simulation (développement) : jamais en production
+    if (body.simulated !== true && body.simulated !== "true") return json({ ok: false, status: "pending" });
+    if (Deno.env.get("ALLOW_SIMULATED_PAYMENTS") !== "true") {
+      return json({ error: "Paiement simulé désactivé. Configurez CINETPAY_API_KEY/SITE_ID (prod) ou ALLOW_SIMULATED_PAYMENTS=true (dev)." }, 403);
+    }
+    const user = await getUser(req.headers.get("Authorization"));
+    if (!user || user.id !== payment.user_id) return json({ error: "Accès refusé" }, 403);
+  }
 
-    // 1) paiement réussi
-    await sb.from("payments").update({ status: "success", paid_at: new Date().toISOString() }).eq("id", payment.id);
+  // 1) Passage atomique en "success" : une seule exécution concurrente gagne
+  const { data: won } = await sb
+    .from("payments")
+    .update({ status: "success", paid_at: new Date().toISOString() })
+    .eq("id", payment.id)
+    .neq("status", "success")
+    .select("id");
+  if (!won || won.length === 0) return json({ ok: true, already: true });
 
-    const meta = payment.raw_payload ?? {};
-    const { data: vehicle } = await sb.from("vehicles").select("*").eq("id", meta.vehicleId).single();
-    const { data: company } = await sb.from("insurance_companies").select("*").eq("id", meta.companyId).single();
-    const { data: plan } = await sb.from("insurance_plans").select("*").eq("company_id", meta.companyId).eq("code", meta.coverage).single();
+  const meta = (payment.raw_payload ?? {}) as Record<string, unknown>;
+  const months = Number(meta.months);
+  const [{ data: vehicle }, { data: plan }] = await Promise.all([
+    sb.from("vehicles").select("value").eq("id", meta.vehicleId).maybeSingle(),
+    sb.from("insurance_plans").select("id, name").eq("company_id", meta.companyId).eq("code", meta.coverage).maybeSingle(),
+  ]);
 
-    // 2) création du contrat (+ synchronisation API assureur)
-    let policyRef: string | null = null;
-    try {
-      const sync = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/insurer-sync`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` },
-        body: JSON.stringify({ action: "create_policy", companyId: meta.companyId, vehicleId: meta.vehicleId, coverage: meta.coverage, months: meta.months }),
-      });
-      const sj = await sync.json().catch(() => ({}));
-      policyRef = sj?.policy_ref ?? null;
-    } catch (_) { /* l'assureur peut être indisponible : on émet quand même le contrat */ }
+  // 2) Contrat (+ synchronisation API assureur, best-effort)
+  let policyRef: string | null = null;
+  try {
+    const sync = await fetchT(`${Deno.env.get("SUPABASE_URL")}/functions/v1/insurer-sync`, {
+      method: "POST",
+      headers: internalHeaders(),
+      body: JSON.stringify({ action: "create_policy", companyId: meta.companyId, vehicleId: meta.vehicleId, coverage: meta.coverage, months }),
+    }, 10_000);
+    const sj = await sync.json().catch(() => ({}));
+    policyRef = sj?.policy_ref ?? null;
+  } catch (_) { /* l'assureur peut être indisponible : on émet quand même le contrat */ }
 
-    const start = new Date();
-    const end = new Date(start); end.setMonth(end.getMonth() + Number(meta.months));
-    const { data: contract } = await sb.from("contracts").insert({
+  const start = new Date();
+  const end = new Date(start);
+  end.setMonth(end.getMonth() + months);
+  const { data: contract, error: contractErr } = await sb
+    .from("contracts")
+    .insert({
       user_id: payment.user_id, vehicle_id: meta.vehicleId, company_id: meta.companyId,
       plan_id: plan?.id ?? null, quote_id: payment.quote_id, coverage: meta.coverage,
       coverage_name: plan?.name ?? meta.coverage, premium: payment.amount,
-      franchise: meta.franchise ?? franchise(meta.coverage, Number(vehicle?.value ?? 0)),
-      duration_months: Number(meta.months), start_date: start.toISOString().slice(0, 10),
+      franchise: meta.franchise ?? franchise(String(meta.coverage), Number(vehicle?.value ?? 0)),
+      duration_months: months, start_date: start.toISOString().slice(0, 10),
       end_date: end.toISOString().slice(0, 10), status: "active", insurer_policy_ref: policyRef,
-    }).select().single();
+    })
+    .select("id, contract_number")
+    .single();
 
-    await sb.from("payments").update({ contract_id: contract!.id }).eq("id", payment.id);
-    await sb.from("quotes").update({ status: "converted" }).eq("id", payment.quote_id);
-
-    // 3) génération du PDF (asynchrone, best-effort)
-    const fnHeaders = { "Content-Type": "application/json", Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}` };
-    fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/generate-contract-pdf`, {
-      method: "POST", headers: fnHeaders, body: JSON.stringify({ contractId: contract!.id }),
-    }).catch(() => {});
-
-    // 4) notifications multicanal (paiement réussi + contrat généré)
-    fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-notification`, {
-      method: "POST", headers: fnHeaders,
-      body: JSON.stringify({ userId: payment.user_id, type: "payment_success", contractId: contract!.id, ctx: { amount: payment.amount } }),
-    }).catch(() => {});
-    fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/send-notification`, {
-      method: "POST", headers: fnHeaders,
-      body: JSON.stringify({ userId: payment.user_id, type: "contract_issued", contractId: contract!.id }),
-    }).catch(() => {});
-
-    return json({ ok: true, contract_id: contract!.id, contract_number: contract!.contract_number });
-  } catch (e) {
-    return json({ error: String(e) }, 500);
+  if (contractErr || !contract) {
+    // Contrat déjà émis pour ce devis (notification rejouée en parallèle)
+    if (contractErr?.code === "23505" && payment.quote_id) {
+      const { data: existing } = await sb.from("contracts").select("id, contract_number").eq("quote_id", payment.quote_id).maybeSingle();
+      if (existing) {
+        await sb.from("payments").update({ contract_id: existing.id }).eq("id", payment.id);
+        return json({ ok: true, contract_id: existing.id, contract_number: existing.contract_number });
+      }
+    }
+    console.error("cinetpay-webhook: contrat", contractErr?.message);
+    // Paiement remis en attente : le prochain rappel de CinetPay relancera l'émission
+    await sb.from("payments").update({ status: "pending", paid_at: null }).eq("id", payment.id);
+    return json({ error: "Émission du contrat impossible pour le moment" }, 500);
   }
-});
+
+  await sb.from("payments").update({ contract_id: contract.id }).eq("id", payment.id);
+  if (payment.quote_id) await sb.from("quotes").update({ status: "converted" }).eq("id", payment.quote_id);
+
+  // 3) PDF et 4) notifications : en tâche de fond
+  background(Promise.all([
+    callFunction("generate-contract-pdf", { contractId: contract.id }),
+    callFunction("send-notification", { userId: payment.user_id, type: "payment_success", contractId: contract.id, ctx: { amount: payment.amount } }),
+    callFunction("send-notification", { userId: payment.user_id, type: "contract_issued", contractId: contract.id }),
+  ]));
+
+  return json({ ok: true, contract_id: contract.id, contract_number: contract.contract_number });
+}));

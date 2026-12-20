@@ -9,10 +9,20 @@ import { useI18n } from "@/i18n/LanguageProvider";
 import { useToast } from "@/components/Toast";
 import { isDemoAllowed } from "@/lib/supabase/client";
 
-/** N'autorise qu'un chemin interne (évite l'open-redirect : //host, /\\host, http://…). */
+/**
+ * N'autorise qu'un chemin interne au site (évite l'open-redirect). Le navigateur
+ * supprime tabulations et retours à la ligne et lit « \ » comme « / » : on laisse
+ * donc le parseur d'URL trancher, puis on exige la même origine.
+ */
 function safeRedirect(r: string | null): string | null {
-  if (!r || !r.startsWith("/") || r.startsWith("//") || r.startsWith("/\\")) return null;
-  return r;
+  if (!r || !r.startsWith("/")) return null;
+  try {
+    const url = new URL(r, window.location.origin);
+    if (url.origin !== window.location.origin) return null;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return null;
+  }
 }
 
 export default function LoginPage() {

@@ -130,7 +130,8 @@ export interface Backend {
   register(d: { name: string; email: string; phone?: string; password?: string; referredBy?: string | null }): Promise<AuthResult>;
   loginDemo(): Promise<AuthResult>;
   logout(): Promise<void>;
-  updateProfile(d: { name: string; email: string; phone: string }): Promise<User | null>;
+  /** emailPending : nouvel e-mail en attente de confirmation (lien envoyé). */
+  updateProfile(d: { name: string; email: string; phone: string }): Promise<(User & { emailPending?: string }) | null>;
 
   // --- OAuth & 2FA ---
   signInWithOAuth(provider: OAuthProvider): Promise<{ error?: string }>;

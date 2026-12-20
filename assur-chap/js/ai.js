@@ -26,7 +26,9 @@
       case "not_granted": return "Vous n'avez pas autorisé l'IA. Vous pouvez remplir les informations vous-même.";
       case "sampling_disabled": case "capability_disabled": case "not_declared": case "capability_removed": case "images_unavailable":
         return "L'IA n'est pas disponible dans cette vue.";
-      case "rate_limited": return "Trop de demandes pour le moment. Réessayez dans un instant.";
+      case "rate_limited": return e.reason === "usage_limit"
+        ? "La limite d'utilisation de votre compte Claude est atteinte : la lecture automatique reviendra quand elle sera réinitialisée."
+        : "L'IA reçoit trop de demandes en ce moment.";
       case "image_rejected": return "Photo refusée (format ou taille). Reprenez la photo en JPEG ou PNG.";
       case "session_expired": return "Session Claude expirée : reconnectez-vous puis réessayez.";
       case "refused": return "L'IA n'a pas pu traiter cette demande.";
@@ -34,7 +36,23 @@
       default: return "L'analyse a échoué (connexion). Réessayez.";
     }
   }
-  function fail(e) { var err = new Error(errorMessage(e)); err.code = e && e.code; throw err; }
+  // Après un refus « trop de demandes », on laisse souffler la plateforme : aucun appel
+  // n'est envoyé pendant ce délai (sinon chaque nouvel essai prolonge le blocage).
+  var coolUntil = 0, coolReason = null;
+  function cooldown() { return Math.max(0, coolUntil - Date.now()); }
+  function fail(e) {
+    if (e && e.code === "rate_limited") {
+      coolReason = e.reason || null;
+      coolUntil = Math.max(coolUntil, Date.now() + (e.reason === "usage_limit" ? 60000 : 20000));
+    }
+    var err = new Error(errorMessage(e)); err.code = e && e.code; err.reason = e && e.reason; throw err;
+  }
+  // Refus local pendant le délai : même message, sans toucher à la plateforme
+  function cooling() {
+    var err = new Error(errorMessage({ code: "rate_limited", reason: coolReason }));
+    err.code = "rate_limited"; err.reason = coolReason; err.local = true; err.wait = cooldown();
+    return Promise.reject(err);
+  }
 
   /* ------------------------------------------------------- Carte grise */
   function normFuel(v) {
@@ -127,8 +145,9 @@
     ]).join("\n");
   }
 
-  // Lit une carte grise à partir de ses faces.
-  // faces : [{ side: "recto"|"verso", blob }] (ou un Blob seul = recto) ; opts.signal pour annuler.
+  // Lit une carte grise à partir de ses faces, en UN seul appel quand c'est possible.
+  // faces : [{ side: "recto"|"verso", blob }] (ou un Blob seul = recto)
+  // opts.signal pour annuler ; opts.tier = "quick" pour une relecture plus légère.
   // -> { fields: {...} | null, source: "claude"|"server"|"none", sides: [...] }
   function readVehicleCard(faces, opts) {
     opts = opts || {};
@@ -138,9 +157,10 @@
     if (!faces.length) return Promise.resolve({ fields: null, source: "none", sides: sides });
     return imageAI().then(function (ai) {
       if (ai) {
+        if (cooldown()) return cooling();
         var ask = function (idx) {
           var s = idx.map(function (i) { return sides[i]; });
-          var o = { images: idx.map(function (i) { return faces[i].blob; }), modelTier: "default" };
+          var o = { images: idx.map(function (i) { return faces[i].blob; }), modelTier: opts.tier === "quick" ? "quick" : "default" };
           if (opts.signal) o.signal = opts.signal;
           return ai.sample.json(cardPrompt(s), o).then(function (raw) { return cleanCard(raw, s); }, fail);
         };
@@ -167,6 +187,7 @@
   function analyzeDamage(images, ctx) {
     return imageAI().then(function (ai) {
       if (!ai) return null;
+      if (cooldown()) return cooling();
       var list = images.slice(0, Math.max(1, ai.limits.maxCount || 1));
       var prompt = [
         "Tu es expert en sinistres automobiles pour Amas Assurances.",
@@ -222,6 +243,7 @@
   function chat(turns, ctx, onText, signal) {
     return textAI().then(function (s) {
       if (!s) return null;
+      if (cooldown()) return cooling();
       var input = [{ role: "user", content: rules(ctx) }].concat(turns.slice(-12));
       return s(input, { onText: onText, signal: signal, cache: false, modelTier: "quick" })
         .then(function (r) { return r.text; }, fail);
@@ -243,5 +265,5 @@
   }
 
   global.AI = { imageAI: imageAI, textAI: textAI, readVehicleCard: readVehicleCard, analyzeDamage: analyzeDamage,
-    chat: chat, splitActions: splitActions, errorMessage: errorMessage, _cleanCard: cleanCard };
+    chat: chat, splitActions: splitActions, errorMessage: errorMessage, cooldown: cooldown, _cleanCard: cleanCard };
 })(window);

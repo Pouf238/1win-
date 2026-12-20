@@ -111,7 +111,12 @@ export default function ProfilePage() {
       const updated = await getBackend().updateProfile(form);
       if (!updated) throw new Error("Mise à jour impossible");
       await refresh();
-      toast("Profil mis à jour ✅", "ok");
+      toast(
+        updated.emailPending
+          ? `Profil mis à jour. Confirmez votre nouvelle adresse avec le lien envoyé à ${updated.emailPending}.`
+          : "Profil mis à jour ✅",
+        "ok"
+      );
       setEditing(false);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erreur lors de la mise à jour", "err");

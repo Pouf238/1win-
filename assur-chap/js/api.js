@@ -168,7 +168,9 @@
 
     async function loadCompanies() {
       if (cache.companies.length) return cache.companies;
-      var r = await sb().from("insurance_companies").select("*").eq("is_active", true);
+      var r = await sb().from("insurance_companies")
+        .select("id, name, slug, logo_url, brand_color, rating, claim_days, description, is_active")
+        .eq("is_active", true);
       cache.companies = r.data || [];
       return cache.companies;
     }
@@ -228,8 +230,12 @@
         months: params.months, provider: params.payMethod || "cinetpay", phone: cache.user && cache.user.phone
       });
       if (init.error) throw new Error(init.error);
-      if (init.payment_url && !init.simulated) { global.location.href = init.payment_url; return null; }
-      var hook = await callFn("cinetpay-webhook", { transaction_id: init.transaction_id, simulated: true }, false);
+      if (!init.simulated) {
+        if (!/^https:\/\//i.test(String(init.payment_url || ""))) throw new Error("Lien de paiement invalide. Réessayez.");
+        global.location.href = init.payment_url;
+        return null;
+      }
+      var hook = await callFn("cinetpay-webhook", { transaction_id: init.transaction_id, simulated: true });
       if (hook.error) throw new Error(hook.error);
       await reload();
       return cache.contracts.filter(function (c) { return c.number === hook.contract_number; })[0] || cache.contracts[0];
@@ -335,9 +341,15 @@
 
       /* ---- Profil ---- */
       async updateProfile(d) {
-        var r = await sb().from("users").update({ full_name: d.name, email: d.email, phone: d.phone }).eq("id", cache.user.id).select().single();
+        var r = await sb().from("users").update({ full_name: d.name, phone: d.phone }).eq("id", cache.user.id).select().single();
         if (r.error) return { error: r.error.message };
         cache.user = Object.assign(nUser(r.data), { prefs: cache.user.prefs });
+        var email = String(d.email || "").trim().toLowerCase();
+        if (email && email !== String(cache.user.email || "").toLowerCase()) {
+          var a = await sb().auth.updateUser({ email: email });
+          if (a.error) return { error: a.error.message, user: cache.user };
+          return { user: cache.user, emailPending: email };
+        }
         return { user: cache.user };
       },
       async updatePrefs(p) {
@@ -356,8 +368,7 @@
         for (var i = 0; i < faces.length && i < 2; i++) {
           images.push({ side: faces[i].side, imageBase64: await toB64(faces[i].blob), mimeType: faces[i].blob.type || "image/jpeg" });
         }
-        // imageBase64/mimeType : compatibilité avec une ancienne fonction qui ne lit qu'une image
-        var r = await callFn("ocr-document", { images: images, imageBase64: images[0].imageBase64, mimeType: images[0].mimeType, docType: "carte_grise" });
+        var r = await callFn("ocr-document", { images: images, docType: "carte_grise" });
         if (r.error) throw new Error(r.error);
         return Object.assign({ simulated: !!r.simulated }, r.fields || {});
       },
@@ -421,6 +432,9 @@
       },
       async verifyContract(num, tok) {
         var r = await sb().rpc("verify_contract", { p_number: num, p_token: tok });
+        if (r.error && /tentatives/i.test(r.error.message || "")) {
+          var e = new Error(r.error.message); e.throttled = true; throw e;
+        }
         if (r.error || !r.data || !r.data.length) return null;
         return r.data[0];
       }

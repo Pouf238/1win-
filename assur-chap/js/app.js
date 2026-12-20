@@ -457,7 +457,9 @@
   };
   function viewVehicleAdd() {
     // faces[side] = { blob (pour l'IA), big (aperçu agrandi), thumb (miniature gardée avec le véhicule) }
-    var draft = { faces: { recto: null, verso: null }, fseq: { recto: 0, verso: 0 }, busy: 0, dirty: false, seq: 0, ctl: null, source: null };
+    // tier : niveau du modèle IA (« quick » = relecture plus légère après un refus « trop de demandes »)
+    var draft = { faces: { recto: null, verso: null }, fseq: { recto: 0, verso: 0 }, busy: 0, dirty: false, seq: 0, ctl: null, source: null,
+      reading: false, tier: "default", timer: null, wait: null };
     var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var maxYear = new Date().getFullYear() + 1;
     var REQUIRED = ["brand", "model", "year", "plate", "power"];
@@ -544,12 +546,17 @@
         slots.recto.classList.toggle("is-next", !r && v);
         slots.verso.classList.toggle("is-next", r && !v);
       }
-      function statusBox(kind, html) {
-        out.innerHTML = kind ? '<div class="scan-status ' + kind + '">' + html + '</div>' : "";
+      // Boîte d'état sous les photos : icône (null = chargement), texte, boutons éventuels
+      function statusBox(kind, icon, text, actions) {
+        clearTimer();
+        out.innerHTML = kind ? '<div class="scan-status ' + kind + '">' + (icon ? I(icon, 16) : spin()) +
+          '<div class="scan-msg"><div>' + text + "</div>" + (actions ? '<div class="scan-do">' + actions + "</div>" : "") + "</div></div>" : "";
       }
+      function clearTimer() { if (draft.timer) { clearInterval(draft.timer); draft.timer = null; } }
       function stopReading() {
+        clearTimeout(draft.wait);
         if (draft.ctl) draft.ctl.abort();
-        draft.ctl = null; draft.seq++;
+        draft.ctl = null; draft.seq++; draft.reading = false;
       }
       setSlot("recto", "empty"); setSlot("verso", "empty");
 
@@ -589,8 +596,7 @@
         }).then(function () {
           draft.busy--;
           markNext();
-          // Les deux faces ajoutées d'un coup sont lues ensemble, en un seul appel
-          if (!draft.busy && draft.dirty) readFaces();
+          if (!draft.busy && draft.dirty) afterPhotos();
         });
       }
       function removeFace(side) {
@@ -599,31 +605,79 @@
         stopReading();
         setSlot(side, "empty"); setWarn(side, false); markNext();
         var other = FACES[side].other;
-        statusBox(draft.faces[other] ? "info" : null, I("image", 16) + " <span>Photo " + FACES[side].of + " retirée. Les champs déjà remplis restent modifiables.</span>");
+        statusBox(draft.faces[other] ? "info" : null, "image", "Photo " + FACES[side].of + " retirée. Les champs déjà remplis restent modifiables.");
       }
 
-      /* ---- Lecture par l'IA (recto + verso ensemble) ---- */
+      /* ---- Lecture par l'IA : UNE seule lecture pour les deux faces ---- */
+      // L'IA est-elle disponible ici (aperçu Claude ou serveur) ? Vérifié une fois, sans rien consommer.
+      var canRead = AI.imageAI().then(function (ai) { return !!ai || DB.mode === "supabase"; }, function () { return DB.mode === "supabase"; });
+      function readBtn(label, disabled) {
+        return '<button type="button" class="btn btn-ghost btn-sm" data-read' + (disabled ? " disabled" : "") + ">" + I("refresh", 15) + " <span>" + label + "</span></button>";
+      }
+      // Après l'ajout d'une photo : les 2 faces sont là -> une lecture ; sinon on attend l'autre face
+      function afterPhotos() {
+        var r = draft.faces.recto, v = draft.faces.verso;
+        if (r && v) {
+          clearTimeout(draft.wait);
+          draft.wait = setTimeout(readFaces, 300); // deux photos arrivées coup sur coup = une seule lecture
+          return;
+        }
+        draft.dirty = false;
+        var side = r ? "recto" : "verso", other = FACES[side].other;
+        canRead.then(function (ok) {
+          if (!draft.faces[side] || draft.faces[other] || draft.reading) return;
+          if (ok) statusBox("info", "camera", "Photo " + FACES[side].of + " ajoutée. <b>Ajoutez maintenant le " + other + "</b> : l'IA lira les deux faces en une seule fois.",
+            readBtn("Lire seulement le " + side));
+          else statusBox("info", "image", "Photo " + FACES[side].of + " ajoutée. La lecture automatique n'est pas disponible ici : complétez les champs en vous aidant de la photo. Vous pouvez aussi ajouter le " + other + ".");
+        });
+      }
       function readFaces() {
+        clearTimeout(draft.wait);
         draft.dirty = false;
         stopReading();
         var seq = draft.seq;
         var list = ["recto", "verso"].filter(function (k) { return draft.faces[k]; }).map(function (k) { return { side: k, blob: draft.faces[k].blob }; });
         if (!list.length) return statusBox(null);
-        var ctl = window.AbortController ? new AbortController() : null;
-        draft.ctl = ctl;
-        statusBox("pending", spin("Lecture " + (list.length > 1 ? "du recto et du verso" : FACES[list[0].side].of) + " par l'IA…"));
-        AI.readVehicleCard(list, ctl ? { signal: ctl.signal } : {}).then(function (res) {
+        var ctl = window.AbortController ? new AbortController() : null, o = { tier: draft.tier };
+        if (ctl) o.signal = ctl.signal;
+        draft.ctl = ctl; draft.reading = true;
+        statusBox("pending", null, "Lecture " + (list.length > 1 ? "du recto et du verso" : FACES[list[0].side].of) + " par l'IA…");
+        AI.readVehicleCard(list, o).then(function (res) {
           if (seq !== draft.seq) return;
-          draft.ctl = null;
+          draft.ctl = null; draft.reading = false;
           draft.source = res.source;
           showResult(res, list.map(function (x) { return x.side; }));
         }).catch(function (e) {
           if (seq !== draft.seq) return;
-          draft.ctl = null;
-          var msg = aiError(e);
-          if (msg) statusBox("warn", I("warning", 16) + " <span>" + esc(msg) + " Vous pouvez remplir le formulaire à la main.</span>");
-          else statusBox("info", I("image", 16) + " <span>Lecture annulée. Complétez les champs à la main.</span>");
+          draft.ctl = null; draft.reading = false;
+          readFailed(e);
         });
+      }
+      // Échec : message précis, photos gardées, relecture uniquement à la demande
+      function readFailed(e) {
+        if (e && e.code === "rate_limited") {
+          draft.tier = "quick"; // la relecture demandera moins à la plateforme
+          statusBox("warn", "warning", esc(e.message) + (e.reason === "usage_limit"
+            ? " Remplissez les champs vous-même en attendant : vos photos sont gardées."
+            : ' <span data-wait>Relecture possible dans <b data-left></b>.</span> Vous pouvez aussi remplir les champs vous-même.'),
+            readBtn("Relire la carte grise", true));
+          return countdown();
+        }
+        var msg = aiError(e);
+        if (msg) statusBox("warn", "warning", esc(msg) + " Vous pouvez remplir le formulaire à la main.", readBtn("Relire la carte grise"));
+        else statusBox("info", "image", "Lecture annulée. Complétez les champs à la main ou relancez la lecture.", readBtn("Relire la carte grise"));
+      }
+      // Compte à rebours : le bouton « Relire » ne s'active qu'une fois le délai passé
+      function countdown() {
+        function tick() {
+          var ms = AI.cooldown(), b = out.querySelector("[data-read]"), w = out.querySelector("[data-wait]"), l = out.querySelector("[data-left]");
+          if (ms > 0) { if (l) l.textContent = Math.ceil(ms / 1000) + " s"; return; }
+          clearTimer();
+          if (b) b.disabled = false;
+          if (w) w.textContent = "Vous pouvez relancer la lecture.";
+        }
+        tick();
+        if (AI.cooldown() > 0) draft.timer = setInterval(tick, 1000);
       }
       // Remplit les champs lus, sans toucher à ce que l'utilisateur a déjà saisi lui-même
       function applyFields(f) {
@@ -640,16 +694,16 @@
         var missingFace = !draft.faces.recto ? "recto" : !draft.faces.verso ? "verso" : null;
         var several = sides.length > 1;
         if (!res.fields) {
-          statusBox("info", I("image", 16) + " <span>" + (several ? "Photos ajoutées." : "Photo " + FACES[sides[0]].of + " ajoutée.") +
+          statusBox("info", "image", (several ? "Photos ajoutées." : "Photo " + FACES[sides[0]].of + " ajoutée.") +
             " La lecture automatique n'est pas disponible ici : complétez les champs en vous aidant des photos." +
-            (missingFace ? " Vous pouvez aussi ajouter le " + missingFace + "." : "") + "</span>");
+            (missingFace ? " Vous pouvez aussi ajouter le " + missingFace + "." : ""));
           return;
         }
         var f = res.fields;
         ["recto", "verso"].forEach(function (k) { setWarn(k, f.notCard.indexOf(k) >= 0); });
         if (!f.isCard) {
-          statusBox("warn", I("warning", 16) + " <span>" + (several ? "Ces photos ne ressemblent pas à une carte grise" : "Cette photo ne ressemble pas à une carte grise") +
-            (f.notes ? " (" + esc(f.notes) + ")" : "") + ". Reprenez la photo " + (several ? "du recto et du verso" : FACES[sides[0]].of) + " de la carte grise.</span>");
+          statusBox("warn", "warning", (several ? "Ces photos ne ressemblent pas à une carte grise" : "Cette photo ne ressemble pas à une carte grise") +
+            (f.notes ? " (" + esc(f.notes) + ")" : "") + ". Reprenez la photo " + (several ? "du recto et du verso" : FACES[sides[0]].of) + " de la carte grise.");
           return;
         }
         applyFields(f);
@@ -663,7 +717,7 @@
         if (bad.length) html += "<br>La photo " + FACES[bad[0]].of + " ne ressemble pas à une carte grise : reprenez-la.";
         else if (missingFace) html += "<br>Ajoutez maintenant le " + missingFace + " : l'IA complétera et vérifiera les informations.";
         if (f.notes) html += '<br><span class="muted">' + esc(f.notes) + "</span>";
-        statusBox(filled ? "ok" : "warn", I(filled ? "checkCircle" : "warning", 16) + " <span>" + html + "</span>");
+        statusBox(filled ? "ok" : "warn", filled ? "checkCircle" : "warning", html);
         UI.toast(filled ? (several ? "Recto et verso lus : formulaire pré-rempli" : "Carte grise lue : formulaire pré-rempli") : "Aucune information lisible sur la photo", filled ? "success" : "info");
         if (!touch && !missingFace && filled) (missing.length ? form[missing[0]] : form.value).focus();
       }
@@ -702,8 +756,12 @@
         el.addEventListener("input", mine);
         el.addEventListener("change", mine);
       });
-      // En quittant l'écran, la lecture en cours est arrêtée
-      window.addEventListener("hashchange", stopReading, { once: true });
+      out.addEventListener("click", function (e) {
+        var b = e.target.closest ? e.target.closest("[data-read]") : null;
+        if (b && !b.disabled) readFaces();
+      });
+      // En quittant l'écran, la lecture en cours et les minuteries sont arrêtées
+      window.addEventListener("hashchange", function () { stopReading(); clearTimer(); }, { once: true });
 
       form.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -1483,7 +1541,9 @@
         DB.updateProfile({ name: form.name.value, email: form.email.value, phone: form.phone.value }).then(function (res) {
           busy(btn, false);
           if (res && res.error) return UI.toast(res.error, "error");
-          UI.toast("Profil mis à jour", "success"); render();
+          if (res && res.emailPending) UI.toast("Profil mis à jour. Confirmez la nouvelle adresse avec le lien envoyé à " + res.emailPending + ".", "success");
+          else UI.toast("Profil mis à jour", "success");
+          render();
         }, function (er) { busy(btn, false); fail(er); });
       });
       document.getElementById("prefTheme").addEventListener("change", function () { UI.Theme.toggle(); render(); });

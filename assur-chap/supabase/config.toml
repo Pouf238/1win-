@@ -4,9 +4,12 @@
 project_id = "assur-chap"
 
 # --- Edge Functions : contrôle d'accès (verify_jwt) ---
-# Par défaut, les fonctions exigent un JWT valide (clé anon ou utilisateur).
+# ATTENTION : verify_jwt = true accepte aussi la clé « anon », qui est PUBLIQUE
+# (elle est dans le code du site). Ce n'est donc qu'un premier filtre : chaque
+# fonction vérifie elle-même qui l'appelle (voir _shared/auth.ts).
 # Le webhook de paiement est appelé par CinetPay (sans JWT) → public, mais
-# protégé applicativement (vérification du statut réel + ALLOW_SIMULATED_PAYMENTS).
+# protégé dans le code (statut, montant et devise revérifiés auprès de CinetPay ;
+# paiement simulé seulement si ALLOW_SIMULATED_PAYMENTS=true et sans clés).
 [functions.cinetpay-webhook]
 verify_jwt = false
 
@@ -20,7 +23,10 @@ verify_jwt = true
 [functions.fraud-check]
 verify_jwt = true
 
-# Fonctions internes (appelées en service-role par d'autres fonctions / cron)
+# Fonctions internes (appelées par d'autres fonctions ou par le cron) : elles
+# refusent tout appel qui ne porte pas la clé service-role ou l'en-tête
+# x-internal-secret = INTERNAL_FUNCTION_SECRET (generate-contract-pdf accepte
+# aussi le propriétaire du contrat et les administrateurs).
 [functions.send-notification]
 verify_jwt = true
 [functions.generate-contract-pdf]
