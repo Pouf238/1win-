@@ -2,9 +2,32 @@
 // ==========================================================================
 // Amas Assurances — Coquille des écrans d'authentification
 // ==========================================================================
+import { useEffect, useState } from "react";
 import { Icon } from "./Icons";
 import { Logo, ThemeToggle, LangToggle } from "./ui";
 import { useI18n } from "@/i18n/LanguageProvider";
+import { qrDataUrl } from "@/lib/qr";
+
+/** Attestation décorative du panneau (numéro fictif, visible sur grand écran seulement). */
+function AuthViz() {
+  const [qr, setQr] = useState("");
+  useEffect(() => {
+    let alive = true;
+    qrDataUrl("AMAS-2026-412718").then((u) => alive && setQr(u));
+    return () => { alive = false; };
+  }, []);
+  return (
+    <div className="auth-viz" aria-hidden="true">
+      <div className="av-head"><span className="av-title">Attestation d&apos;assurance</span><span className="av-num">AMAS-2026-412718</span></div>
+      <div className="av-body">
+        <div className="av-lines"><i /><i /><i /></div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {qr ? <span className="av-qr"><img src={qr} alt="" width={220} height={220} /></span> : null}
+      </div>
+      <div className="av-ok"><Icon.checkCircle size={15} /> Contrat actif · vérifié</div>
+    </div>
+  );
+}
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
@@ -20,7 +43,9 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
           <Logo reversed />
         </div>
         <div className="a-mid">
-          <h2>{t("auth.asideTitle")}</h2>
+          <h2>
+            {t("auth.asideTitle")} <em>{t("auth.asideTitle2")}</em>
+          </h2>
           <p>{t("auth.asideSub")}</p>
           <div style={{ marginTop: 28 }}>
             {feats.map((f, i) => (
@@ -31,6 +56,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
             ))}
           </div>
         </div>
+        <AuthViz />
         <div className="a-bot soft" style={{ color: "rgba(255,255,255,.7)" }}>
           © {new Date().getFullYear()} Amas Assurances
         </div>

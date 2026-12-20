@@ -134,7 +134,7 @@ export default function VehiclesPage() {
       else if (missing) parts.push(`Ajoutez maintenant le ${missing} : l'IA complétera et vérifiera les informations.`);
       if (r.notes) parts.push(r.notes);
       setScan({ kind: bad.length ? "warn" : "ok", text: parts.join(" ") });
-      toast(both ? "Recto et verso analysés ✅" : "Carte grise analysée ✅", "ok");
+      toast(both ? "Recto et verso analysés" : "Carte grise analysée", "ok");
     } catch (e) {
       if (seq !== seqRef.current) return;
       const wait = e && typeof e === "object" && "retryAfter" in e ? Number((e as { retryAfter?: unknown }).retryAfter) || 0 : 0;

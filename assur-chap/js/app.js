@@ -184,18 +184,29 @@
       '<div class="auth-wrap">' +
         '<aside class="auth-aside">' +
           '<div class="a-top">' + UI.logo("index.html", true) + '</div>' +
-          '<div class="a-mid"><h2>L\'assurance auto, simple et instantanée.</h2>' +
+          '<div class="a-mid"><h2>L\'assurance auto, <em>simple et instantanée.</em></h2>' +
             '<p>Souscrivez en moins de 3 minutes, payez par Mobile Money et recevez votre attestation immédiatement.</p>' +
             '<div class="auth-feat"><span class="ic-c">' + I("camera", 18) + '</span> Carte grise lue par l\'IA</div>' +
             '<div class="auth-feat"><span class="ic-c">' + I("wallet", 18) + '</span> Orange Money, Wave, MTN, carte…</div>' +
             '<div class="auth-feat"><span class="ic-c">' + I("file", 18) + '</span> Attestation PDF avec QR code vérifiable</div>' +
           '</div>' +
+          authViz() +
           '<div class="a-bot" style="color:rgba(255,255,255,.7);font-size:.84rem">© ' + new Date().getFullYear() + ' Amas Assurances</div>' +
         '</aside>' +
         '<main class="auth-main"><div class="auth-card">' +
           '<div class="auth-logo">' + UI.logo("index.html") + '</div>' + inner +
         '</div></main>' +
       '</div>';
+  }
+  /* Illustration du panneau de connexion : une attestation vérifiable (décorative) */
+  function authViz() {
+    var qr = "";
+    try { qr = (window.QR && window.QR.svg) ? window.QR.svg("AMAS-2026-412718", { margin: 1, ecl: "M", dark: "#0B1A3D", light: "#FFFFFF" }) : ""; } catch (e) { qr = ""; }
+    return '<div class="auth-viz" aria-hidden="true">' +
+      '<div class="av-head"><span class="av-title">Attestation d\'assurance</span><span class="av-num">AMAS-2026-412718</span></div>' +
+      '<div class="av-body"><div class="av-lines"><i></i><i></i><i></i></div>' + (qr ? '<span class="av-qr">' + qr + '</span>' : "") + '</div>' +
+      '<div class="av-ok">' + I("checkCircle", 15) + ' Contrat actif · vérifié</div>' +
+    '</div>';
   }
   function field(label, inner, cls) { return '<label class="field ' + (cls || "") + '"><span class="label">' + label + "</span>" + inner + "</label>"; }
   function pwField(name, value, placeholder, autocomplete) {
@@ -219,6 +230,8 @@
     var isSignup = mode === "signup";
     var ref = String((r && r.query && r.query.ref) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     authLayout(
+      '<div class="auth-head"><h1>' + (isSignup ? "Créez votre compte" : "Bon retour parmi nous") + '</h1>' +
+        '<p class="muted">' + (isSignup ? "Quelques informations suffisent pour obtenir votre premier devis." : "Connectez-vous pour gérer vos contrats et vos attestations.") + '</p></div>' +
       '<div class="segment" style="margin-bottom:22px"><button type="button" data-m="login" class="' + (!isSignup ? "is-active" : "") + '">Se connecter</button>' +
       '<button type="button" data-m="signup" class="' + (isSignup ? "is-active" : "") + '">Créer un compte</button></div>' +
       (isSignup ? signupForm(ref) : loginForm(agent)));
@@ -268,7 +281,7 @@
       '<button type="submit" class="btn btn-primary btn-block btn-lg">Se connecter</button>' +
       '<button type="button" class="btn btn-soft btn-block" id="demoBtn">' + I("bolt", 18) + ' Essayer la démo (compte pré-rempli)</button>' +
       socialButtons() +
-      '<p class="center muted" style="font-size:.82rem">' + I("lock", 13) + ' Protégez votre compte avec la double authentification (Profil › Sécurité).</p>' +
+      '<p class="auth-note">' + I("lock", 14) + '<span>Protégez votre compte avec la double authentification (Profil › Sécurité).</span></p>' +
       '</form>';
   }
   function signupForm(ref) {
@@ -341,8 +354,7 @@
     var openClaims = claims.filter(function (c) { return !/indemnis|clôtur|rejet/i.test(c.status); });
 
     var content =
-      '<div class="hello"><div><h2>Bonjour ' + esc(firstName(user)) + ' 👋</h2><p class="muted">Voici un aperçu de vos assurances.</p></div>' +
-        '<a href="#quote" class="btn btn-accent">' + I("plus", 18) + ' Nouveau devis</a></div>' +
+      dashHero(user, active, vehicles) +
       (expiring.length ? expiringBanner(expiring[0]) : "") +
       '<div class="kpi-grid">' +
         kpi("shield", active.length, "Contrats actifs", "#contracts") +
@@ -364,6 +376,42 @@
         '</div>' +
       '</div>';
     shell({ title: "Tableau de bord", active: "dashboard", content: content });
+  }
+  /* Bandeau d'accueil : salutation, actions et carte du contrat principal */
+  function dashHero(user, active, vehicles) {
+    var today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    var summary = active.length
+      ? active.length + " contrat" + (active.length > 1 ? "s" : "") + " actif" + (active.length > 1 ? "s" : "") + " · " + vehicles.length + " véhicule" + (vehicles.length > 1 ? "s" : "")
+      : "Assurez votre véhicule en quelques minutes.";
+    var main = active.slice().sort(function (a, b) { return new Date(b.endDate) - new Date(a.endDate); })[0];
+    return '<section class="hello dash-hero">' +
+      '<div class="dh-copy">' +
+        '<span class="dh-date">' + esc(today) + '</span>' +
+        '<h2>Bonjour ' + esc(firstName(user)) + '</h2>' +
+        '<p>' + esc(summary) + '</p>' +
+        '<div class="dh-actions">' +
+          '<a href="#quote" class="btn btn-white">' + I("plus", 18) + ' Nouveau devis</a>' +
+          '<a href="#vehicle-add" class="btn btn-glass">' + I("camera", 18) + ' Scanner une carte grise</a>' +
+        '</div>' +
+      '</div>' +
+      (main ? policyCard(main) :
+        '<a href="#quote" class="dh-policy dh-empty"><span class="dh-empty-ic">' + I("shield", 26) + '</span>' +
+          '<b>Aucun contrat actif</b><span>Comparez les assureurs et recevez votre attestation tout de suite.</span></a>') +
+    '</section>';
+  }
+  function policyCard(c) {
+    var ins = insurerOf(c), v = DB.vehicle(c.vehicleId) || {};
+    var start = new Date(c.startDate || c.endDate), end = new Date(c.endDate), now = new Date();
+    var total = Math.max(1, end - start), elapsed = Math.min(1, Math.max(0, (now - start) / total));
+    var days = UI.daysBetween(now, c.endDate);
+    return '<a href="#contract/' + encodeURIComponent(c.id) + '" class="dh-policy" aria-label="Voir le contrat ' + esc(c.number) + '">' +
+      '<span class="dp-top"><span class="dp-chip">' + esc(c.coverageName) + '</span><span class="dp-status"><span class="dp-dot"></span>Actif</span></span>' +
+      '<span class="dp-car">' + esc(((v.brand || "") + " " + (v.model || "")).trim() || "Véhicule") + '</span>' +
+      '<span class="dp-plate">' + esc(v.plate || c.number) + '</span>' +
+      '<span class="dp-foot"><span><span class="dp-k">Assureur</span><span class="dp-v">' + esc(ins.name || c.insurer || "") + '</span></span>' +
+        '<span class="dp-days"><b>' + Math.max(0, days) + '</b> j restants</span></span>' +
+      '<span class="dp-bar" aria-hidden="true"><span style="width:' + Math.round(elapsed * 100) + '%"></span></span>' +
+    '</a>';
   }
   function kpi(icon, value, label, href) {
     return '<a class="card kpi card-hover" href="' + href + '"><div class="top"><span class="icon-tile" style="width:40px;height:40px">' + I(icon, 20) + '</span>' + I("chevron", 16, "muted") + '</div>' +
@@ -791,7 +839,7 @@
         var btn = form.querySelector("[type=submit]");
         busy(btn, true, spin("Enregistrement…"));
         DB.addVehicle(d, { recto: fr ? fr.blob : null, verso: bk ? bk.blob : null }).then(function (v) {
-          UI.toast("Véhicule enregistré ✅ Choisissez votre formule.", "success");
+          UI.toast("Véhicule enregistré. Choisissez votre formule.", "success");
           wiz = newWiz(); wiz.vehicleId = v.id; wiz.step = 1; nav("#quote");
         }, function (er) { busy(btn, false); fail(er); });
       });
@@ -1085,7 +1133,7 @@
             .then(function (nc) {
               close();
               if (!nc) return;
-              UI.toast("Contrat renouvelé jusqu'au " + new Date(nc.endDate).toLocaleDateString("fr-FR") + " ✅", "success");
+              UI.toast("Contrat renouvelé jusqu'au " + new Date(nc.endDate).toLocaleDateString("fr-FR") + ".", "success");
               nav("#contract/" + encodeURIComponent(nc.id) + "?new=1");
             }, function (e) { busy(go, false); fail(e); });
         });

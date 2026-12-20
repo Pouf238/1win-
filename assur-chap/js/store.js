@@ -264,7 +264,7 @@
       this.db.payments.push(pay);
       this.db.counters.contracts += 1;
       this._save();
-      this.notify(this.db.session, "Paiement réussi ✅", "Paiement de " + Math.round(offer.price).toLocaleString("fr-FR") + " FCFA confirmé.", "wallet", "#payments");
+      this.notify(this.db.session, "Paiement réussi", "Paiement de " + Math.round(offer.price).toLocaleString("fr-FR") + " FCFA confirmé.", "wallet", "#payments");
       this.notify(this.db.session, "Contrat généré 📄", "Votre contrat " + c.number + " est disponible.", "file", "#contract/" + c.id);
       return c;
     },
@@ -277,7 +277,7 @@
       c.number = contractNumber(); c.verifyToken = Math.random().toString(36).slice(2, 10).toUpperCase();
       this.db.payments.push({ id: uid("pay"), userId: this.db.session, contractId: c.id, method: paymentMethod || "orange", amount: c.price, status: "réussi", createdAt: iso(new Date()) });
       this._save();
-      this.notify(this.db.session, "Contrat renouvelé 🔁", "Votre contrat est renouvelé jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + ".", "refresh", "#contract/" + c.id);
+      this.notify(this.db.session, "Contrat renouvelé", "Votre contrat est renouvelé jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + ".", "refresh", "#contract/" + c.id);
       return c;
     },
 

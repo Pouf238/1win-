@@ -45,7 +45,7 @@ export default function RegisterPage() {
       router.push("/login");
       return;
     }
-    toast("Compte créé 🎉", "ok");
+    toast("Compte créé", "ok");
     router.push("/app");
   }
 

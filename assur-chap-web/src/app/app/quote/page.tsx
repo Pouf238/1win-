@@ -85,7 +85,7 @@ function QuoteWizard() {
       }
       setContract(c);
       setStep(4);
-      toast("Paiement confirmé ✅ Contrat généré", "ok");
+      toast("Paiement confirmé : contrat généré", "ok");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Échec du paiement", "err");
     } finally {
@@ -320,7 +320,7 @@ function QuoteWizard() {
                 <Icon.checkCircle size={22} />
               </span>
               <div>
-                <strong>Félicitations ! Votre véhicule est assuré 🎉</strong>
+                <strong>Félicitations ! Votre véhicule est assuré.</strong>
                 <div className="soft" style={{ fontSize: ".88rem" }}>
                   Contrat envoyé sur WhatsApp et email (simulé). Disponible ci-dessous.
                 </div>

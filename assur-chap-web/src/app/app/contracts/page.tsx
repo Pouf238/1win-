@@ -47,7 +47,7 @@ export default function ContractsPage() {
   async function renew(id: string) {
     try {
       await getBackend().renewContract(id);
-      toast("Contrat renouvelé 🔁", "ok");
+      toast("Contrat renouvelé", "ok");
       await refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Erreur lors du renouvellement", "err");

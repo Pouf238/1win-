@@ -45,7 +45,7 @@ export default function LoginPage() {
       setError(res.error);
       return;
     }
-    toast("Connexion réussie 👋", "ok");
+    toast("Connexion réussie", "ok");
     const fallback = res.user?.role === "admin" ? "/admin" : "/app";
     router.push(safeRedirect(new URLSearchParams(window.location.search).get("redirect")) ?? fallback);
   }

@@ -5,108 +5,117 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Amas Assurances — Assurance auto 100% en ligne</title>
   <meta name="description" content="Assurez votre véhicule en moins de 3 minutes. Souscrivez, payez par Mobile Money et recevez votre contrat instantanément. L'assurance auto digitale de l'Afrique francophone." />
-  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="theme-color" content="#0A1A45" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="assets/favicon-32.png" type="image/png" sizes="32x32" />
   <link rel="icon" href="assets/favicon-64.png" type="image/png" sizes="64x64" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700;8..60,800&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;450;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;0,8..60,800;1,8..60,600;1,8..60,700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;450;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/theme.css" />
   <link rel="stylesheet" href="css/components.css" />
   <link rel="stylesheet" href="css/landing.css" />
 </head>
-<body>
+<body class="landing">
+  <a class="skip-link" href="#main">Aller au contenu</a>
+
   <!-- NAV -->
   <header class="nav">
     <div class="container nav-inner">
       <a href="index.html" class="logo" aria-label="Amas Assurances — accueil"><img class="logo-img on-light" src="assets/logo.png" alt="Amas Assurances" width="1214" height="476" /><img class="logo-img on-dark" src="assets/logo-white.png" alt="" aria-hidden="true" width="1214" height="476" /></a>
-      <nav class="nav-links">
+      <nav class="nav-links" aria-label="Navigation principale">
         <a href="#features" data-i18n="nav.features">Fonctionnalités</a>
         <a href="#how" data-i18n="nav.how">Comment ça marche</a>
         <a href="#pricing" data-i18n="nav.pricing">Tarifs</a>
-        <a href="#partners" data-i18n="nav.partners">Partenaires</a>
+        <a href="#faq" data-i18n="nav.faq">Questions</a>
       </nav>
       <div class="nav-actions">
         <button class="btn btn-ghost btn-icon btn-sm" id="langBtn" type="button" data-i18n-title="ui.lang" title="English version" aria-label="English version"></button>
         <button class="btn btn-ghost btn-icon btn-sm" id="themeBtn" type="button" data-i18n-title="ui.theme" title="Thème clair / sombre" aria-label="Thème clair / sombre"></button>
         <a href="app.html#login" class="btn btn-ghost btn-sm hide-sm" data-i18n="nav.login">Se connecter</a>
-        <a href="app.html#signup" class="btn btn-accent btn-sm" data-i18n="nav.cta">Demander un devis</a>
+        <a href="app.html#signup" class="btn btn-primary btn-sm" data-i18n="nav.cta">Demander un devis</a>
         <button class="btn btn-ghost btn-icon btn-sm nav-toggle" id="menuBtn" type="button" data-i18n-title="ui.menu" title="Menu" aria-label="Menu"></button>
       </div>
     </div>
   </header>
 
+  <main id="main">
   <!-- HERO -->
   <section class="hero">
+    <div class="hero-bg" aria-hidden="true"><span class="glow g1"></span><span class="glow g2"></span><span class="hero-lines"></span></div>
     <div class="container hero-grid">
-      <div>
-        <span class="badge badge-brand"><span class="dot"></span><span data-i18n="hero.badge">Assurance auto 100% en ligne · Afrique francophone</span></span>
-        <h1 style="margin-top:16px">
-          <span data-i18n="hero.title1">Assurez votre véhicule</span><br />
-          <span class="grad" data-i18n="hero.title2">en moins de 3 minutes</span>
+      <div class="hero-copy">
+        <span class="hero-chip"><span class="pulse" aria-hidden="true"></span><span data-i18n="hero.badge">Assurance auto 100% en ligne · Afrique francophone</span></span>
+        <h1>
+          <span data-i18n="hero.title1">Assurez votre véhicule</span>
+          <em data-i18n="hero.title2">en moins de 3 minutes</em>
         </h1>
         <p class="lead" data-i18n="hero.sub">Souscrivez, payez par Mobile Money et recevez votre contrat instantanément. Sans agence, sans paperasse.</p>
         <div class="hero-cta">
-          <a href="app.html#signup" class="btn btn-accent btn-lg">
-            <span data-i18n="hero.cta">Demander un devis</span>
-          </a>
-          <a href="app.html#demo" class="btn btn-ghost btn-lg" data-i18n="hero.secondary">Voir une démo</a>
+          <a href="app.html#signup" class="btn btn-white btn-lg"><span data-i18n="hero.cta">Demander un devis</span><span class="ic-wrap" data-ic="arrowRight"></span></a>
+          <a href="app.html#demo" class="btn btn-glass btn-lg" data-i18n="hero.secondary">Voir une démo</a>
         </div>
         <ul class="hero-points">
-          <li><span class="tick" data-ic="check"></span> <span data-i18n="hero.point1">Contrat reçu immédiatement</span></li>
-          <li><span class="tick" data-ic="check"></span> <span data-i18n="hero.point2">Paiement Mobile Money & carte</span></li>
-          <li><span class="tick" data-ic="check"></span> <span data-i18n="hero.point3">Comparez plusieurs assureurs</span></li>
+          <li><span class="tick" data-ic="check"></span><span data-i18n="hero.point1">Contrat reçu immédiatement</span></li>
+          <li><span class="tick" data-ic="check"></span><span data-i18n="hero.point2">Paiement Mobile Money & carte</span></li>
+          <li><span class="tick" data-ic="check"></span><span data-i18n="hero.point3">Comparez plusieurs assureurs</span></li>
         </ul>
       </div>
 
-      <!-- Phone mockup -->
+      <!-- Téléphone : aperçu de l'application -->
       <div class="mockup">
         <div class="phone">
+          <span class="phone-notch" aria-hidden="true"></span>
           <div class="phone-screen">
-            <div class="ps-top"><span>9:41</span><span>Amas Assurances</span></div>
-            <h3>Bonjour Awa 👋</h3>
-            <div class="ps-card">
-              <div class="ps-row"><span class="ps-pill" data-ic="shield">Tous risques</span><span style="font-size:.74rem;opacity:.85">Actif</span></div>
-              <div class="ps-row" style="margin-top:12px"><div><div style="font-size:.72rem;opacity:.8">Toyota Corolla</div><div style="font-weight:700">AB-4521-CI</div></div><div class="ps-big">412K</div></div>
+            <div class="ps-status" aria-hidden="true"><span>9:41</span><span class="ps-signal"><i></i><i></i><i></i></span></div>
+            <div class="ps-head">
+              <div><div class="ps-hello" data-i18n="mock.hello">Bonjour Awa</div><div class="ps-sub" data-i18n="mock.sub">Votre couverture est active</div></div>
+              <span class="ps-avatar" aria-hidden="true">AT</span>
             </div>
-            <div class="ps-card light">
-              <div style="font-size:.72rem;color:var(--text-muted)">Meilleure offre IA</div>
-              <div class="ps-row" style="margin-top:6px"><b>NSIA Assurances</b><span class="badge badge-success"><span class="dot"></span>-18%</span></div>
-              <div style="height:7px;background:var(--bg-alt);border-radius:99px;margin-top:10px;overflow:hidden"><span style="display:block;height:100%;width:82%;background:var(--accent)"></span></div>
+            <div class="policy-card">
+              <div class="pc-row"><span class="pc-pill" data-i18n="mock.cover">Tous risques</span><span class="pc-status"><span class="pc-dot"></span><span data-i18n="mock.active">Actif</span></span></div>
+              <div class="pc-car">Toyota Corolla · 2019</div>
+              <div class="pc-plate">AB-4521-CI</div>
+              <div class="pc-row pc-foot"><div><div class="pc-k" data-i18n="mock.insurer">Assureur</div><div class="pc-v">NSIA Assurances</div></div><div class="pc-qr" id="heroQr" aria-hidden="true"></div></div>
             </div>
-            <a href="app.html#demo" class="btn btn-accent btn-block" style="margin-top:16px" data-i18n="mock.pay">Essayer la démo</a>
+            <div class="ps-section" data-i18n="mock.offers">Offres comparées</div>
+            <div class="ps-offers">
+              <div class="ps-offer best"><span class="po-logo">N</span><span class="po-name">NSIA</span><span class="po-tag" data-i18n="viz.best">Meilleur prix</span><span class="po-price">37 900</span></div>
+              <div class="ps-offer"><span class="po-logo s">S</span><span class="po-name">SUNU</span><span class="po-price">39 200</span></div>
+              <div class="ps-offer"><span class="po-logo h">S</span><span class="po-name">Saham</span><span class="po-price">41 500</span></div>
+            </div>
+            <a href="app.html#demo" class="btn btn-primary btn-block ps-cta" data-i18n="mock.pay">Essayer la démo</a>
           </div>
         </div>
-        <div class="float-badge b1"><span class="ico" style="background:var(--accent-50);color:var(--accent-600)" data-ic="bolt"></span> 2 min 14s</div>
-        <div class="float-badge b2"><span class="ico" style="background:var(--success-bg);color:var(--success)" data-ic="checkCircle"></span> <span data-i18n="mock.issued">Contrat émis</span></div>
+        <div class="float-card fc-scan" aria-hidden="true"><span class="fc-ic" data-ic="camera"></span><div><b data-i18n="mock.scan">Carte grise lue</b><small data-i18n="mock.scanSub">Recto + verso, par l'IA</small></div></div>
+        <div class="float-card fc-pay" aria-hidden="true"><span class="fc-ic fc-ok" data-ic="checkCircle"></span><div><b data-i18n="mock.paid">Paiement reçu</b><small>Orange Money</small></div></div>
+        <div class="float-card fc-time" aria-hidden="true"><span class="fc-ic fc-sky" data-ic="bolt"></span><div><b data-i18n="mock.issued">Contrat émis</b><small data-i18n="mock.time">en 2 min 14 s</small></div></div>
       </div>
     </div>
   </section>
 
-  <!-- TRUST -->
-  <section class="trust" id="partners">
-    <div class="container trust-inner">
-      <span class="muted" style="font-size:.82rem;font-weight:600" data-i18n="partners.label">Nos assureurs partenaires</span>
-      <span class="ins">NSIA</span><span class="ins">SUNU</span><span class="ins">Saham</span>
-      <span class="ins">AXA</span><span class="ins">Allianz</span><span class="ins">Sanlam</span>
+  <!-- PARTENAIRES -->
+  <section class="partners" id="partners" aria-labelledby="partnersLbl">
+    <div class="container partners-inner">
+      <span class="partners-lbl" id="partnersLbl" data-i18n="partners.label">Nos assureurs partenaires</span>
+      <ul class="partners-list">
+        <li>NSIA</li><li>SUNU</li><li>Saham</li><li>AXA</li><li>Allianz</li><li>Sanlam</li>
+      </ul>
     </div>
   </section>
 
-  <!-- STATS -->
-  <section class="section">
-    <div class="container">
-      <div class="stats-grid">
-        <div class="stat card card-hover"><div class="num" data-count="12480">0</div><div class="lbl" data-i18n="stats.contracts">Contrats émis</div></div>
-        <div class="stat card card-hover"><div class="num" data-count="3" data-suffix=" min">0</div><div class="lbl" data-i18n="stats.minutes">Minutes pour souscrire</div></div>
-        <div class="stat card card-hover"><div class="num" data-count="6">0</div><div class="lbl" data-i18n="stats.insurers">Assureurs partenaires</div></div>
-        <div class="stat card card-hover"><div class="num" data-count="24" data-suffix="/7">0</div><div class="lbl" data-i18n="stats.support">Assistance IA</div></div>
-      </div>
+  <!-- CHIFFRES -->
+  <section class="stats" aria-label="Amas en chiffres">
+    <div class="container stats-grid">
+      <div class="stat"><div class="num">3<small> min</small></div><div class="lbl" data-i18n="stats.minutes">Pour souscrire, du devis au contrat</div></div>
+      <div class="stat"><div class="num">6</div><div class="lbl" data-i18n="stats.insurers">Assureurs partenaires</div></div>
+      <div class="stat"><div class="num">4</div><div class="lbl" data-i18n="stats.payments">Opérateurs Mobile Money</div></div>
+      <div class="stat"><div class="num">24<small>/7</small></div><div class="lbl" data-i18n="stats.support">Assistance IA</div></div>
     </div>
   </section>
 
-  <!-- FEATURES -->
+  <!-- FONCTIONNALITÉS (bento) -->
   <section class="section" id="features">
     <div class="container">
       <div class="sec-head">
@@ -114,27 +123,109 @@
         <h2 data-i18n="feat.title">Tout ce qu'il faut, au même endroit</h2>
         <p data-i18n="feat.sub">Une plateforme pensée pour la rapidité, la transparence et la tranquillité d'esprit.</p>
       </div>
-      <div class="features" id="featureGrid"></div>
+
+      <div class="bento" id="featureGrid">
+        <article class="tile t-scan">
+          <div class="tile-text">
+            <span class="tile-ic" data-ic="camera"></span>
+            <h3 data-i18n="f1.t">Carte grise lue par l'IA</h3>
+            <p data-i18n="f1.d">Photographiez les 2 faces de votre carte grise : l'IA lit le recto et le verso et pré-remplit les informations du véhicule.</p>
+          </div>
+          <div class="viz scan-viz" aria-hidden="true">
+            <div class="cg-pair">
+              <div class="cg-doc"><span class="cg-tag" data-i18n="viz.front">Recto</span><i class="lp-line w70"></i><i class="lp-line w45"></i><span class="cg-plate">AB-4521-CI</span><i class="lp-line w60"></i><span class="scanline"></span></div>
+              <div class="cg-doc"><span class="cg-tag" data-i18n="viz.back">Verso</span><i class="lp-line w55"></i><i class="lp-line w80"></i><i class="lp-line w40"></i><i class="lp-line w65"></i></div>
+            </div>
+            <ul class="fields">
+              <li><span data-i18n="viz.brand">Marque</span><b>Toyota</b></li>
+              <li><span data-i18n="viz.model">Modèle</span><b>Corolla</b></li>
+              <li><span data-i18n="viz.plate">Immatriculation</span><b>AB-4521-CI</b></li>
+              <li><span data-i18n="viz.power">Puissance</span><b>8 CV</b></li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="tile t-compare">
+          <div class="tile-text">
+            <span class="tile-ic" data-ic="grid"></span>
+            <h3 data-i18n="f2.t">Comparateur</h3>
+            <p data-i18n="f2.d">Comparez instantanément plusieurs assureurs : prix, garanties, franchise.</p>
+          </div>
+          <div class="viz compare-viz" aria-hidden="true">
+            <div class="cmp best"><span class="cmp-n">NSIA</span><span class="cmp-bar"><i style="width:78%"></i></span><span class="cmp-p">37 900</span></div>
+            <div class="cmp"><span class="cmp-n">SUNU</span><span class="cmp-bar"><i style="width:84%"></i></span><span class="cmp-p">39 200</span></div>
+            <div class="cmp"><span class="cmp-n">Saham</span><span class="cmp-bar"><i style="width:90%"></i></span><span class="cmp-p">41 500</span></div>
+            <div class="cmp"><span class="cmp-n">AXA</span><span class="cmp-bar"><i style="width:97%"></i></span><span class="cmp-p">44 800</span></div>
+          </div>
+        </article>
+
+        <article class="tile t-pay">
+          <div class="tile-text">
+            <span class="tile-ic" data-ic="wallet"></span>
+            <h3 data-i18n="f3.t">Mobile Money</h3>
+            <p data-i18n="f3.d">Orange Money, MTN, Moov, Wave, Visa, Mastercard. Paiement instantané.</p>
+          </div>
+          <ul class="viz pay-viz" aria-hidden="true">
+            <li><i style="background:#FF7900"></i>Orange Money</li>
+            <li><i style="background:#FFCB05"></i>MTN MoMo</li>
+            <li><i style="background:#0066B3"></i>Moov Money</li>
+            <li><i style="background:#1DC8FF"></i>Wave</li>
+            <li><i style="background:#1A1F71"></i>Visa</li>
+            <li><i style="background:#EB001B"></i>Mastercard</li>
+          </ul>
+        </article>
+
+        <article class="tile t-cert">
+          <div class="tile-text">
+            <span class="tile-ic" data-ic="file"></span>
+            <h3 data-i18n="f4.t">Attestation instantanée</h3>
+            <p data-i18n="f4.d">Attestation PDF avec QR code de vérification, générée dès le paiement.</p>
+          </div>
+          <div class="viz cert-viz" aria-hidden="true">
+            <div class="mini-cert">
+              <div class="mc-head"><span data-i18n="viz.cert">Attestation d'assurance</span><span class="mc-ok"><span data-ic="check"></span><span data-i18n="viz.verified">Vérifiée</span></span></div>
+              <div class="mc-body"><div><i class="lp-line w80"></i><i class="lp-line w55"></i><i class="lp-line w65"></i></div><div class="mc-qr" id="certQr"></div></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="tile t-ai">
+          <div class="tile-text">
+            <span class="tile-ic" data-ic="robot"></span>
+            <h3 data-i18n="f6.t">Assistant IA 24/7</h3>
+            <p data-i18n="f6.d">Posez vos questions, déclarez un sinistre, comprenez vos garanties — en FR & EN.</p>
+          </div>
+          <div class="viz chat-viz" aria-hidden="true">
+            <p class="bubble b-me" data-i18n="viz.q">Mon pare-brise est fissuré, suis-je couvert ?</p>
+            <p class="bubble b-bot" data-i18n="viz.a">Avec la formule Tous risques, oui. Je vous aide à déclarer le sinistre ?</p>
+          </div>
+        </article>
+
+        <article class="tile t-mini"><span class="tile-ic" data-ic="whatsapp"></span><h3 data-i18n="f5.t">Envoi sur WhatsApp</h3><p data-i18n="f5.d">Partagez votre attestation sur WhatsApp ou par e-mail en un geste.</p></article>
+        <article class="tile t-mini"><span class="tile-ic" data-ic="refresh"></span><h3 data-i18n="f7.t">Renouvellement en un clic</h3><p data-i18n="f7.d">Rappels avant l'échéance et renouvellement sans perdre un jour de couverture.</p></article>
+        <article class="tile t-mini"><span class="tile-ic" data-ic="gift"></span><h3 data-i18n="f8.t">Parrainage & récompenses</h3><p data-i18n="f8.d">Un code, un lien et un QR code personnels. Gagnez du cashback.</p></article>
+        <article class="tile t-mini"><span class="tile-ic" data-ic="lock"></span><h3 data-i18n="f9.t">Sécurité</h3><p data-i18n="f9.d">Double authentification, vérification publique des attestations, données chiffrées.</p></article>
+      </div>
     </div>
   </section>
 
-  <!-- HOW -->
+  <!-- COMMENT ÇA MARCHE -->
   <section class="section how" id="how">
     <div class="container">
       <div class="sec-head">
         <span class="eyebrow" data-i18n="how.eyebrow">Simple & rapide</span>
         <h2 data-i18n="how.title">Souscrire n'a jamais été aussi simple</h2>
       </div>
-      <div class="how-grid">
-        <div class="how-step card"><div class="n">1</div><h3 data-i18n="step1.t">Ajoutez votre véhicule</h3><p data-i18n="step1.d"></p></div>
-        <div class="how-step card"><div class="n">2</div><h3 data-i18n="step2.t">Comparez les offres</h3><p data-i18n="step2.d"></p></div>
-        <div class="how-step card"><div class="n">3</div><h3 data-i18n="step3.t">Payez en un clic</h3><p data-i18n="step3.d"></p></div>
-        <div class="how-step card"><div class="n">4</div><h3 data-i18n="step4.t">Recevez votre contrat</h3><p data-i18n="step4.d"></p></div>
-      </div>
+      <ol class="lp-steps">
+        <li class="lp-step"><span class="lp-step-n">01</span><span class="lp-step-ic" data-ic="camera"></span><h3 data-i18n="step1.t">Ajoutez votre véhicule</h3><p data-i18n="step1.d">Photographiez le recto et le verso de votre carte grise : l'IA pré-remplit tout pour vous.</p></li>
+        <li class="lp-step"><span class="lp-step-n">02</span><span class="lp-step-ic" data-ic="grid"></span><h3 data-i18n="step2.t">Comparez les offres</h3><p data-i18n="step2.d">Plusieurs assureurs, un prix transparent. Choisissez en confiance.</p></li>
+        <li class="lp-step"><span class="lp-step-n">03</span><span class="lp-step-ic" data-ic="wallet"></span><h3 data-i18n="step3.t">Payez en un clic</h3><p data-i18n="step3.d">Orange Money, Wave, MTN, carte… Paiement sécurisé et instantané.</p></li>
+        <li class="lp-step"><span class="lp-step-n">04</span><span class="lp-step-ic" data-ic="file"></span><h3 data-i18n="step4.t">Recevez votre contrat</h3><p data-i18n="step4.d">Contrat PDF signé avec QR code, envoyé sur WhatsApp et email.</p></li>
+      </ol>
     </div>
   </section>
 
-  <!-- PRICING / DURATIONS -->
+  <!-- TARIFS -->
   <section class="section" id="pricing">
     <div class="container">
       <div class="sec-head">
@@ -142,30 +233,81 @@
         <h2 data-i18n="pricing.title">Payez seulement la durée qu'il vous faut</h2>
         <p data-i18n="pricing.sub">1, 3, 6 ou 12 mois. Calcul automatique selon votre véhicule et votre usage.</p>
       </div>
-      <div class="grid duration-grid" id="durationGrid"></div>
-      <p class="center muted" style="margin-top:18px;font-size:.86rem" data-i18n="pricing.note">Estimations indicatives · le tarif exact dépend de votre véhicule et de l'assureur choisi.</p>
+      <div class="price-grid" id="durationGrid"></div>
+      <p class="price-note" data-i18n="pricing.note">Estimations indicatives · le tarif exact dépend de votre véhicule et de l'assureur choisi.</p>
+    </div>
+  </section>
+
+  <!-- ATTESTATION VÉRIFIABLE -->
+  <section class="section verify-sec" id="verify">
+    <div class="container verify-grid">
+      <div class="verify-copy">
+        <span class="eyebrow" data-i18n="ver.eyebrow">Attestation vérifiable</span>
+        <h2 data-i18n="ver.title">Votre attestation se vérifie en un scan</h2>
+        <p class="soft" data-i18n="ver.sub">Chaque attestation porte un QR code et un code unique. Un agent, un garagiste ou un assureur peut vérifier en ligne que votre contrat est bien actif.</p>
+        <ul class="check-list">
+          <li><span class="tick" data-ic="check"></span><span data-i18n="ver.p1">Code de vérification unique par contrat</span></li>
+          <li><span class="tick" data-ic="check"></span><span data-i18n="ver.p2">Vérification publique, sans compte</span></li>
+          <li><span class="tick" data-ic="check"></span><span data-i18n="ver.p3">Envoyée sur WhatsApp et par e-mail</span></li>
+        </ul>
+        <a href="verify.html" class="btn btn-ghost btn-lg"><span data-ic="qr"></span><span data-i18n="ver.cta">Vérifier une attestation</span></a>
+      </div>
+      <div class="verify-visual" aria-hidden="true">
+        <div class="cert">
+          <div class="cert-top"><img class="logo-img on-light" src="assets/logo.png" alt="" width="1214" height="476" /><img class="logo-img on-dark" src="assets/logo-white.png" alt="" width="1214" height="476" /><span class="cert-no">AMAS-2026-412718</span></div>
+          <div class="cert-title" data-i18n="viz.cert">Attestation d'assurance</div>
+          <dl class="cert-grid">
+            <div><dt data-i18n="viz.holder">Assuré</dt><dd>Awa Traoré</dd></div>
+            <div><dt data-i18n="viz.plate">Immatriculation</dt><dd>AB-4521-CI</dd></div>
+            <div><dt data-i18n="viz.cover">Garantie</dt><dd data-i18n="mock.cover">Tous risques</dd></div>
+            <div><dt data-i18n="viz.until">Valable jusqu'au</dt><dd>12/09/2027</dd></div>
+          </dl>
+          <div class="cert-foot"><div class="cert-qr" id="verifyQr"></div><div><span class="cert-valid"><span data-ic="checkCircle"></span><span data-i18n="ver.valid">Contrat actif</span></span><p data-i18n="ver.scan">Scannez pour vérifier l'authenticité</p></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section faq-sec" id="faq">
+    <div class="container faq-wrap">
+      <div class="sec-head">
+        <span class="eyebrow" data-i18n="faq.eyebrow">Questions fréquentes</span>
+        <h2 data-i18n="faq.title">Tout savoir avant de vous lancer</h2>
+      </div>
+      <div class="faq">
+        <details><summary data-i18n="faq.q1">Combien de temps faut-il pour être assuré ?</summary><p data-i18n="faq.a1">Quelques minutes : ajoutez votre véhicule (la carte grise est lue par l'IA), choisissez une offre, payez par Mobile Money ou carte. L'attestation est générée dès la confirmation du paiement.</p></details>
+        <details><summary data-i18n="faq.q2">Quels moyens de paiement sont acceptés ?</summary><p data-i18n="faq.a2">Orange Money, MTN Mobile Money, Moov Money, Wave, ainsi que les cartes Visa et Mastercard.</p></details>
+        <details><summary data-i18n="faq.q3">Comment prouver que je suis assuré lors d'un contrôle ?</summary><p data-i18n="faq.a3">Présentez votre attestation (PDF ou imprimée). Son QR code permet de vérifier en ligne, en quelques secondes, que votre contrat est actif.</p></details>
+        <details><summary data-i18n="faq.q4">Que faire en cas d'accident ?</summary><p data-i18n="faq.a4">Déclarez le sinistre depuis votre espace : photos, lieu, description. L'assistant IA vous guide et vous suivez l'avancement du dossier en temps réel.</p></details>
+        <details><summary data-i18n="faq.q5">Mes données sont-elles protégées ?</summary><p data-i18n="faq.a5">Oui : accès protégé par mot de passe et double authentification, documents stockés dans un espace privé, chaque client ne voit que ses propres contrats.</p></details>
+      </div>
     </div>
   </section>
 
   <!-- CTA -->
-  <section class="section">
+  <section class="section cta-sec">
     <div class="container">
       <div class="cta-band">
         <div class="brand-bars" aria-hidden="true"></div>
         <h2 data-i18n="cta.title">Prêt à assurer votre véhicule ?</h2>
-        <p data-i18n="cta.sub">Rejoignez des milliers de conducteurs déjà couverts par Amas Assurances.</p>
-        <a href="app.html#signup" class="btn btn-accent btn-lg" data-i18n="hero.cta">Demander un devis</a>
+        <p data-i18n="cta.sub">Devis gratuit et sans engagement. Votre attestation en quelques minutes.</p>
+        <div class="cta-actions">
+          <a href="app.html#signup" class="btn btn-white btn-lg"><span data-i18n="hero.cta">Demander un devis</span><span data-ic="arrowRight"></span></a>
+          <a href="app.html#demo" class="btn btn-glass btn-lg" data-i18n="hero.secondary">Voir une démo</a>
+        </div>
       </div>
     </div>
   </section>
+  </main>
 
   <!-- FOOTER -->
   <footer class="footer">
     <div class="container">
       <div class="footer-grid">
         <div>
-          <a href="index.html" class="logo" aria-label="Amas Assurances — accueil"><img class="logo-img on-light" src="assets/logo.png" alt="Amas Assurances" width="1214" height="476" /><img class="logo-img on-dark" src="assets/logo-white.png" alt="" aria-hidden="true" width="1214" height="476" /></a>
-          <p class="soft" style="margin-top:14px;max-width:34ch" data-i18n="footer.tag">L'assurance auto digitale de l'Afrique francophone.</p>
+          <a href="index.html" class="logo" aria-label="Amas Assurances — accueil"><img class="logo-img" src="assets/logo-white.png" alt="Amas Assurances" width="1214" height="476" /></a>
+          <p class="footer-tag" data-i18n="footer.tag">L'assurance auto digitale de l'Afrique francophone.</p>
         </div>
         <div><h4 data-i18n="footer.product">Produit</h4><a href="#features" data-i18n="nav.features">Fonctionnalités</a><a href="#how" data-i18n="nav.how">Comment ça marche</a><a href="#pricing" data-i18n="nav.pricing">Tarifs</a><a href="verify.html" data-i18n="footer.verify">Vérifier un contrat</a></div>
         <div><h4 data-i18n="footer.space">Espace</h4><a href="app.html#login" data-i18n="footer.clientLogin">Connexion client</a><a href="app.html#signup" data-i18n="footer.signup">Créer un compte</a><a href="admin.html" data-i18n="footer.admin">Espace administrateur</a><a href="app.html#agent" data-i18n="footer.agent">Espace agent</a></div>

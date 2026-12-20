@@ -7,7 +7,7 @@
    Thème clair par défaut · variante sombre bleu nuit dérivée du royal.
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700;8..60,800&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;450;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;0,8..60,800;1,8..60,600;1,8..60,700&family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;450;500;600;700&display=swap');
 
 :root {
   /* Couleurs du logo (référence, ne pas modifier) --------------------- */
@@ -82,6 +82,21 @@
   --font-cond: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
 
   --hairline: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+
+  /* Encre bleu nuit : héros, bandeaux et pied de page (identique en clair/sombre) */
+  --ink: #0A1A45;
+  --ink-2: #06112F;
+  --ink-text: #F2F6FF;
+  --ink-soft: #B4C3E6;
+  --ink-muted: #8D9DC6;
+  --ink-line: rgba(255, 255, 255, .12);
+  --ink-glass: rgba(255, 255, 255, .07);
+  --sky-on-ink: #5FBDF7;
+  --grad-ink:
+    radial-gradient(900px 520px at 85% -12%, rgba(0, 129, 212, .42), transparent 62%),
+    radial-gradient(760px 560px at -6% 108%, rgba(43, 92, 214, .55), transparent 64%),
+    linear-gradient(180deg, #0C1F52 0%, #0A1A45 46%, #06112F 100%);
+  --shadow-float: 0 1px 1px rgba(11, 26, 61, .04), 0 8px 18px -6px rgba(11, 26, 61, .16), 0 26px 48px -14px rgba(11, 26, 61, .22);
   color-scheme: light;
 }
 
@@ -191,8 +206,13 @@ h3, h4 { font-family: var(--font); line-height: 1.22; font-weight: 700; letter-s
 /* Texte en dégradé royal → ciel (couleurs du logo) */
 .grad-text { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-.reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s cubic-bezier(.22,.61,.36,1), transform .6s cubic-bezier(.22,.61,.36,1); will-change: opacity, transform; }
-.reveal.in { opacity: 1; transform: none; }
+/* Apparition au défilement : seulement quand le script l'a activée (.has-reveal) */
+.has-reveal .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.22,.61,.36,1), transform .7s cubic-bezier(.22,.61,.36,1); }
+.has-reveal .reveal.in { opacity: 1; transform: none; }
+
+/* Lien d'évitement (clavier) */
+.skip-link { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--surface); color: var(--text); padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow-md); font-weight: 600; }
+.skip-link:focus { top: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }

@@ -99,7 +99,7 @@ export default function ClaimsPage() {
         latitude: coords?.lat,
         longitude: coords?.lng,
       });
-      toast("Sinistre déclaré ✅", "ok");
+      toast("Sinistre déclaré", "ok");
       setOpen(false);
       setDescription("");
       setLocation("");

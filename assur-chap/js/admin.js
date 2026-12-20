@@ -32,7 +32,7 @@
   function gate() {
     var u = Store.currentUser();
     root.innerHTML =
-      '<div class="auth-main" style="min-height:100vh"><div class="auth-card card card-pad-lg">' +
+      '<div class="auth-main adm-gate" style="min-height:100vh"><div class="auth-card card card-pad-lg">' +
         '<div style="margin-bottom:18px">' + UI.logo("index.html") + '</div>' +
         '<span class="badge badge-accent">' + I("lock", 13) + ' Espace réservé</span>' +
         '<h2 style="font-size:1.45rem;margin-top:12px">Administration</h2>' +

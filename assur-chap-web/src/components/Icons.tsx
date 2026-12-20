@@ -190,6 +190,44 @@ export const Icon = {
       <path fill="#EA4335" d="M12 11v3.2h4.5c-.2 1.2-1.5 3.4-4.5 3.4a5.1 5.1 0 010-10.2c1.6 0 2.6.7 3.2 1.3l2.2-2.1C16.1 4.3 14.3 3.5 12 3.5a8.5 8.5 0 100 17c4.9 0 8.1-3.4 8.1-8.2 0-.6-.1-1-.2-1.3z" />
     </svg>
   ),
+  grid: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </svg>
+  ),
+  gift: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M20 12v8H4v-8M2 8h20v4H2V8zm10 0v12M12 8S10.5 3.5 7.5 5 12 8 12 8zm0 0s1.5-4.5 4.5-3S12 8 12 8z" />
+    </svg>
+  ),
+  robot: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="5" y="8" width="14" height="10" rx="2.5" />
+      <path d="M12 5v3M9 18v2m6-2v2M2.5 12.5v2m19-2v2" />
+      <circle cx="9.5" cy="13" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="13" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  whatsapp: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 20l1.4-4.2A8 8 0 1112 20a8 8 0 01-4.2-1.1L4 20z" />
+      <path d="M9 9.5c0 3 2.5 5 4.5 5 .8 0 1.3-.6 1-1.3l-1-1-1 .6c-.8-.3-1.6-1.1-1.9-1.9l.6-1-.9-1c-.7-.3-1.3.2-1.3.9z" />
+    </svg>
+  ),
+  lock: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 018 0v3" />
+    </svg>
+  ),
+  menu: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  ),
 };
 
 export type IconName = keyof typeof Icon;

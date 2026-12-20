@@ -114,7 +114,7 @@ export default function ProfilePage() {
       toast(
         updated.emailPending
           ? `Profil mis à jour. Confirmez votre nouvelle adresse avec le lien envoyé à ${updated.emailPending}.`
-          : "Profil mis à jour ✅",
+          : "Profil mis à jour",
         "ok"
       );
       setEditing(false);

@@ -63,17 +63,36 @@ export default function Dashboard() {
   const expiring = active.filter((c) => daysUntil(c.endDate) <= 30);
   const totalPaid = data.payments.reduce((s, p) => s + p.amount, 0);
 
-  const kpis: { v: string; l: string; icon: IconName; accent?: boolean }[] = [
+  // Bandeau d'accueil : date (calculée côté navigateur), résumé et contrat principal
+  const [today, setToday] = useState("");
+  useEffect(() => {
+    setToday(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }));
+  }, []);
+  const summary = loading
+    ? "Voici un aperçu de vos assurances."
+    : active.length
+      ? `${active.length} contrat${active.length > 1 ? "s" : ""} actif${active.length > 1 ? "s" : ""} · ${data.vehicles.length} véhicule${data.vehicles.length > 1 ? "s" : ""}`
+      : "Assurez votre véhicule en quelques minutes.";
+  const main = [...active].sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime())[0];
+  const mainVehicle = main ? data.vehicles.find((v) => v.id === main.vehicleId) : undefined;
+  const elapsed = main
+    ? Math.round(
+        Math.min(1, Math.max(0, (Date.now() - new Date(main.startDate).getTime()) /
+          Math.max(1, new Date(main.endDate).getTime() - new Date(main.startDate).getTime()))) * 100
+      )
+    : 0;
+
+  const kpis: { v: string; l: string; icon: IconName; accent?: boolean; small?: boolean }[] = [
     { v: String(active.length), l: "Contrats actifs", icon: "file" },
     { v: String(data.vehicles.length), l: "Véhicules", icon: "car" },
-    { v: fcfa(totalPaid), l: "Total payé", icon: "wallet", accent: true },
+    { v: fcfa(totalPaid), l: "Total payé", icon: "wallet", accent: true, small: true },
     { v: String(expiring.length), l: "À renouveler", icon: "clock" },
   ];
 
   async function renew(id: string) {
     try {
       await getBackend().renewContract(id);
-      toast("Contrat renouvelé 🔁", "ok");
+      toast("Contrat renouvelé", "ok");
       await refresh();
       setTick((t) => t + 1);
     } catch (e) {
@@ -83,15 +102,42 @@ export default function Dashboard() {
 
   return (
     <div className="stack" style={{ "--gap": "20px" } as React.CSSProperties}>
-      <div className="hello">
-        <div>
-          <h2>Bonjour {user?.name?.split(" ")[0]} 👋</h2>
-          <p className="soft">Voici un aperçu de vos assurances.</p>
+      <section className="hello dash-hero">
+        <div className="dh-copy">
+          <span className="dh-date">{today}</span>
+          <h2>Bonjour {user?.name?.split(" ")[0]}</h2>
+          <p>{summary}</p>
+          <div className="dh-actions">
+            <Link href="/app/quote" className="btn btn-white">
+              <Icon.plus size={18} /> Nouveau devis
+            </Link>
+            <Link href="/app/vehicles" className="btn btn-glass">
+              <Icon.camera size={18} /> Scanner une carte grise
+            </Link>
+          </div>
         </div>
-        <Link href="/app/quote" className="btn btn-accent">
-          <Icon.bolt size={18} /> Nouveau devis
-        </Link>
-      </div>
+        {!loading && !error && (main ? (
+          <Link href="/app/contracts" className="dh-policy" aria-label={`Voir le contrat ${main.number}`}>
+            <span className="dp-top">
+              <span className="dp-chip">{main.coverageName}</span>
+              <span className="dp-status"><span className="dp-dot" />Actif</span>
+            </span>
+            <span className="dp-car">{mainVehicle ? `${mainVehicle.brand} ${mainVehicle.model}` : "Véhicule"}</span>
+            <span className="dp-plate">{mainVehicle?.plate || main.number}</span>
+            <span className="dp-foot">
+              <span><span className="dp-k">Assureur</span><span className="dp-v">{main.insurer}</span></span>
+              <span className="dp-days"><b>{Math.max(0, daysUntil(main.endDate))}</b> j restants</span>
+            </span>
+            <span className="dp-bar" aria-hidden="true"><span style={{ width: `${elapsed}%` }} /></span>
+          </Link>
+        ) : (
+          <Link href="/app/quote" className="dh-policy dh-empty">
+            <span className="dh-empty-ic"><Icon.shield size={26} /></span>
+            <b>Aucun contrat actif</b>
+            <span>Comparez les assureurs et recevez votre attestation tout de suite.</span>
+          </Link>
+        ))}
+      </section>
 
       {loading ? (
         <Loading label="Chargement de votre tableau de bord…" />
@@ -109,7 +155,7 @@ export default function Dashboard() {
                   <I size={20} />
                 </span>
               </div>
-              <div className="v mono">{k.v}</div>
+              <div className={k.small ? "v v-sm" : "v"}>{k.v}</div>
               <div className="l">{k.l}</div>
             </div>
           );
