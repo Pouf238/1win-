@@ -1,5 +1,5 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Activer la double authentification</title><link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>"></head>
-<body style="background:var(--p0)"><div class="wrap" style="max-width:520px;padding:40px 0"><div class="panel"><h1 style="font-size:22px">Activer la vérification en deux étapes</h1>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Activer la double authentification</title><link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>"><link rel="stylesheet" href="<?= e(asset('css/admin.css')) ?>"></head>
+<body class="adm-auth"><div class="wrap" style="max-width:520px;padding:40px 0"><div class="panel"><h1 style="font-size:22px">Activer la vérification en deux étapes</h1>
 <p>L'accès à l'administration exige un second facteur. Installez une application d'authentification (Google Authenticator, Microsoft Authenticator, Authy, 2FAS…), puis ajoutez ce compte :</p>
 <?php foreach (flashes() as [$t, $m]): ?><div class="alert a-<?= e($t) ?>"><?= e($m) ?></div><?php endforeach; ?>
 <ol style="padding-left:20px;line-height:1.7"><li>Dans l'application, choisissez « Saisir une clé de configuration » (ou « Entrée manuelle »).</li><li>Compte : <b>Symo Print</b> · Type : <b>basé sur l'heure</b> · Clé :</li></ol>

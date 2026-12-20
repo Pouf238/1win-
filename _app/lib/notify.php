@@ -13,6 +13,13 @@ function order_status_map(bool $all = false): array {
     return $cache[(int) $all] = $map;
 }
 function order_status_all(): array { $m = order_status_map(true); return $m; }   // y compris désactivés : un ancien statut doit rester lisible
+/** Libellé AFFICHÉ d'un statut (administration) : un statut personnalisé reste lisible même si le module « statuts configurables » a été coupé depuis. Ne sert jamais à valider un statut. */
+function order_status_label(string $s): array {
+    $m = order_status_all(); if (isset($m[$s])) return $m[$s];
+    static $db = null; if ($db === null) { $db = []; try { foreach (DB::all('SELECT skey, label, tone FROM order_statuses') as $r) $db[$r['skey']] = [$r['label'], $r['tone']]; } catch (Throwable $e) { $db = []; } }
+    return $db[$s] ?? [ucfirst(trim(str_replace(['-', '_'], ' ', preg_replace('/^c_/', '', $s)))), 'info'];
+}
+function order_badge(string $s): string { [$l, $t] = order_status_label($s); return '<span class="badge b-' . e(in_array($t, ['ok', 'warn', 'bad', 'info'], true) ? $t : 'info') . '">' . e($l) . '</span>'; }
 function order_status_notify(string $status): bool { try { return (bool) DB::val('SELECT notify FROM order_statuses WHERE skey=?', [$status]); } catch (Throwable $e) { return in_array($status, ['paid', 'bat_pending', 'production', 'shipped', 'delivered', 'cancelled', 'files_received'], true); } }
 /** Statut affiché au CLIENT : détaillé si le suivi de production est activé, sinon simplifié en 4 états (l'équipe garde le détail en interne). */
 function order_status_public(string $status): array {

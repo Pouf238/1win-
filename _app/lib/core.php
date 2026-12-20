@@ -122,7 +122,8 @@ function view(string $tpl, array $d = []): string { extract($d, EXTR_SKIP); ob_s
 function page(string $tpl, array $d = [], array $meta = []): void {
     $content = view($tpl, $d); if (function_exists('stats_page')) stats_page($tpl, $d); $meta += ['title' => '', 'desc' => '', 'noindex' => false, 'jsonld' => [], 'canon' => null, 'og_image' => null, 'cat' => null];
     if (in_array($tpl, ['admin/login', 'admin/install', 'admin/mfa', 'admin/mfa_setup'], true)) { echo $content; exit; }   // pages autonomes (sans gabarit)
-    echo view(str_starts_with($tpl, 'admin/') ? 'layout/admin' : 'layout/main', ['content' => $content, 'meta' => $meta]); exit;
+    $adm = str_starts_with($tpl, 'admin/');   // l'administration reçoit aussi la rubrique ouverte (menu et barre du haut)
+    echo view($adm ? 'layout/admin' : 'layout/main', ['content' => $content, 'meta' => $meta] + ($adm ? ['active' => (string) ($d['active'] ?? ''), 'atitle' => (string) ($d['atitle'] ?? '')] : [])); exit;
 }
 function title_case_cat(): array { return DB::all('SELECT * FROM categories WHERE active=1 ORDER BY sort, name'); }
 

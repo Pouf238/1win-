@@ -24,4 +24,4 @@
 
 <div class="card"><h2>Délais de fabrication</h2><p class="muted">Jours ouvrés (lundi-samedi). La majoration en % s'ajoute au prix.</p><div data-builder="delays" data-target="delays_json"></div><input type="hidden" name="delays_json" id="delays_json" value="<?= e(je($x['delays'])) ?>"></div>
 <div class="card"><h2>Fichiers d'impression</h2><?= fld('html', 'file_info', "Exigences affichées sur la fiche (liste HTML <ul><li>…)", $p['file_info'], []) ?><?= fld('bool', 'file_required', 'Fichier attendu pour ce produit', $p['file_required']) ?></div>
-<div style="position:sticky;bottom:0;background:var(--soft);padding:14px 0"><button class="btn btn-a btn-lg">Enregistrer le produit</button> <span class="muted">Prix « à partir de » actuel : <b><?= money($p['price_from']) ?></b></span></div></form>
+<div class="savebar"><button class="btn btn-a btn-lg">Enregistrer le produit</button> <span class="muted">Prix « à partir de » actuel : <b><?= money($p['price_from']) ?></b></span></div></form>

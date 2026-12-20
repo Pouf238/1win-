@@ -99,12 +99,15 @@ route('GET', '/admin', function () {
         'Nouveaux clients (30 j)' => (int) DB::val("SELECT COUNT(*) FROM users WHERE role='customer' AND created_at>=?", [$since]), 'Demandes de devis à traiter' => (int) DB::val("SELECT COUNT(*) FROM quotes WHERE status IN ('new','in_progress','accepted')"),
         'Messages non lus' => (int) DB::val("SELECT COUNT(*) FROM messages WHERE status='new'"),
     ];
-    if ($fin) { $stats["Chiffre d'affaires encaissé"] = money((int) DB::val("SELECT COALESCE(SUM(total),0) FROM orders WHERE payment_status='paid' AND created_at>=?", [$month])); $stats['Chiffre d\'affaires total encaissé'] = money((int) DB::val("SELECT COALESCE(SUM(total),0) FROM orders WHERE payment_status='paid'")); }
+    if ($fin) { $stats['Encaissé ce mois-ci'] = money((int) DB::val("SELECT COALESCE(SUM(total),0) FROM orders WHERE payment_status='paid' AND created_at>=?", [$month])); $stats['Encaissé depuis le début'] = money((int) DB::val("SELECT COALESCE(SUM(total),0) FROM orders WHERE payment_status='paid'")); }
+    // chaque chiffre mène à la liste correspondante (si le rôle y a accès) ; « à traiter » est mis en avant quand il y a du travail
+    $links = array_filter(['Commandes (ce mois)' => can('orders') ? '/admin/commandes' : '', 'Commandes en cours' => can('orders') ? '/admin/commandes' : '', 'Paiements à vérifier' => can('orders') ? '/admin/commandes?pay=declared' : '', 'Nouveaux clients (30 j)' => can('customers') ? '/admin/clients' : '', 'Demandes de devis à traiter' => can('quotes') ? '/admin/devis' : '', 'Messages non lus' => can('quotes') ? '/admin/messages' : '', 'Encaissé ce mois-ci' => can('orders') ? '/admin/commandes?pay=paid' : '', 'Encaissé depuis le début' => can('orders') ? '/admin/commandes?pay=paid' : '']);
+    $hot = ['Paiements à vérifier', 'Demandes de devis à traiter', 'Messages non lus'];
     $top = $fin ? DB::all("SELECT i.name, SUM(i.qty) AS q, SUM(i.total) AS t FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.status<>'cancelled' GROUP BY i.name ORDER BY t DESC LIMIT 6") : [];
     if (!$fin) $days = array_map(fn() => 0, $days);
     $recent = $ord ? DB::all('SELECT * FROM orders ORDER BY id DESC LIMIT 8') : []; $demo = can('catalog') ? (int) DB::val("SELECT COUNT(*) FROM products WHERE pricing_status='demo' AND active=1") : 0;
     $todo = []; if (!can('settings')) { } elseif (!shop('email') && !shop('notify_email')) $todo[] = 'Aucune adresse e-mail de notification : renseignez-la dans Réglages pour recevoir les commandes par e-mail.'; if (!shop('rccm') || !shop('ncc')) $todo[] = 'Complétez RCCM, NCC et forme juridique (Réglages) pour les factures et mentions légales.';
-    adm('dashboard', compact('stats', 'days', 'top', 'recent', 'demo', 'todo', 'fin', 'ord'), 'Tableau de bord', 'dash');
+    adm('dashboard', compact('stats', 'links', 'hot', 'days', 'top', 'recent', 'demo', 'todo', 'fin', 'ord'), 'Tableau de bord', 'dash');
 });
 
 // ---------------------------------------------------------------- commandes
@@ -148,6 +151,14 @@ route('POST', '/admin/commandes/{id}/bat', function ($a) {
 route('POST', '/admin/fichiers/{id}/statut', function ($a) { require_perm('orders'); $f = DB::find('files', (int) $a['id']); if ($f && isset(Files::STATUS[post('status')])) { DB::upd('files', (int) $f['id'], ['status' => post('status'), 'note' => mb_substr(post('note'), 0, 500)]); } audit('file_status', 'f' . (int) $a['id'], ['status' => post('status')]); redirect(back_path('/admin/commandes')); });
 
 // ---------------------------------------------------------------- devis
+/** Première ligne d'un devis demandé par le formulaire (sans produit) : type de prestation et précisions du client, quantité 1, prix à remplir. */
+function quote_line_from_request(array $q): array {
+    $svc = (string) ($q['service_type'] ?? ''); $label = $svc !== '' ? (quote_services()[$svc]['label'] ?? '') : '';
+    $label = trim(preg_replace('/\s*\(.*$/u', '', $label));   // « Grand format (bâches, …) » → « Grand format »
+    $short = fn(string $l) => preg_replace_callback('/\s*\(([^)]*)\)/u', fn($m) => mb_strlen($m[1]) <= 4 ? ' (' . $m[1] . ')' : '', $l);   // garde « (cm) », retire « (ex. A5, …) »
+    $det = implode(' · ', array_map(fn($d) => $short((string) $d[0]) . ' : ' . $d[1], jd($q['details'] ?? '')));
+    return ['desc' => $svc === 'autre' ? '' : $label, 'sub' => mb_substr($det, 0, 400), 'qty' => 1, 'unit' => 0];
+}
 function quote_final_lines(array $q): array { $m = (int) $q['margin_pct']; return array_map(function ($l) use ($m) { $l['unit'] = round_price($l['unit'] * (100 + $m) / 100); return $l; }, jd($q['qlines'])); }
 route('GET', '/admin/devis', function () {
     require_perm('quotes'); $w = ['1=1']; $p = []; if (get('status') !== '') { $w[] = 'status=?'; $p[] = get('status'); } if (get('q') !== '') { $w[] = '(ref LIKE ? OR name LIKE ? OR email LIKE ? OR phone LIKE ?)'; $l = '%' . get('q') . '%'; array_push($p, $l, $l, $l, $l); }
@@ -155,14 +166,20 @@ route('GET', '/admin/devis', function () {
 });
 route('GET', '/admin/devis/{id}', function ($a) {
     require_perm('quotes'); $q = DB::find('quotes', (int) $a['id']); if (!$q) abort(404); $items = DB::all('SELECT * FROM quote_items WHERE quote_id=?', [$q['id']]); $lines = jd($q['qlines']);
+    $auto = !$lines && !$q['order_id'];   // lignes pas encore enregistrées : on les prépare à partir de la demande du client
     if (!$lines) foreach ($items as $it) $lines[] = ['desc' => $it['name'], 'sub' => implode(' | ', array_map(fn($x) => $x[0] . ' : ' . $x[1], jd($it['summary']))), 'qty' => (int) $it['qty'], 'unit' => $it['qty'] ? (int) round($it['est_price'] / max(1, $it['qty'])) : 0];
-    adm('quote', ['q' => $q, 'items' => $items, 'lines' => $lines, 'files' => DB::all('SELECT * FROM files WHERE quote_id=?', [$q['id']])], 'Devis ' . $q['ref'], 'quotes');
+    if (!$lines && !$q['order_id']) $lines[] = quote_line_from_request($q);
+    adm('quote', ['q' => $q, 'items' => $items, 'lines' => $lines, 'auto' => $auto, 'files' => DB::all('SELECT * FROM files WHERE quote_id=?', [$q['id']])], 'Devis ' . $q['ref'], 'quotes');
 });
 function save_quote(array $q): array {
+    $vu = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('valid_until')) ? post('valid_until') : null;
+    if (!empty($q['order_id'])) {   // déjà transformé en commande : les lignes et la marge restent celles de la commande, seules la validité et les notes changent
+        DB::upd('quotes', (int) $q['id'], ['valid_until' => $vu, 'admin_notes' => mb_substr(post('admin_notes'), 0, 5000), 'updated_at' => now()]); return DB::find('quotes', (int) $q['id']);
+    }
     $lines = []; $d = (array) ($_POST['l_desc'] ?? []);
     foreach ($d as $i => $desc) { if (trim($desc) === '') continue; $lines[] = ['desc' => mb_substr(trim($desc), 0, 190), 'sub' => mb_substr(trim($_POST['l_sub'][$i] ?? ''), 0, 400), 'qty' => max(1, (int) ($_POST['l_qty'][$i] ?? 1)), 'unit' => max(0, (int) ($_POST['l_unit'][$i] ?? 0))]; }
     $m = max(-50, min(300, (int) post('margin_pct'))); $tmp = $q; $tmp['margin_pct'] = $m; $tmp['qlines'] = je($lines); $sub = 0; foreach (quote_final_lines($tmp) as $l) $sub += $l['qty'] * $l['unit'];
-    DB::upd('quotes', (int) $q['id'], ['qlines' => je($lines), 'margin_pct' => $m, 'subtotal' => $sub, 'total' => $sub, 'valid_until' => preg_match('/^\d{4}-\d{2}-\d{2}$/', post('valid_until')) ? post('valid_until') : null, 'admin_notes' => mb_substr(post('admin_notes'), 0, 5000), 'updated_at' => now(), 'status' => in_array($q['status'], ['new'], true) ? 'in_progress' : $q['status']]);
+    DB::upd('quotes', (int) $q['id'], ['qlines' => je($lines), 'margin_pct' => $m, 'subtotal' => $sub, 'total' => $sub, 'valid_until' => $vu, 'admin_notes' => mb_substr(post('admin_notes'), 0, 5000), 'updated_at' => now(), 'status' => in_array($q['status'], ['new'], true) ? 'in_progress' : $q['status']]);
     return DB::find('quotes', (int) $q['id']);
 }
 route('POST', '/admin/devis/{id}', function ($a) { require_perm('quotes'); $q = DB::find('quotes', (int) $a['id']); if (!$q) abort(404); save_quote($q); flash('ok', 'Devis enregistré.'); redirect('/admin/devis/' . $q['id']); });
@@ -170,9 +187,10 @@ route('POST', '/admin/devis/{id}/envoyer', function ($a) {
     require_perm('quotes'); $q = DB::find('quotes', (int) $a['id']); if (!$q) abort(404); $q = save_quote($q);
     if (!jd($q['qlines']) || $q['total'] <= 0) { flash('error', 'Ajoutez au moins une ligne chiffrée avant d\'envoyer.'); redirect('/admin/devis/' . $q['id']); }
     if (!$q['valid_until']) DB::upd('quotes', (int) $q['id'], ['valid_until' => date('Y-m-d', strtotime('+15 days'))]);
-    DB::upd('quotes', (int) $q['id'], ['status' => 'sent', 'updated_at' => now()]); $q = DB::find('quotes', (int) $q['id']); $sent = false;
+    if (!$q['order_id']) DB::upd('quotes', (int) $q['id'], ['status' => 'sent', 'updated_at' => now()]);   // un devis déjà transformé garde son statut : on renvoie seulement le document
+    $q = DB::find('quotes', (int) $q['id']); $sent = false;
     $lnk = abs_url('/devis/' . $q['ref'] . '?t=' . $q['access_token']); $r = $q['email'] ? notify('quote_sent', $q['email'], ['name' => $q['name'], 'ref' => $q['ref'], 'total' => money($q['total']), 'valid_until' => fdate($q['valid_until']), 'link' => $lnk], ['quote_id' => (int) $q['id'], 'user_id' => (int) $q['user_id']], [['name' => 'devis-' . $q['ref'] . '.pdf', 'data' => quote_pdf($q), 'type' => 'application/pdf']]) : ['ok' => false, 'status' => 'skipped', 'error' => 'aucune adresse e-mail'];
-    flash($r['ok'] ? 'ok' : 'error', 'Devis passé au statut « envoyé ». ' . notify_say($r) . ($r['ok'] ? ' Le PDF est joint.' : ' Transmettez le lien au client (WhatsApp) : ' . $lnk)); redirect('/admin/devis/' . $q['id']);
+    flash($r['ok'] ? 'ok' : 'error', ($q['order_id'] ? 'Devis renvoyé au client. ' : 'Devis passé au statut « envoyé ». ') . notify_say($r) . ($r['ok'] ? ' Le PDF est joint.' : ' Transmettez le lien au client (WhatsApp) : ' . $lnk)); redirect('/admin/devis/' . $q['id']);
 });
 route('POST', '/admin/devis/{id}/statut', function ($a) { require_perm('quotes'); if (isset(QUOTE_STATUS[post('status')])) DB::upd('quotes', (int) $a['id'], ['status' => post('status'), 'updated_at' => now()]); redirect('/admin/devis/' . (int) $a['id']); });
 route('POST', '/admin/devis/{id}/convertir', function ($a) {

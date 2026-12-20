@@ -353,5 +353,64 @@ module.exports = async function (X) {
     const home = await new Client().r('GET', '/'); const annOff = !/class="announce"/.test(home.body);
     return { pass: azOk && helpOk && catOk && noGuideWhenFiltered && prodOk && annOff, note: `a-z=${azOk} (${azLinks.length}/${nProd}) aide=${helpOk} catégorie=${catOk} (${price} / ${expect}) filtré=${noGuideWhenFiltered} fiche=${prodOk} annonce-absente=${annOff}` };
   });
+  // ------------------------------------------------------------------ 9. Espace d'administration (réparations du 20 déc. 2026)
+  sect('9. Espace d\'administration : éditeur de devis utilisable, devis transformé verrouillé, statuts lisibles, boutons qui marchent, nouveau gabarit');
+  const txt = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const navLink = (b, href) => { const i = b.indexOf('<a href="' + href + '"'); return i < 0 ? '' : b.slice(i, b.indexOf('</a>', i) + 4); };
+  await t('AD-01', 'devis demandé par le formulaire : la ligne est préparée (prestation + précisions du client), quantité 1, prix à remplir ; champs utilisables au doigt (pavé numérique) ; l\'arrondi suit le réglage ; confirmation avant l\'envoi ; aucun attribut bloqué par la politique de sécurité', async () => {
+    fh('allon'); sh('resetlimits'); const su = await S('super'); const r0 = sh('setting', 'rounding') || '5'; sh('setsetting', 'rounding', '10');
+    const q = await quote(new Client(), { email: 'ad1@t.local', service_type: 'grand_format', d_largeur: '300', d_hauteur: '200', d_support: 'Bâche 510 g', d_lieu: 'exterieur' }); const id = sh('qid', q.ref);
+    const pg = await su.r('GET', '/admin/devis/' + id); sh('setsetting', 'rounding', r0); const b = pg.body;
+    const rows = (b.match(/name="l_desc\[\]"/g) || []).length; const desc = (b.match(/name="l_desc\[\]" value="([^"]*)"/) || [])[1];
+    const sub = (b.match(/<textarea[^>]*name="l_sub\[\]"[^>]*>([^<]*)<\/textarea>/) || [])[1] || '';
+    const qty = (b.match(/<input[^>]*name="l_qty\[\]"[^>]*>/) || [''])[0], unit = (b.match(/<input[^>]*name="l_unit\[\]"[^>]*>/) || [''])[0];
+    const line = rows === 1 && desc === 'Grand format' && /Largeur \(cm\) : 300/.test(sub) && /Support \/ matière : Bâche 510 g/.test(sub) && /Usage : Extérieur/.test(sub) && /value="1"/.test(qty) && /value="0"/.test(unit) && /Ligne préparée à partir de la demande du client/.test(b);
+    const touch = /inputmode="numeric"/.test(qty) && /inputmode="numeric"/.test(unit) && /data-label="Quantité"/.test(b) && /data-label="Prix unitaire"/.test(b);
+    const js = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8'); const round = /id="qlines" data-step="10"/.test(b) && /getAttribute\('data-step'\)/.test(js);
+    const confirmSend = /data-confirm-send="[^"]*ad1@t\.local/.test(b) && /\[data-confirm-send\]/.test(js) && /confirm\(/.test(js);
+    const csp = !/\son[a-z]+="/i.test(b) && !/<style[\s>]/i.test(b);
+    return { pass: pg.status === 200 && line && touch && round && confirmSend && csp, note: `http=${pg.status} lignes=${rows} désignation=${desc} détails=« ${sub.slice(0, 80)} » doigt=${touch} arrondi=${round} confirmation=${confirmSend} csp=${csp}` };
+  });
+  await t('AD-02', 'devis transformé en commande : lignes et marge en lecture seule (plus d\'ajout ni de retrait) ; un nouvel enregistrement ne change ni les lignes, ni la marge, ni le total (les notes, oui) ; « Renvoyer au client » garde le statut « transformé »', async () => {
+    fh('allon'); sh('resetlimits'); const su = await S('super'); const q = await quote(new Client(), { email: 'ad2@t.local' }); const id = sh('qid', q.ref); const from = { from: '/admin/devis/' + id };
+    await su.post('/admin/devis/' + id, { 'l_desc[]': 'Bâche imprimée', 'l_sub[]': '300 × 200 cm', 'l_qty[]': 2, 'l_unit[]': 15000, margin_pct: 0, valid_until: '' }, from); const t0 = +JSON.parse(sh('quote', q.ref)).total;
+    await su.post('/admin/devis/' + id + '/convertir', { shipping: 0, payment: 'cod', delivery_method: 'pickup' }, from); const st0 = JSON.parse(sh('quote', q.ref));
+    const b = (await su.r('GET', '/admin/devis/' + id)).body;
+    const ui = /name="l_desc\[\]"[^>]*readonly/.test(b) && /name="l_qty\[\]"[^>]*readonly/.test(b) && /name="l_unit\[\]"[^>]*readonly/.test(b) && /name="margin_pct"[^>]*readonly/.test(b) && !/id="addline"/.test(b) && !/data-rm/.test(b) && /déjà transformé en commande/.test(b) && /Renvoyer au client/.test(b);
+    await su.post('/admin/devis/' + id, { 'l_desc[]': 'Autre chose', 'l_sub[]': '', 'l_qty[]': 50, 'l_unit[]': 99999, margin_pct: 50, valid_until: '', admin_notes: 'note AD-02' }, from);
+    const st1 = JSON.parse(sh('quote', q.ref)); const lines = sh('getcol', 'quotes', `id=${id}`, 'qlines'), marge = sh('getcol', 'quotes', `id=${id}`, 'margin_pct'), notes = sh('getcol', 'quotes', `id=${id}`, 'admin_notes');
+    await su.post('/admin/devis/' + id + '/envoyer', { admin_notes: 'note AD-02', valid_until: '' }, from); const st2 = JSON.parse(sh('quote', q.ref));
+    const kept = +st1.total === t0 && /Bâche imprimée/.test(lines) && !/Autre chose/.test(lines) && marge === '0' && notes === 'note AD-02';
+    return { pass: t0 === 30000 && st0.status === 'converted' && +st0.order_id > 0 && ui && kept && st2.status === 'converted' && +st2.total === t0 && !!st2.valid_until, note: `total=${t0}→${st1.total}→${st2.total} statut=${st0.status}→${st2.status} verrouillé=${ui} conservé=${kept}` };
+  });
+  await t('AD-03', 'statuts personnalisés lisibles partout (tableau de bord, liste, fiche commande) même quand le module « statuts configurables » est coupé ; un statut inconnu s\'affiche en clair ; le bouton « Imprimer » de la fiche marche (plus d\'attribut bloqué par la politique de sécurité)', async () => {
+    fh('allon'); sh('resetlimits'); const su = await S('super'); await su.reauth();
+    await su.post('/admin/statuts', { new_label: 'Contrôle qualité AD', new_tone: 'warn', new_sort: 66 }, { from: '/admin/statuts' }); const key = sh('getcol', 'order_statuses', "label='Contrôle qualité AD'", 'skey');
+    const o1 = await order(new Client(), { email: 'ad3a@t.local' }), o2 = await order(new Client(), { email: 'ad3b@t.local' }); const id1 = sh('oid', o1.ref), id2 = sh('oid', o2.ref);
+    sh('setcol', 'orders', `id=${id1}`, 'status', key); sh('setcol', 'orders', `id=${id2}`, 'status', 'c_ancien-statut');
+    onlyOff('tracking.statuses'); const dash = (await su.r('GET', '/admin')).body, list = (await su.r('GET', '/admin/commandes')).body, p1 = (await su.r('GET', '/admin/commandes/' + id1)).body, p2 = (await su.r('GET', '/admin/commandes/' + id2)).body; fh('allon');
+    const shown = [dash, list, p1].map(x => txt(x).includes('Contrôle qualité AD') && !txt(x).includes(key)); const unknown = txt(p2).includes('Ancien statut') && !txt(p2).includes('c_ancien-statut');
+    const print = /<button type="button"[^>]*data-print[^>]*>/.test(p1) && !/\son[a-z]+="/i.test(p1) && /\[data-print\]/.test(fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8'));
+    return { pass: /^c_/.test(key) && shown.every(Boolean) && unknown && print, note: `clé=${key} tableau-de-bord/liste/fiche=${shown.join('/')} inconnu=${unknown} imprimer=${print}` };
+  });
+  await t('AD-04', 'nouveau gabarit : barre du haut, menu (tiroir sur téléphone), onglets du bas, feuille de style dédiée ; la rubrique ouverte est signalée ; pastille du nombre de nouvelles demandes ; page de connexion au même style ; chaque page du menu s\'ouvre (200) sans attribut bloqué par la politique de sécurité', async () => {
+    fh('allon'); sh('resetlimits'); await quote(new Client(), { email: 'ad4@t.local' }); const su = await S('super'); await su.reauth();
+    const d = await su.r('GET', '/admin/devis'); const b = d.body; const nNew = +sh('count', 'quotes', "status='new'");
+    const shell = /<header class="adm-bar"/.test(b) && /<aside id="adm-nav"/.test(b) && /<nav class="adm-tabs"/.test(b) && /data-nav-open/.test(b) && /data-nav-close/.test(b) && /href="\/assets\/css\/admin\.css/.test(b) && /src="\/assets\/js\/admin\.js/.test(b);
+    const cur = /^<a href="\/admin\/devis" class="on" aria-current="page">/.test(navLink(b, '/admin/devis')) && !/aria-current/.test(navLink(b, '/admin/commandes'));
+    const pill = nNew > 0 && new RegExp('<span class="pill"[^>]*>' + (nNew > 99 ? '99\\+' : nNew) + '</span></a>$').test(navLink(b, '/admin/devis'));
+    const login = (await new Client().r('GET', '/admin/connexion')).body; const auth = /<body class="adm-auth"/.test(login) && /css\/admin\.css/.test(login);
+    const links = [...new Set([...b.slice(b.indexOf('<aside id="adm-nav"'), b.indexOf('</aside>')).matchAll(/<a href="(\/admin[^"#?]*)"/g)].map(m => m[1]))]; const bad = [];
+    for (const u of links) { const r = await su.r('GET', u); if (r.status !== 200 || /\son[a-z]+="/i.test(r.body) || /<style[\s>]/i.test(r.body) || !/<header class="adm-bar"/.test(r.body)) bad.push(u + ':' + r.status); }
+    return { pass: d.status === 200 && shell && cur && pill && auth && links.length >= 20 && bad.length === 0, note: `gabarit=${shell} rubrique=${cur} pastille=${pill} (${nNew}) connexion=${auth} pages=${links.length} problèmes=${bad.join(',') || 'aucun'}` };
+  });
+  await t('AD-05', 'tableau de bord : chaque chiffre clé mène à la bonne liste (paiements à vérifier → commandes filtrées, devis, messages, clients, encaissé) ; « Paiements à vérifier » mis en avant quand il y en a ; libellés clairs ; le filtre de la liste des commandes par paiement fonctionne', async () => {
+    fh('allon'); sh('resetlimits'); const su = await S('super'); const a = await order(new Client(), { email: 'ad5a@t.local' }), c = await order(new Client(), { email: 'ad5b@t.local' }); sh('setcol', 'orders', `id=${sh('oid', a.ref)}`, 'payment_status', 'declared');
+    const b = (await su.r('GET', '/admin')).body; const go = (href, label) => new RegExp('<a class="stat[^"]*" href="' + href.replace(/[?]/g, '\\?') + '"><small>' + label + '</small>').test(b);
+    const links = go('/admin/commandes?pay=declared', 'Paiements à vérifier') && go('/admin/devis', 'Demandes de devis à traiter') && go('/admin/messages', 'Messages non lus') && go('/admin/clients', 'Nouveaux clients \\(30 j\\)') && go('/admin/commandes?pay=paid', 'Encaissé ce mois-ci') && go('/admin/commandes?pay=paid', 'Encaissé depuis le début');
+    const hot = /<a class="stat hot" href="\/admin\/commandes\?pay=declared">/.test(b);
+    const f = (await su.r('GET', '/admin/commandes?pay=declared')).body; const filt = f.includes(a.ref) && !f.includes(c.ref);
+    return { pass: links && hot && filt, note: `liens=${links} mis-en-avant=${hot} filtre=${filt}` };
+  });
   fh('setfeatures', '{}');
 };

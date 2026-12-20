@@ -1,10 +1,11 @@
-/* Symo Print — administration : constructeurs de tarifs / options / délais, lignes de devis. */
+/* Symo Print — administration : menu téléphone, tableaux en cartes, constructeurs de tarifs / options / délais, lignes de devis. */
 (function () {
   'use strict';
   var d = document, $ = function (s, r) { return (r || d).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || d).querySelectorAll(s)); };
   function el(tag, attrs, html) { var e = d.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); if (html) e.innerHTML = html; return e; }
   function inp(val, ph, type, step) { var i = el('input', { type: type || 'text', placeholder: ph || '' }); i.value = val == null ? '' : val; if (step) i.step = step; return i; }
   function sel(opts, val) { var s = el('select'); Object.keys(opts).forEach(function (k) { var o = el('option', { value: k }); o.textContent = opts[k]; if (k === String(val)) o.selected = true; s.appendChild(o); }); return s; }
+  function cell(node, text) { var l = el('label', { 'class': 'cf' }), s = el('span', { 'class': 'cf-l' }); s.textContent = text; l.appendChild(s); l.appendChild(node); return l; }
   function xbtn(fn) { var b = el('button', { type: 'button', 'class': 'xbtn', 'aria-label': 'Retirer' }, '×'); b.addEventListener('click', fn); return b; }
 
   // cases « tout sélectionner », confirmations, bascule du mode de calcul
@@ -26,10 +27,11 @@
     function renderDelays() {
       host.innerHTML = ''; data.forEach(function (x, i) {
         var r = el('div', { 'class': 'ch-row' }); r.style.gridTemplateColumns = '1.4fr 1fr 90px 90px 110px 40px'; x.days = x.days || [3, 5];
-        var lab = inp(x.label, 'Libellé'), key = inp(x.key, 'clé (auto)'), d1 = inp(x.days[0], 'min', 'number'), d2 = inp(x.days[1], 'max', 'number'), pc = inp(x.percent || 0, '% majoration', 'number', '1');
+        var lab = inp(x.label, 'Libellé'), key = inp(x.key, 'clé (auto)'), d1 = inp(x.days[0], 'Jours min', 'number'), d2 = inp(x.days[1], 'Jours max', 'number'), pc = inp(x.percent || 0, '% majoration', 'number', '1');
         lab.addEventListener('input', function () { x.label = lab.value; if (!x.key || x.key === x._auto) { x._auto = lab.value.toLowerCase().replace(/[^a-z0-9]+/g, '-'); x.key = x._auto; key.value = x.key; } save(); }); key.addEventListener('input', function () { x.key = key.value; save(); });
         d1.addEventListener('input', function () { x.days[0] = +d1.value; save(); }); d2.addEventListener('input', function () { x.days[1] = +d2.value; save(); }); pc.addEventListener('input', function () { x.percent = +pc.value; save(); });
-        [lab, key, d1, d2, pc].forEach(function (n) { r.appendChild(n); }); r.appendChild(xbtn(function () { data.splice(i, 1); renderDelays(); save(); })); host.appendChild(r); });
+        [[lab, 'Libellé du délai'], [key, 'Clé'], [d1, 'Jours minimum'], [d2, 'Jours maximum'], [pc, 'Majoration en %']].forEach(function (p) { p[0].setAttribute('aria-label', p[1]); p[0].title = p[1]; });
+        [[lab, 'Libellé'], [key, 'Clé'], [d1, 'Jours min.'], [d2, 'Jours max.'], [pc, 'Majoration %']].forEach(function (p) { r.appendChild(cell(p[0], p[1])); }); r.appendChild(xbtn(function () { data.splice(i, 1); renderDelays(); save(); })); host.appendChild(r); });
       var h = el('div', { 'class': 'muted' }, 'Colonnes : libellé · clé · jours min · jours max · majoration %'); host.insertBefore(h, host.firstChild);
       var add = el('button', { type: 'button', 'class': 'btn btn-g btn-sm' }, '+ Ajouter un délai'); add.addEventListener('click', function () { data.push({ key: 'delai-' + (data.length + 1), label: 'Nouveau délai', days: [2, 3], percent: 0 }); renderDelays(); save(); }); host.appendChild(add);
     }
@@ -42,17 +44,19 @@
         lab.addEventListener('input', function () { g.label = lab.value; if (!g.key || g._auto === g.key) { g._auto = lab.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); g.key = g._auto; key.value = g.key; } save(); }); key.addEventListener('input', function () { g.key = key.value; save(); });
         type.addEventListener('change', function () { g.type = type.value; save(); }); req.firstChild.addEventListener('change', function () { g.required = req.firstChild.checked; save(); });
         si.addEventListener('input', function () { try { g.show_if = si.value.trim() ? JSON.parse(si.value) : null; si.style.borderColor = ''; } catch (e) { si.style.borderColor = 'var(--bad)'; } save(); });
+        [[lab, 'Question posée au client'], [key, 'Clé (identifiant)'], [type, 'Type de choix'], [si, 'Afficher si (JSON)']].forEach(function (p) { p[0].setAttribute('aria-label', p[1]); p[0].title = p[1]; });
         [lab, key, type, req, si].forEach(function (n) { h.appendChild(n); });
         var up = el('button', { type: 'button', 'class': 'btn btn-g btn-sm' }, '↑'), dn = el('button', { type: 'button', 'class': 'btn btn-g btn-sm' }, '↓'), rm = el('button', { type: 'button', 'class': 'btn btn-d btn-sm' }, 'Supprimer le groupe');
         up.addEventListener('click', function () { if (gi > 0) { data.splice(gi - 1, 0, data.splice(gi, 1)[0]); renderGroups(); save(); } }); dn.addEventListener('click', function () { if (gi < data.length - 1) { data.splice(gi + 1, 0, data.splice(gi, 1)[0]); renderGroups(); save(); } }); rm.addEventListener('click', function () { if (confirm('Supprimer ce groupe d\'options ?')) { data.splice(gi, 1); renderGroups(); save(); } });
         h.appendChild(up); h.appendChild(dn); h.appendChild(rm); box.appendChild(h);
         var hd = el('div', { 'class': 'ch-row muted' }); hd.style.fontSize = '12px'; hd.innerHTML = '<span>Choix</span><span>Clé · description</span><span>Impact prix</span><span>Valeur</span><span>Badge</span><span>Défaut</span>'; box.appendChild(hd);
         g.choices.forEach(function (c, ci) {
-          c.price = c.price || { mode: 'fixed', value: 0 }; var r = el('div', { 'class': 'ch-row' }), cl = inp(c.label, 'Libellé du choix'), ck = inp(c.key, 'clé'), mode = sel({ fixed: 'Fixe (par commande)', per_unit: 'Par unité', percent: '% du prix de base', per_m2: 'Par m²' }, c.price.mode), val = inp(c.price.value, '0', 'number', 'any'), bd = inp(c.badge || '', 'Badge'), df = el('label', { 'class': 'chk' }, '<input type="radio" name="def' + gi + '"> <span></span>');
+          c.price = c.price || { mode: 'fixed', value: 0 }; var r = el('div', { 'class': 'ch-row' }), cl = inp(c.label, 'Libellé du choix'), ck = inp(c.key, 'clé'), mode = sel({ fixed: 'Fixe (par commande)', per_unit: 'Par unité', percent: '% du prix de base', per_m2: 'Par m²' }, c.price.mode), val = inp(c.price.value, 'Montant', 'number', 'any'), bd = inp(c.badge || '', 'Badge'), df = el('label', { 'class': 'chk' }, '<input type="radio" name="def' + gi + '"> <span class="ch-l">Choix par défaut</span>');
           df.firstChild.checked = g.default === c.key; cl.addEventListener('input', function () { c.label = cl.value; if (!c.key || c._auto === c.key) { c._auto = cl.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); c.key = c._auto; ck.value = c.key; } save(); });
           ck.addEventListener('input', function () { c.key = ck.value; save(); }); mode.addEventListener('change', function () { c.price.mode = mode.value; save(); }); val.addEventListener('input', function () { c.price.value = +val.value; save(); }); bd.addEventListener('input', function () { c.badge = bd.value; save(); });
           df.firstChild.addEventListener('change', function () { g.default = c.key; save(); });
-          [cl, ck, mode, val, bd, df].forEach(function (n) { r.appendChild(n); }); var x = xbtn(function () { g.choices.splice(ci, 1); renderGroups(); save(); }); r.appendChild(x); r.style.gridTemplateColumns = '1.3fr 1fr 150px 100px 100px 70px 34px'; box.appendChild(r);
+          [[cl, 'Libellé du choix'], [ck, 'Clé'], [mode, 'Impact sur le prix'], [val, 'Valeur de l\'impact'], [bd, 'Badge']].forEach(function (p) { p[0].setAttribute('aria-label', p[1]); p[0].title = p[1]; }); df.firstChild.setAttribute('aria-label', 'Choix par défaut');
+          [[cl, 'Choix'], [ck, 'Clé'], [mode, 'Impact prix'], [val, 'Valeur'], [bd, 'Badge']].forEach(function (p) { r.appendChild(cell(p[0], p[1])); }); r.appendChild(df); var x = xbtn(function () { g.choices.splice(ci, 1); renderGroups(); save(); }); r.appendChild(x); r.style.gridTemplateColumns = '1.3fr 1fr 150px 100px 100px 70px 34px'; box.appendChild(r);
         });
         var addc = el('button', { type: 'button', 'class': 'btn btn-g btn-sm' }, '+ Ajouter un choix'); addc.addEventListener('click', function () { g.choices.push({ key: '', label: '', price: { mode: 'fixed', value: 0 } }); renderGroups(); save(); }); box.appendChild(addc); host.appendChild(box);
       });
@@ -63,13 +67,61 @@
   }
   $$('[data-builder]').forEach(Builder);
 
-  // ----- lignes de devis
-  var tb = $('#qlines tbody'); if (tb) {
-    var fmt = function (n) { return Math.round(n).toLocaleString('fr-FR') + ' FCFA'; };
-    function total() { var m = +($('[name=margin_pct]').value || 0), t = 0; $$('tr', tb).forEach(function (r) { var q = +r.querySelector('[name="l_qty[]"]').value || 0, u = +r.querySelector('[name="l_unit[]"]').value || 0, fu = Math.round(u * (100 + m) / 100 / 5) * 5, lt = q * fu; t += lt; r.querySelector('.l-tot').textContent = fmt(lt); }); $('#qtotal').textContent = fmt(t); }
-    tb.addEventListener('input', total); $('[name=margin_pct]').addEventListener('input', total);
-    tb.addEventListener('click', function (e) { if (e.target.hasAttribute('data-rm')) { e.target.closest('tr').remove(); total(); } });
-    $('#addline').addEventListener('click', function () { var r = el('tr', {}, '<td><input class="inp" name="l_desc[]"></td><td><input class="inp" name="l_sub[]"></td><td><input class="inp" type="number" min="1" name="l_qty[]" value="1"></td><td><input class="inp" type="number" min="0" name="l_unit[]" value="0"></td><td class="right l-tot"></td><td><button type="button" class="xbtn" data-rm>×</button></td>'); tb.appendChild(r); total(); });
+  // ----- lignes de devis : total recalculé en direct (même arrondi que le serveur), une ligne au minimum, cartes lisibles sur téléphone
+  var qt = $('#qlines'), tb = qt && $('tbody', qt); if (tb) {
+    var step = Math.max(1, +qt.getAttribute('data-step') || 5), mg = $('[name=margin_pct]'), locked = !!$('[name="l_desc[]"][readonly]', tb);
+    var cur = qt.getAttribute('data-cur') || 'FCFA', fmt = function (n) { return Math.round(n).toLocaleString('fr-FR') + '\u00a0' + cur; };
+    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    function total() {
+      var m = +(mg && mg.value) || 0, t = 0;
+      $$('tr', tb).forEach(function (r) {
+        var q = +r.querySelector('[name="l_qty[]"]').value || 0, u = +r.querySelector('[name="l_unit[]"]').value || 0, fu = Math.round(u * (100 + m) / 100 / step) * step, lt = q * fu, c = r.querySelector('.l-tot');
+        t += lt; c.textContent = fmt(lt); if (m && u) { var s = el('small', { 'class': 'l-cli' }); s.textContent = 'prix client : ' + fmt(fu) + ' / unité'; c.appendChild(s); }
+      });
+      $('#qtotal').textContent = fmt(t);
+    }
+    function row(desc, sub) {
+      return el('tr', {}, '<td data-label="Désignation"><input class="inp" name="l_desc[]" maxlength="190" placeholder="Ex. Bâche 510 g imprimée" aria-label="Désignation" value="' + esc(desc || '') + '"></td><td data-label="Détails"><textarea class="inp q-sub" name="l_sub[]" rows="1" maxlength="400" placeholder="Format, papier, finitions…" aria-label="Détails">' + esc(sub || '') + '</textarea></td>' +
+        '<td data-label="Quantité"><input class="inp num" type="number" min="1" step="1" inputmode="numeric" name="l_qty[]" value="1" aria-label="Quantité"></td><td data-label="Prix unitaire"><input class="inp num" type="number" min="0" step="1" inputmode="numeric" name="l_unit[]" value="0" aria-label="Prix unitaire en FCFA"></td>' +
+        '<td data-label="Total" class="right l-tot"></td><td class="q-rm"><button type="button" class="xbtn" data-rm aria-label="Retirer cette ligne" title="Retirer cette ligne">×</button></td>');
+    }
+    var fit = function (t) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 3) + 'px'; };   // la case « Détails » s'agrandit avec le texte
+    tb.addEventListener('input', function (e) { if (e.target.matches('textarea')) fit(e.target); total(); }); if (mg) mg.addEventListener('input', total);
+    $$('textarea', tb).forEach(fit); window.addEventListener('resize', function () { $$('textarea', tb).forEach(fit); });
+    if (!locked) {
+      tb.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-rm]'); if (!b) return; var r = b.closest('tr'), filled = $$('input', r).some(function (i) { return i.name !== 'l_qty[]' && i.value.trim() !== '' && i.value !== '0'; });
+        if (filled && !confirm('Retirer cette ligne du devis ?')) return;
+        r.remove(); if (!$('tr', tb)) { var nr = row(); tb.appendChild(nr); $$('textarea', nr).forEach(fit); } total();
+      });
+      var add = $('#addline'); if (add) add.addEventListener('click', function () { var r = row(); tb.appendChild(r); $$('textarea', r).forEach(fit); total(); var f = $('input', r); if (f) f.focus(); });
+    }
     total();
+  }
+
+  // ----- confirmation avant d'envoyer un devis au client (le bouton porte le texte de la question)
+  $$('[data-confirm-send]').forEach(function (b) { b.addEventListener('click', function (e) { var m = b.getAttribute('data-confirm-send') || 'Envoyer ce devis au client ?'; if (!confirm(m)) e.preventDefault(); }); });
+
+  // ----- bouton « Imprimer » (la politique de sécurité interdit onclick="…")
+  $$('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
+
+  // ----- tableaux : chaque case reçoit le titre de sa colonne, pour l'afficher en carte sur téléphone
+  $$('table.tbl').forEach(function (t) {
+    var hs = $$('thead th', t).map(function (h) { return h.textContent.trim(); }); if (!hs.length) return; t.classList.add('tbl-cards');
+    $$('tbody tr', t).forEach(function (r) { var first = true; [].slice.call(r.children).forEach(function (c, i) { if (!c.hasAttribute('data-label')) c.setAttribute('data-label', c.colSpan > 1 ? '' : (hs[i] || '')); if (first && c.getAttribute('data-label') && c.textContent.trim()) { c.classList.add('td-h'); first = false; } }); });
+  });
+
+  // ----- menu de l'administration sur téléphone : tiroir latéral, fermé par le fond, la touche Échap ou un lien
+  var body = d.body, drawer = $('#adm-nav');
+  if (drawer) {
+    var openers = $$('[data-nav-open]'), last = null;
+    var setOpen = function (on) {
+      body.classList.toggle('nav-open', on); openers.forEach(function (o) { o.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+      if (on) { last = d.activeElement; var f = $('.adm-nav-close', drawer) || $('a', drawer); if (f) f.focus(); } else if (last && last.focus) { last.focus(); }
+    };
+    openers.forEach(function (o) { o.addEventListener('click', function () { setOpen(!body.classList.contains('nav-open')); }); });
+    $$('[data-nav-close]').forEach(function (c) { c.addEventListener('click', function () { setOpen(false); }); });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && body.classList.contains('nav-open')) setOpen(false); });
+    var cur = $('a.on', drawer); if (cur && cur.scrollIntoView && drawer.scrollHeight > drawer.clientHeight) { var nv = $('.adm-nav-links', drawer) || drawer; nv.scrollTop = Math.max(0, cur.offsetTop - nv.clientHeight / 2); }
   }
 })();
