@@ -412,5 +412,15 @@ module.exports = async function (X) {
     const f = (await su.r('GET', '/admin/commandes?pay=declared')).body; const filt = f.includes(a.ref) && !f.includes(c.ref);
     return { pass: links && hot && filt, note: `liens=${links} mis-en-avant=${hot} filtre=${filt}` };
   });
+  await t('AD-06', 'ligne avec un prix mais sans désignation : jamais perdue en silence — le serveur prévient clairement, les lignes complètes sont gardées ; le champ « Désignation » ne montre plus un exemple qui ressemble à une valeur remplie', async () => {
+    fh('allon'); sh('resetlimits'); const su = await S('super'); const q = await quote(new Client(), { email: 'ad6@t.local' }); const id = sh('qid', q.ref); const from = { from: '/admin/devis/' + id };
+    await su.post('/admin/devis/' + id, { 'l_desc[0]': 'Bâche imprimée', 'l_sub[0]': '', 'l_qty[0]': 1, 'l_unit[0]': 1000, 'l_desc[1]': '', 'l_sub[1]': '', 'l_qty[1]': 2, 'l_unit[1]': 5000, margin_pct: 0, valid_until: '' }, from);
+    const b = (await su.r('GET', '/admin/devis/' + id)).body; const st = JSON.parse(sh('quote', q.ref)); const lines = JSON.parse(sh('getcol', 'quotes', `id=${id}`, 'qlines') || '[]');
+    const warned = /role="alert">1 ligne avec un prix ou des détails mais sans désignation n&#039;a pas été enregistrée/.test(b);
+    const kept = lines.length === 1 && lines[0].desc === 'Bâche imprimée' && +st.total === 1000;
+    const ph = /name="l_desc\[\]"[^>]*placeholder="À écrire : ex\. bâche 510 g"/.test(b) && !/placeholder="Ex\. Bâche 510 g imprimée"/.test(b);
+    const js = fs.readFileSync(path.join(ROOT, 'assets/js/admin.js'), 'utf8'); const guard = /setCustomValidity\('Écrivez la désignation/.test(js) && /reportValidity\(\)/.test(js);
+    return { pass: warned && kept && ph && guard, note: `prévenu=${warned} gardé=${kept} (${lines.length} ligne, total ${st.total}) exemple=${ph} garde-fou-navigateur=${guard}` };
+  });
   fh('setfeatures', '{}');
 };

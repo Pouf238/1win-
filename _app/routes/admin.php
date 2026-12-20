@@ -176,10 +176,11 @@ function save_quote(array $q): array {
     if (!empty($q['order_id'])) {   // déjà transformé en commande : les lignes et la marge restent celles de la commande, seules la validité et les notes changent
         DB::upd('quotes', (int) $q['id'], ['valid_until' => $vu, 'admin_notes' => mb_substr(post('admin_notes'), 0, 5000), 'updated_at' => now()]); return DB::find('quotes', (int) $q['id']);
     }
-    $lines = []; $d = (array) ($_POST['l_desc'] ?? []);
-    foreach ($d as $i => $desc) { if (trim($desc) === '') continue; $lines[] = ['desc' => mb_substr(trim($desc), 0, 190), 'sub' => mb_substr(trim($_POST['l_sub'][$i] ?? ''), 0, 400), 'qty' => max(1, (int) ($_POST['l_qty'][$i] ?? 1)), 'unit' => max(0, (int) ($_POST['l_unit'][$i] ?? 0))]; }
+    $lines = []; $lost = 0; $d = (array) ($_POST['l_desc'] ?? []);
+    foreach ($d as $i => $desc) { if (trim((string) $desc) === '') { if ((int) ($_POST['l_unit'][$i] ?? 0) > 0 || trim((string) ($_POST['l_sub'][$i] ?? '')) !== '') $lost++; continue; } $lines[] = ['desc' => mb_substr(trim($desc), 0, 190), 'sub' => mb_substr(trim($_POST['l_sub'][$i] ?? ''), 0, 400), 'qty' => max(1, (int) ($_POST['l_qty'][$i] ?? 1)), 'unit' => max(0, (int) ($_POST['l_unit'][$i] ?? 0))]; }
     $m = max(-50, min(300, (int) post('margin_pct'))); $tmp = $q; $tmp['margin_pct'] = $m; $tmp['qlines'] = je($lines); $sub = 0; foreach (quote_final_lines($tmp) as $l) $sub += $l['qty'] * $l['unit'];
     DB::upd('quotes', (int) $q['id'], ['qlines' => je($lines), 'margin_pct' => $m, 'subtotal' => $sub, 'total' => $sub, 'valid_until' => $vu, 'admin_notes' => mb_substr(post('admin_notes'), 0, 5000), 'updated_at' => now(), 'status' => in_array($q['status'], ['new'], true) ? 'in_progress' : $q['status']]);
+    if ($lost) flash('error', $lost . ($lost > 1 ? ' lignes avec un prix ou des détails mais sans désignation n\'ont pas été enregistrées' : ' ligne avec un prix ou des détails mais sans désignation n\'a pas été enregistrée') . ' : ajoutez la désignation puis enregistrez de nouveau.');
     return DB::find('quotes', (int) $q['id']);
 }
 route('POST', '/admin/devis/{id}', function ($a) { require_perm('quotes'); $q = DB::find('quotes', (int) $a['id']); if (!$q) abort(404); save_quote($q); flash('ok', 'Devis enregistré.'); redirect('/admin/devis/' . $q['id']); });

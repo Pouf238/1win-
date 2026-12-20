@@ -23,7 +23,19 @@ Statuts : en attente de paiement → paiement confirmé → fichiers reçus → 
 - Facture PDF disponible dès que le paiement est confirmé.
 
 ## Devis
-Ouvrez la demande, saisissez les lignes en FCFA, ajoutez une marge (%), « Enregistrer et envoyer » (PDF par e-mail). Le client accepte en ligne ; « Transformer en commande ».
+1. Ouvrez la demande (la pastille orange du menu compte les nouvelles demandes).
+2. La première ligne est préparée à partir de la demande (produit, quantité, précisions du client). Vérifiez la **désignation** et la **quantité**, puis indiquez le **prix unitaire** en FCFA : le total se calcule en direct, avec le même arrondi que le serveur (Réglages > « Arrondi des prix (FCFA) »).
+3. « Ajouter une ligne » pour une autre prestation ; la croix retire une ligne (le site demande confirmation si elle est remplie).
+4. Marge (%) facultative : elle s'ajoute à chaque prix unitaire ; le prix client par unité s'affiche sous le total de la ligne.
+5. « Enregistrer » garde le brouillon. « Enregistrer et envoyer » demande confirmation (avec l'adresse du client), puis envoie le devis PDF par e-mail ; sans e-mail, le lien est à transmettre par WhatsApp.
+6. Une ligne avec un prix ou des détails mais **sans désignation** n'est jamais enregistrée : le site s'arrête sur le champ à compléter.
+7. Le client accepte en ligne. « Transformer en commande » n'apparaît que si le module « Gestion des commandes » est activé. Un devis transformé est verrouillé (modifiez la commande) ; « Renvoyer au client » renvoie seulement le document.
+
+## Sur téléphone
+- Menu : bouton en haut à gauche (tiroir), fermé par la croix, le fond sombre ou la touche Échap.
+- Raccourcis en bas de l'écran : Accueil, Commandes, Devis, Messages (avec pastilles « à traiter »), et « Menu ».
+- Les tableaux s'affichent en cartes ; les montants se saisissent avec le pavé numérique.
+- Tableau de bord : chaque chiffre clé est un lien vers la liste correspondante (ex. « Paiements à vérifier » ouvre les commandes à vérifier).
 
 ## Équipe
 Réglages > Équipe : rôles **admin** (tout), **manager** (catalogue, commandes, devis, clients, contenu), **staff** (commandes, devis).

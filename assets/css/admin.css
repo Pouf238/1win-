@@ -7,6 +7,10 @@
    Aucune ressource externe (CSP « self ») ; « réduire les animations » coupe tout mouvement.
    ===================================================================================================== */
 @font-face{font-family:"Unbounded";font-style:normal;font-weight:200 900;font-display:swap;src:url(../fonts/unbounded-latin-wght-normal.woff2) format("woff2")}
+/* défilement : instantané dans l'administration (le « doux » du site public ralentit le travail) ; marges pour qu'un champ sélectionné
+   ne passe jamais sous la barre du haut ni sous les barres collantes du bas (enregistrer, onglets) */
+html:has(>body.adm-body){scroll-behavior:auto;scroll-padding-top:20px;scroll-padding-bottom:96px}
+@media (max-width:999px){html:has(>body.adm-body){scroll-padding-top:72px;scroll-padding-bottom:180px}}
 
 /* ------------------------------------------------------------------ 1. jetons */
 body.adm-body,body.adm-auth{

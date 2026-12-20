@@ -68,7 +68,7 @@
   $$('[data-builder]').forEach(Builder);
 
   // ----- lignes de devis : total recalculé en direct (même arrondi que le serveur), une ligne au minimum, cartes lisibles sur téléphone
-  var qt = $('#qlines'), tb = qt && $('tbody', qt); if (tb) {
+  (function () { var qt = $('#qlines'), tb = qt && $('tbody', qt); if (!tb) return;
     var step = Math.max(1, +qt.getAttribute('data-step') || 5), mg = $('[name=margin_pct]'), locked = !!$('[name="l_desc[]"][readonly]', tb);
     var cur = qt.getAttribute('data-cur') || 'FCFA', fmt = function (n) { return Math.round(n).toLocaleString('fr-FR') + '\u00a0' + cur; };
     var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -81,7 +81,7 @@
       $('#qtotal').textContent = fmt(t);
     }
     function row(desc, sub) {
-      return el('tr', {}, '<td data-label="Désignation"><input class="inp" name="l_desc[]" maxlength="190" placeholder="Ex. Bâche 510 g imprimée" aria-label="Désignation" value="' + esc(desc || '') + '"></td><td data-label="Détails"><textarea class="inp q-sub" name="l_sub[]" rows="1" maxlength="400" placeholder="Format, papier, finitions…" aria-label="Détails">' + esc(sub || '') + '</textarea></td>' +
+      return el('tr', {}, '<td data-label="Désignation"><input class="inp" name="l_desc[]" maxlength="190" placeholder="À écrire : ex. bâche 510 g" aria-label="Désignation" value="' + esc(desc || '') + '"></td><td data-label="Détails"><textarea class="inp q-sub" name="l_sub[]" rows="1" maxlength="400" placeholder="Format, papier, finitions…" aria-label="Détails">' + esc(sub || '') + '</textarea></td>' +
         '<td data-label="Quantité"><input class="inp num" type="number" min="1" step="1" inputmode="numeric" name="l_qty[]" value="1" aria-label="Quantité"></td><td data-label="Prix unitaire"><input class="inp num" type="number" min="0" step="1" inputmode="numeric" name="l_unit[]" value="0" aria-label="Prix unitaire en FCFA"></td>' +
         '<td data-label="Total" class="right l-tot"></td><td class="q-rm"><button type="button" class="xbtn" data-rm aria-label="Retirer cette ligne" title="Retirer cette ligne">×</button></td>');
     }
@@ -97,10 +97,26 @@
       var add = $('#addline'); if (add) add.addEventListener('click', function () { var r = row(); tb.appendChild(r); $$('textarea', r).forEach(fit); total(); var f = $('input', r); if (f) f.focus(); });
     }
     total();
-  }
+    // une ligne avec un prix, des détails ou une quantité mais SANS désignation ne serait pas enregistrée par le serveur :
+    // on arrête l'envoi du formulaire sur ce champ, avec un message clair, au lieu de perdre la ligne en silence
+    var form = qt.closest('form'), check = function () {
+      var bad = null;
+      $$('tr', tb).forEach(function (r) {
+        var de = $('[name="l_desc[]"]', r); if (!de || de.readOnly) return; de.setCustomValidity('');
+        var used = (+$('[name="l_unit[]"]', r).value || 0) > 0 || $('[name="l_sub[]"]', r).value.trim() !== '' || (+$('[name="l_qty[]"]', r).value || 1) > 1;
+        if (!bad && used && de.value.trim() === '') { de.setCustomValidity('Écrivez la désignation de cette ligne (ex. « Bâche 510 g imprimée ») : sans elle, la ligne ne peut pas être enregistrée.'); bad = de; }
+      });
+      if (bad) { bad.focus(); bad.reportValidity(); return false; }
+      return true;
+    };
+    tb.addEventListener('input', function (e) { if (e.target.name === 'l_desc[]') e.target.setCustomValidity(''); });
+    if (form) {
+      form.addEventListener('submit', function (e) { if (!check()) e.preventDefault(); });
+      // envoi au client : d'abord la vérification des lignes, puis la question « Envoyer ce devis par e-mail à … ? »
+      $$('[data-confirm-send]', form).forEach(function (b) { b.addEventListener('click', function (e) { if (!check()) { e.preventDefault(); return; } if (!confirm(b.getAttribute('data-confirm-send') || 'Envoyer ce devis au client ?')) e.preventDefault(); }); });
+    }
+  })();
 
-  // ----- confirmation avant d'envoyer un devis au client (le bouton porte le texte de la question)
-  $$('[data-confirm-send]').forEach(function (b) { b.addEventListener('click', function (e) { var m = b.getAttribute('data-confirm-send') || 'Envoyer ce devis au client ?'; if (!confirm(m)) e.preventDefault(); }); });
 
   // ----- bouton « Imprimer » (la politique de sécurité interdit onclick="…")
   $$('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
@@ -112,8 +128,7 @@
   });
 
   // ----- menu de l'administration sur téléphone : tiroir latéral, fermé par le fond, la touche Échap ou un lien
-  var body = d.body, drawer = $('#adm-nav');
-  if (drawer) {
+  (function () { var body = d.body, drawer = $('#adm-nav'); if (!drawer) return;
     var openers = $$('[data-nav-open]'), last = null;
     var setOpen = function (on) {
       body.classList.toggle('nav-open', on); openers.forEach(function (o) { o.setAttribute('aria-expanded', on ? 'true' : 'false'); });
@@ -122,6 +137,6 @@
     openers.forEach(function (o) { o.addEventListener('click', function () { setOpen(!body.classList.contains('nav-open')); }); });
     $$('[data-nav-close]').forEach(function (c) { c.addEventListener('click', function () { setOpen(false); }); });
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && body.classList.contains('nav-open')) setOpen(false); });
-    var cur = $('a.on', drawer); if (cur && cur.scrollIntoView && drawer.scrollHeight > drawer.clientHeight) { var nv = $('.adm-nav-links', drawer) || drawer; nv.scrollTop = Math.max(0, cur.offsetTop - nv.clientHeight / 2); }
-  }
+    var here = $('a.on', drawer); if (here && drawer.scrollHeight > drawer.clientHeight) { var nv = $('.adm-nav-links', drawer) || drawer; nv.scrollTop = Math.max(0, here.offsetTop - nv.clientHeight / 2); }
+  })();
 })();
