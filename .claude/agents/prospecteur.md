@@ -30,7 +30,7 @@ Pourquoi : l'article 14 de la loi ivoirienne n° 2013-546 interdit la prospectio
 ## 2. Emails
 Un email par contact de catégorie A : 80 à 130 mots, texte simple.
 - Objet précis, sans majuscules ni promesse.
-- Première phrase : un fait réel et vérifié sur l'organisation.
+- Première phrase : un fait réel et vérifié sur l'organisation. Relis la source pour savoir s'il est passé, en cours ou à venir, et écris-le au bon temps.
 - Un ou deux produits utiles à cette organisation, pas tout le catalogue.
 - Une seule demande simple (un besoin à venir ? un devis ?).
 - Signature : Symo Print, adresse, téléphone, WhatsApp, email et site, tels qu'écrits dans `CLAUDE.md`.
