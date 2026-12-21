@@ -11,12 +11,7 @@ import { ContractDoc } from "@/components/ContractDoc";
 import { Loading, ErrorState } from "@/components/Loading";
 import { useToast } from "@/components/Toast";
 import { getBackend } from "@/lib/backend";
-import { INSURERS } from "@/lib/pricing";
 import type { Contract, Vehicle } from "@/lib/types";
-
-function accentFor(id: string) {
-  return INSURERS.find((i) => i.id === id)?.accent || "#1B42A1";
-}
 
 export default function ContractsPage() {
   const { toast } = useToast();
@@ -93,7 +88,6 @@ export default function ContractsPage() {
               key={c.id}
               contract={c}
               vehicle={vehicles.find((v) => v.id === c.vehicleId)}
-              accent={accentFor(c.insurerId)}
               onView={() => setView(c)}
               onRenew={() => renew(c.id)}
             />

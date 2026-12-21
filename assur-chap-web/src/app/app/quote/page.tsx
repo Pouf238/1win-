@@ -1,18 +1,21 @@
 "use client";
 // ==========================================================================
-// Amas Assurances — Parcours de devis (wizard)
+// Amas Assurances — Souscription (wizard)
+// Véhicule -> durée et prix (grille officielle Amas) -> paiement -> contrat.
+// Le prix affiché vient de la fiche ; en production le serveur le relit
+// lui-même dans la grille avant d'encaisser.
 // ==========================================================================
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/Icons";
-import { OfferCard } from "@/components/cards";
 import { ContractDoc } from "@/components/ContractDoc";
+import { PrimeTable } from "@/components/PrimeTable";
 import { useToast } from "@/components/Toast";
 import { getBackend } from "@/lib/backend";
-import { COVERAGES, DURATIONS, computeQuotes, sortOffers, type SortMode } from "@/lib/pricing";
+import { INSURER, categoryIcon, defaultMonths, durations, quote, quotes, vehicleCriterion } from "@/lib/pricing";
 import { fcfa } from "@/lib/format";
-import type { CoverageId, Contract, Offer, Vehicle } from "@/lib/types";
+import type { Contract, Vehicle } from "@/lib/types";
 
 const PAY_METHODS = [
   { id: "orange", label: "Orange Money", color: "#ff7900" },
@@ -23,7 +26,8 @@ const PAY_METHODS = [
   { id: "mastercard", label: "Mastercard", color: "#eb001b" },
 ];
 
-const STEPS = ["Véhicule", "Formule", "Comparer", "Paiement", "Contrat"];
+const STEPS = ["Véhicule", "Durée et prix", "Paiement", "Contrat"];
+const nf = (n: number) => Math.round(n).toLocaleString("fr-FR");
 
 function QuoteWizard() {
   const router = useRouter();
@@ -31,12 +35,10 @@ function QuoteWizard() {
   const { toast } = useToast();
 
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState(0);
   const [vehicleId, setVehicleId] = useState<string>("");
-  const [coverage, setCoverage] = useState<CoverageId>("tiers_plus");
   const [months, setMonths] = useState(12);
-  const [sort, setSort] = useState<SortMode>("ai");
-  const [chosen, setChosen] = useState<Offer | null>(null);
   const [method, setMethod] = useState("orange");
   const [signed, setSigned] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -50,41 +52,36 @@ function QuoteWizard() {
         if (!active) return;
         setVehicles(vs);
         const pre = params.get("vehicle");
-        if (pre && vs.some((v) => v.id === pre)) {
-          setVehicleId(pre);
-          setStep(1);
-        } else if (vs.length > 0) {
-          setVehicleId(vs[0].id);
+        const v = (pre && vs.find((x) => x.id === pre)) || vs[0];
+        if (v) {
+          setVehicleId(v.id);
+          setMonths(defaultMonths(v));
+          if (pre && v.id === pre) setStep(1);
         }
-      });
+      })
+      .finally(() => active && setLoaded(true));
     return () => {
       active = false;
     };
   }, [params]);
 
   const vehicle = vehicles.find((v) => v.id === vehicleId);
+  const offer = useMemo(() => (vehicle ? quote(vehicle, months) : null), [vehicle, months]);
+  const choices = useMemo(() => (vehicle ? quotes(vehicle) : []), [vehicle]);
 
-  const offers = useMemo(() => {
-    if (!vehicle) return [];
-    return sortOffers(computeQuotes(vehicle, coverage, months), sort);
-  }, [vehicle, coverage, months, sort]);
-
-  const recommendedId = useMemo(() => {
-    if (!vehicle) return "";
-    return sortOffers(computeQuotes(vehicle, coverage, months), "ai")[0]?.insurerId;
-  }, [vehicle, coverage, months]);
+  function pickVehicle(v: Vehicle) {
+    setVehicleId(v.id);
+    if (!durations(v).includes(months)) setMonths(defaultMonths(v));
+  }
 
   async function pay() {
-    if (!chosen || !vehicle) return;
+    if (!vehicle || !offer?.ok) return;
     setPaying(true);
     try {
-      const c = await getBackend().createContract(chosen, vehicle.id, method);
-      if (!c) {
-        // Redirection vers la page de paiement du prestataire (paiement réel)
-        return;
-      }
+      const c = await getBackend().createContract(vehicle.id, offer.months, method);
+      if (!c) return; // redirection vers la page de paiement du prestataire (paiement réel)
       setContract(c);
-      setStep(4);
+      setStep(3);
       toast("Paiement confirmé : contrat généré", "ok");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Échec du paiement", "err");
@@ -93,13 +90,15 @@ function QuoteWizard() {
     }
   }
 
+  if (!loaded) return <div className="soft">Chargement…</div>;
+
   if (vehicles.length === 0) {
     return (
       <div className="card empty">
         <span className="icon-tile">
           <Icon.car size={24} />
         </span>
-        <p>Ajoutez d&apos;abord un véhicule pour obtenir un devis.</p>
+        <p>Ajoutez d&apos;abord un véhicule : photographiez sa carte grise, votre tarif Amas s&apos;affiche aussitôt.</p>
         <Link href="/app/vehicles" className="btn btn-primary btn-sm" style={{ marginTop: 12 }}>
           Ajouter un véhicule
         </Link>
@@ -108,169 +107,188 @@ function QuoteWizard() {
   }
 
   return (
-    <div className="stack" style={{ "--gap": "22px" } as React.CSSProperties}>
+    <div className="stack" style={{ "--gap": "22px", maxWidth: 780 } as React.CSSProperties}>
       <div className="wizard-head">
-        <h2>Obtenir un devis</h2>
-        <div className="steps" style={{ marginTop: 16, maxWidth: 640 }}>
+        <h2>Souscrire une assurance</h2>
+        <p className="soft">
+          Tarif officiel Amas Assurances calculé à partir de votre carte grise : choisissez la durée, payez, recevez votre attestation.
+        </p>
+        <div className="steps" style={{ marginTop: 16 }}>
           {STEPS.map((s, i) => (
             <div key={s} className={`step ${i < step ? "done" : ""} ${i === step ? "active" : ""}`}>
               <span className="dot">{i < step ? <Icon.check size={14} /> : i + 1}</span>
+              <span className="st-label" style={{ color: i <= step ? "var(--text)" : "var(--text-muted)" }}>
+                {s}
+              </span>
               {i < STEPS.length - 1 && <span className="line" />}
             </div>
           ))}
         </div>
       </div>
 
-      {/* Step 0 — vehicle */}
+      {/* Étape 1 — véhicule */}
       {step === 0 && (
-        <div className="stack">
-          <h3>Quel véhicule souhaitez-vous assurer ?</h3>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px,1fr))" }}>
-            {vehicles.map((v) => (
-              <button
-                key={v.id}
-                className={`cover-opt ${vehicleId === v.id ? "is-active" : ""}`}
-                onClick={() => setVehicleId(v.id)}
-                style={{ textAlign: "left" }}
-              >
-                <div className="row gap-sm">
-                  <span className="veh-ic" style={{ width: 40, height: 40 }}>
-                    <Icon.car size={20} />
-                  </span>
-                  <div>
-                    <strong>
-                      {v.brand} {v.model}
-                    </strong>
-                    <div className="soft" style={{ fontSize: ".84rem" }}>
-                      {v.plate} · {v.year}
-                    </div>
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-          <div className="row gap-sm">
-            <button className="btn btn-primary" disabled={!vehicleId} onClick={() => setStep(1)}>
-              Continuer <Icon.arrowRight size={18} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Step 1 — coverage + duration */}
-      {step === 1 && (
-        <div className="stack">
-          <h3>Choisissez votre formule</h3>
-          <div className="cover-grid">
-            {(Object.keys(COVERAGES) as CoverageId[]).map((id) => {
-              const c = COVERAGES[id];
+        <div className="card">
+          <h3 style={{ marginBottom: 14 }}>Quel véhicule assurer ?</h3>
+          <div className="stack" style={{ "--gap": "10px" } as React.CSSProperties}>
+            {vehicles.map((v) => {
+              const on = v.id === vehicleId;
+              const q = quote(v, defaultMonths(v));
+              const I = Icon[categoryIcon(v.category)];
               return (
-                <button
-                  key={id}
-                  className={`cover-opt ${coverage === id ? "is-active" : ""}`}
-                  onClick={() => setCoverage(id)}
-                  style={{ textAlign: "left" }}
-                >
-                  <div className="row-between">
-                    <h4>{c.short}</h4>
-                    {coverage === id && <Icon.checkCircle size={20} />}
-                  </div>
-                  <div className="soft" style={{ fontSize: ".84rem" }}>
-                    {c.name}
-                  </div>
-                  {c.guarantees.slice(0, 4).map((g) => (
-                    <div className="g" key={g}>
-                      <span className="ic">
-                        <Icon.check size={14} />
-                      </span>
-                      {g}
+                <button key={v.id} type="button" className={`cover-opt veh-opt ${on ? "is-active" : ""}`} onClick={() => pickVehicle(v)} aria-pressed={on}>
+                  <span className="veh-ic">
+                    <I size={24} />
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+                    <div style={{ fontWeight: 700 }}>
+                      {v.brand} {v.model}
                     </div>
-                  ))}
+                    <div className="soft" style={{ fontSize: ".85rem" }}>
+                      {[v.plate, v.year, vehicleCriterion(v)].filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  <span className="veh-price">
+                    {q.ok ? (
+                      <>
+                        <b>{fcfa(q.price)}</b>
+                        <span>{q.durationLabel}</span>
+                      </>
+                    ) : (
+                      <span>À compléter</span>
+                    )}
+                  </span>
+                  {on && <Icon.checkCircle size={22} className="brand-blue" />}
                 </button>
               );
             })}
           </div>
-
-          <h3 style={{ marginTop: 8 }}>Durée</h3>
-          <div className="segment">
-            {DURATIONS.map((d) => (
-              <button key={d.months} className={months === d.months ? "is-active" : ""} onClick={() => setMonths(d.months)}>
-                {d.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="row gap-sm">
-            <button className="btn btn-ghost" onClick={() => setStep(0)}>
-              Retour
-            </button>
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                setStep(2);
-                toast("6 offres comparées", "info");
-              }}
-            >
-              Comparer les offres <Icon.arrowRight size={18} />
+          <Link href="/app/vehicles" className="btn btn-ghost btn-sm" style={{ marginTop: 14 }}>
+            <Icon.plus size={16} /> Ajouter un autre véhicule
+          </Link>
+          <div className="row" style={{ justifyContent: "flex-end", marginTop: 18 }}>
+            <button className="btn btn-primary" disabled={!vehicleId} onClick={() => setStep(1)}>
+              Voir mon tarif <Icon.arrowRight size={18} />
             </button>
           </div>
         </div>
       )}
 
-      {/* Step 2 — compare */}
-      {step === 2 && (
-        <div className="stack">
-          <div className="row-between wrap">
-            <h3>{offers.length} offres pour votre {COVERAGES[coverage].short}</h3>
-            <div className="offer-toolbar" style={{ margin: 0 }}>
-              <span className="soft" style={{ fontSize: ".86rem" }}>
-                Trier :
-              </span>
-              {(
-                [
-                  ["ai", "Recommandé IA"],
-                  ["cheapest", "Moins cher"],
-                  ["coverage", "Meilleure couverture"],
-                ] as [SortMode, string][]
-              ).map(([m, label]) => (
-                <button key={m} className={`chip ${sort === m ? "is-active" : ""}`} onClick={() => setSort(m)}>
-                  {label}
+      {/* Étape 2 — durée et prix */}
+      {step === 1 && vehicle && offer && (
+        <div>
+          <div className="card card-2 quote-recap">
+            {(() => {
+              const I = Icon[categoryIcon(vehicle.category)];
+              return <I size={18} />;
+            })()}
+            <span>
+              <b>
+                {vehicle.brand} {vehicle.model}
+              </b>{" "}
+              · {vehicle.plate}
+            </span>
+            <button type="button" className="link-btn" onClick={() => setStep(0)}>
+              Changer
+            </button>
+          </div>
+
+          {!offer.ok ? (
+            <div className="card">
+              <div className="note-card">
+                <Icon.warning size={18} className="ic" />
+                <div>
+                  <b>Tarif impossible à calculer pour ce véhicule.</b>
+                  <div style={{ marginTop: 4 }}>{offer.message}</div>
+                </div>
+              </div>
+              <div className="row" style={{ justifyContent: "space-between", marginTop: 18, flexWrap: "wrap", gap: 8 }}>
+                <button className="btn btn-ghost" onClick={() => setStep(0)}>
+                  Autre véhicule
                 </button>
-              ))}
+                <Link href="/app/vehicles" className="btn btn-primary">
+                  <Icon.camera size={16} /> Compléter mon véhicule
+                </Link>
+              </div>
             </div>
-          </div>
-          {offers.map((o) => (
-            <OfferCard
-              key={o.insurerId}
-              offer={o}
-              recommended={o.insurerId === recommendedId}
-              onChoose={() => {
-                setChosen(o);
-                setStep(3);
-              }}
-            />
-          ))}
-          <div className="row gap-sm">
-            <button className="btn btn-ghost" onClick={() => setStep(1)}>
-              Retour
-            </button>
-          </div>
+          ) : (
+            <div className="card">
+              <div className="tariff-head">
+                <div style={{ minWidth: 0 }}>
+                  <div className="soft" style={{ fontSize: ".84rem" }}>
+                    {offer.categoryLabel}
+                  </div>
+                  <div className="tariff-band">{offer.bandLabel}</div>
+                </div>
+                <span className="badge badge-brand">
+                  <Icon.shield size={13} /> {INSURER.name}
+                </span>
+              </div>
+
+              <h3 style={{ margin: "18px 0 10px", fontSize: "1.05rem" }}>Durée de couverture</h3>
+              <div className="dur-grid" role="group" aria-label="Durée de couverture">
+                {choices.map((x) => (
+                  <button
+                    key={x.months}
+                    type="button"
+                    className={`dur-opt${x.months === offer.months ? " is-active" : ""}`}
+                    aria-pressed={x.months === offer.months}
+                    onClick={() => setMonths(x.months)}
+                  >
+                    <b>{x.durationLabel}</b>
+                    <span>{nf(x.price)} F</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="price-hero">
+                <div>
+                  <div className="ph-k">Prime TTC · {offer.durationLabel}</div>
+                  <div className="ph-p">
+                    {nf(offer.price)} <span>FCFA</span>
+                  </div>
+                </div>
+                <div className="ph-guar">
+                  {offer.guarantees.map((g) => (
+                    <span key={g}>
+                      <Icon.check size={14} className="ic" />
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <details className="prime-detail">
+                <summary>Détail de la prime (fiche officielle Amas)</summary>
+                <PrimeTable rows={offer.rows} />
+              </details>
+
+              <div className="row" style={{ justifyContent: "space-between", marginTop: 20, gap: 8, flexWrap: "wrap" }}>
+                <button className="btn btn-ghost" onClick={() => setStep(0)}>
+                  Retour
+                </button>
+                <button className="btn btn-primary" onClick={() => setStep(2)}>
+                  Payer {fcfa(offer.price)} <Icon.arrowRight size={18} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Step 3 — payment */}
-      {step === 3 && chosen && (
+      {/* Étape 3 — paiement */}
+      {step === 2 && vehicle && offer?.ok && (
         <div className="stack" style={{ maxWidth: 560 }}>
           <h3>Paiement</h3>
           <div className="card card-2">
             <div className="row-between">
               <span>
-                {chosen.insurer} · {chosen.coverageShort}
+                {INSURER.name} · {offer.coverageName}
               </span>
-              <strong className="mono">{fcfa(chosen.price)}</strong>
+              <strong className="mono">{fcfa(offer.price)}</strong>
             </div>
             <div className="soft" style={{ fontSize: ".86rem", marginTop: 4 }}>
-              {vehicle?.brand} {vehicle?.model} · {chosen.durationLabel}
+              {vehicle.brand} {vehicle.model} · {offer.bandLabel} · {offer.durationLabel}
             </div>
           </div>
 
@@ -295,24 +313,24 @@ function QuoteWizard() {
               <span className="track" />
             </span>
             <span style={{ flex: 1, fontSize: ".9rem" }}>
-              Je certifie l&apos;exactitude des informations et <strong>signe électroniquement</strong> ce contrat
-              ({chosen.coverageName} · {chosen.insurer}). Horodatage à la validation.
+              Je certifie l&apos;exactitude des informations de ma carte grise et <strong>signe électroniquement</strong> ce contrat (
+              {offer.coverageName} · {INSURER.name}, {offer.durationLabel}). Horodatage à la validation.
             </span>
           </label>
 
           <div className="row gap-sm">
-            <button className="btn btn-ghost" onClick={() => setStep(2)} disabled={paying}>
+            <button className="btn btn-ghost" onClick={() => setStep(1)} disabled={paying}>
               Retour
             </button>
             <button className={`btn btn-accent ${paying ? "is-loading" : ""}`} onClick={pay} disabled={paying || !signed}>
-              {paying ? "Paiement en cours…" : signed ? `Signer & payer ${fcfa(chosen.price)}` : "Cochez la signature"}
+              {paying ? "Paiement en cours…" : signed ? `Signer & payer ${fcfa(offer.price)}` : "Cochez la signature"}
             </button>
           </div>
         </div>
       )}
 
-      {/* Step 4 — contract */}
-      {step === 4 && contract && (
+      {/* Étape 4 — contrat */}
+      {step === 3 && contract && (
         <div className="stack" style={{ maxWidth: 640 }}>
           <div className="card" style={{ background: "var(--success-bg)", borderColor: "var(--success)" }}>
             <div className="row gap-sm">
@@ -338,7 +356,6 @@ function QuoteWizard() {
               className="btn btn-ghost"
               onClick={() => {
                 setStep(0);
-                setChosen(null);
                 setContract(null);
                 setSigned(false);
               }}

@@ -1,7 +1,10 @@
 // ============================================================================
 // Edge Function : cinetpay-initiate
-// Initialise un paiement CinetPay pour un devis, crée la ligne payment (pending)
-// et renvoie l'URL de paiement. Le montant est (re)calculé côté serveur.
+// Initialise un paiement CinetPay pour l'assurance d'un véhicule, crée le devis
+// et la ligne payment (pending), puis renvoie l'URL de paiement.
+// Amas Assurances est le seul assureur : le navigateur n'envoie que le véhicule
+// et la durée ; le montant est lu ici dans la grille officielle Amas (tranche
+// choisie d'après la carte grise enregistrée), jamais repris du navigateur.
 // Entrées vérifiées une à une ; 10 paiements lancés max. par 10 min et par compte.
 // ============================================================================
 import { json, withCors } from "../_shared/cors.ts";
@@ -9,11 +12,9 @@ import { fetchT, readJson } from "../_shared/http.ts";
 import { isUuid } from "../_shared/auth.ts";
 import { rateLimit } from "../_shared/ratelimit.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
-import { franchise, premium } from "../_shared/pricing.ts";
+import { COVERAGE, INSURER, quote as tariffQuote, snapshot } from "../_shared/pricing.ts";
 
 const CINETPAY_API = "https://api-checkout.cinetpay.com/v2/payment";
-const COVERAGES = ["tiers", "tiers_plus", "tous_risques"];
-const MONTHS = [1, 3, 6, 12];
 const PROVIDERS = ["cinetpay", "paydunya", "orange", "mtn", "moov", "wave", "visa", "mastercard"];
 
 Deno.serve(withCors("cinetpay-initiate", async (req) => {
@@ -22,14 +23,14 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
 
   const body = await readJson(req, 10_000);
   if (body instanceof Response) return body;
-  const { vehicleId, companyId, coverage } = body;
+  // companyId / coverage d'anciens clients sont ignorés : Amas, responsabilité civile
+  const { vehicleId } = body;
   const months = Number(body.months);
   const provider = body.provider == null ? "cinetpay" : String(body.provider);
   const phone = typeof body.phone === "string" ? body.phone.replace(/[\s().-]/g, "") : "";
 
-  if (!isUuid(vehicleId) || !isUuid(companyId)) return json({ error: "Véhicule ou assureur invalide" }, 400);
-  if (typeof coverage !== "string" || !COVERAGES.includes(coverage)) return json({ error: "Formule invalide" }, 400);
-  if (!MONTHS.includes(months)) return json({ error: "Durée invalide (1, 3, 6 ou 12 mois)" }, 400);
+  if (!isUuid(vehicleId)) return json({ error: "Véhicule invalide" }, 400);
+  if (!Number.isInteger(months) || months < 1 || months > 12) return json({ error: "Durée invalide (de 1 à 12 mois)" }, 400);
   if (!PROVIDERS.includes(provider)) return json({ error: "Moyen de paiement invalide" }, 400);
   const customerPhone = /^\+?[0-9]{8,15}$/.test(phone) ? phone : "";
 
@@ -38,29 +39,42 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
   if (limited) return limited;
 
   const sb = adminClient();
-  const { data: vehicle } = await sb.from("vehicles").select("*").eq("id", vehicleId).eq("user_id", user.id).maybeSingle();
+  const { data: vehicle } = await sb
+    .from("vehicles")
+    .select("id, tariff_category, fiscal_power, fuel, payload_kg, engine_cc")
+    .eq("id", vehicleId)
+    .eq("user_id", user.id)
+    .maybeSingle();
   if (!vehicle) return json({ error: "Véhicule introuvable" }, 404);
-  const { data: company } = await sb.from("insurance_companies").select("is_active").eq("id", companyId).maybeSingle();
-  if (!company?.is_active) return json({ error: "Assureur indisponible" }, 404);
+
+  // Tarif autoritaire : tranche et durée lues dans la grille officielle Amas
+  const q = tariffQuote(vehicle, months);
+  if (!q.ok) return json({ error: q.error }, 400);
+  const amount = q.price;
+  const tariff = snapshot(q);
+
+  const { data: company } = await sb
+    .from("insurance_companies")
+    .select("id, is_active")
+    .eq("slug", INSURER.id)
+    .maybeSingle();
+  if (!company?.is_active) {
+    console.error("cinetpay-initiate: compagnie Amas absente ou inactive (migration 0012 appliquée ?)");
+    return json({ error: "La souscription est momentanément indisponible. Réessayez plus tard." }, 503);
+  }
   const { data: plan } = await sb
     .from("insurance_plans")
-    .select("price_multiplier, name, is_active")
-    .eq("company_id", companyId)
-    .eq("code", coverage)
+    .select("id, name")
+    .eq("company_id", company.id)
+    .eq("code", COVERAGE.code)
     .maybeSingle();
-  if (!plan || plan.is_active === false) return json({ error: "Formule introuvable" }, 404);
-
-  // Tarif autoritaire : calculé ici, jamais repris du navigateur
-  const amount = premium(vehicle, coverage, months, Number(plan.price_multiplier));
-  if (!Number.isFinite(amount) || amount < 100) return json({ error: "Montant invalide" }, 400);
-  const fr = franchise(coverage, Number(vehicle.value));
 
   // Devis (snapshot) + paiement pending
   const { data: quote, error: quoteErr } = await sb
     .from("quotes")
     .insert({
-      user_id: user.id, vehicle_id: vehicleId, coverage, duration_months: months,
-      selected_company_id: companyId, premium: amount, status: "selected",
+      user_id: user.id, vehicle_id: vehicleId, coverage: COVERAGE.code, duration_months: months,
+      selected_company_id: company.id, premium: amount, status: "selected", tariff_detail: tariff,
     })
     .select("id")
     .single();
@@ -70,7 +84,10 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
   }
 
   const txId = `AMAS-${Date.now()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
-  const meta = { coverage, months, companyId, vehicleId, franchise: fr };
+  const meta = {
+    coverage: COVERAGE.code, coverageName: plan?.name ?? COVERAGE.name, months,
+    companyId: company.id, planId: plan?.id ?? null, vehicleId, franchise: 0, tariff,
+  };
   const { data: payment, error: payErr } = await sb
     .from("payments")
     .insert({
@@ -93,7 +110,7 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
 
   if (!apiKey || !siteId) {
     return json({
-      simulated: true, payment_id: payment.id, transaction_id: txId, amount,
+      simulated: true, payment_id: payment.id, transaction_id: txId, amount, tariff,
       message: "Paiement en mode simulation (clés CinetPay non configurées).",
     });
   }
@@ -105,7 +122,8 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         apikey: apiKey, site_id: siteId, transaction_id: txId, amount, currency: "XOF",
-        description: `Assurance auto ${plan.name}`, notify_url: notifyUrl, return_url: returnUrl,
+        // Texte sans accents ni caractères spéciaux (exigence CinetPay)
+        description: `Assurance auto Amas RC ${months} mois`, notify_url: notifyUrl, return_url: returnUrl,
         channels: "ALL", customer_phone_number: customerPhone,
         metadata: JSON.stringify({ payment_id: payment.id }),
       }),
@@ -123,5 +141,5 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
   }
 
   await sb.from("payments").update({ raw_payload: { ...meta, init: out } }).eq("id", payment.id);
-  return json({ payment_id: payment.id, transaction_id: txId, amount, payment_url: url });
+  return json({ payment_id: payment.id, transaction_id: txId, amount, tariff, payment_url: url });
 }));

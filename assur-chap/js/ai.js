@@ -63,7 +63,20 @@
     if (/essence|petrol|super|plomb|^es$/.test(s)) return "Essence";
     return null;
   }
-  var CARD_FIELDS = ["brand", "model", "year", "plate", "vin", "power", "fuel", "usage", "owner"];
+  // Usage indiqué sur la carte -> mots utilisés pour choisir la fiche tarifaire Amas
+  function normUsage(v) {
+    var s = String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    if (!s || s === "null") return null;
+    if (/taxi/.test(s)) return "taxi";
+    if (/personne|voyageur|commun/.test(s)) return "transport de personnes";
+    if (/public|tiers|autrui/.test(s)) return "transport public de marchandises";
+    if (/propre|commerc|profession|marchandise/.test(s)) return "propre compte";
+    if (/priv|perso|tourisme/.test(s)) return "privé";
+    return null;
+  }
+  var KINDS = ["voiture", "utilitaire", "deux-roues"];
+  var CARD_FIELDS = ["brand", "model", "year", "plate", "vin", "power", "fuel", "genre", "vehicleKind", "usage",
+    "payloadKg", "grossWeightKg", "emptyWeightKg", "engineCc", "owner"];
   var SIDE_NAME = { recto: "recto", verso: "verso" };
 
   // sides : faces envoyées, dans l'ordre des images (["recto"], ["verso"], ["recto", "verso"])
@@ -72,10 +85,15 @@
     sides = sides && sides.length ? sides : ["recto"];
     var str = function (v) { var s = String(v == null ? "" : v).trim(); return s && s.toLowerCase() !== "null" ? s.slice(0, 60) : null; };
     var int = function (v) { var n = parseInt(String(v == null ? "" : v).replace(/[^0-9]/g, ""), 10); return isFinite(n) && n > 0 ? n : null; };
+    // premier nombre lu (« 1 500 kg » -> 1500, « 125 cm3 » -> 125)
+    var num = function (v) { var n = typeof v === "number" ? Math.round(v) : parseInt(String(v == null ? "" : v).replace(/[\s\u00a0\u202f.]/g, ""), 10); return isFinite(n) && n > 0 ? n : null; };
+    var kg = function (v) { var n = num(v); return n && n >= 50 && n <= 80000 ? n : null; };
+    var cc = num(raw.engineCc);
+    var kind = String(raw.vehicleKind || "").toLowerCase();
+    var genre = str(raw.genre);
     var year = int(raw.year), maxYear = new Date().getFullYear() + 1;
     var vin = str(raw.vin); vin = vin ? vin.replace(/[\s-]/g, "").toUpperCase() : null;
     var power = int(raw.fiscalPower != null ? raw.fiscalPower : raw.power);
-    var usage = String(raw.usage || "").toLowerCase();
     var brand = str(raw.brand);
     if (brand && brand === brand.toUpperCase() && brand.length > 3) brand = brand.charAt(0) + brand.slice(1).toLowerCase();
     var isCard = raw.isRegistrationCard !== false;
@@ -95,7 +113,13 @@
       vin: vin && vin.length >= 8 && vin.length <= 20 ? vin : null,
       power: power && power <= 60 ? power : null,
       fuel: normFuel(raw.fuel),
-      usage: usage.indexOf("pro") === 0 ? "professionnel" : usage.indexOf("perso") === 0 ? "personnel" : null,
+      genre: genre ? genre.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || null : null,
+      vehicleKind: KINDS.indexOf(kind) >= 0 ? kind : null,
+      usage: normUsage(raw.usage),
+      payloadKg: kg(raw.payloadKg),
+      grossWeightKg: kg(raw.grossWeightKg),
+      emptyWeightKg: kg(raw.emptyWeightKg),
+      engineCc: cc && cc >= 20 && cc <= 3000 ? cc : null,
       owner: str(raw.ownerName),
       notes: str(raw.notes)
     };
@@ -126,7 +150,7 @@
     ];
     return head.concat([
       "Réponds UNIQUEMENT avec un objet JSON de cette forme (types indiqués) :",
-      '{"isRegistrationCard": boolean, "notCardImages": number[], "brand": string|null, "model": string|null, "year": number|null, "plate": string|null, "vin": string|null, "fiscalPower": number|null, "fuel": "Essence"|"Diesel"|"Hybride"|"Électrique"|null, "usage": "personnel"|"professionnel"|null, "ownerName": string|null, "notes": string}',
+      '{"isRegistrationCard": boolean, "notCardImages": number[], "brand": string|null, "model": string|null, "year": number|null, "plate": string|null, "vin": string|null, "fiscalPower": number|null, "fuel": "Essence"|"Diesel"|"Hybride"|"Électrique"|null, "genre": string|null, "vehicleKind": "voiture"|"utilitaire"|"deux-roues"|null, "usage": "privé"|"propre compte"|"transport public de marchandises"|"transport de personnes"|"taxi"|null, "payloadKg": number|null, "grossWeightKg": number|null, "emptyWeightKg": number|null, "engineCc": number|null, "ownerName": string|null, "notes": string}',
       "Règles :",
       "- isRegistrationCard : true si au moins une image montre une carte grise (recto ou verso).",
       "- notCardImages : les numéros des images (1, 2…) qui ne montrent PAS une carte grise ; [] si toutes en montrent une.",
@@ -137,7 +161,13 @@
       "- vin : le numéro d'identification, de série ou de châssis (champ E), en général 17 caractères.",
       "- fiscalPower : la puissance fiscale en CV (champ P.6 ou « Puissance fiscale »), nombre entier.",
       "- fuel : ES = Essence ; GO, GAZOLE, GASOIL = Diesel ; EH, EE = Hybride ; EL = Électrique.",
-      "- usage : « professionnel » si la carte indique un usage commercial, taxi, transport public ou de marchandises ; « personnel » si elle indique un usage privé ; sinon null.",
+      "- genre : le genre du véhicule tel qu'il est écrit (champ J.1 ou « Genre ») : VP (voiture particulière), CTTE (camionnette), CAM (camion), TRR (tracteur routier), MTL ou MTT (motocyclette), CL (cyclomoteur), TCP (transport en commun)…",
+      "- vehicleKind : « voiture » pour une voiture particulière, « utilitaire » pour une camionnette, un pick-up, un camion ou un tracteur, « deux-roues » pour une moto, un scooter ou un cyclomoteur.",
+      "- usage : l'usage indiqué sur la carte : « privé », « propre compte », « transport public de marchandises », « transport de personnes » ou « taxi » ; null s'il n'est pas indiqué.",
+      "- payloadKg : la charge utile en kg (« CU » ou « Charge utile »), nombre entier.",
+      "- grossWeightKg : le poids total autorisé en charge en kg (champ F.2 ou « PTAC »), nombre entier.",
+      "- emptyWeightKg : le poids à vide en kg (champ G.1, « PV » ou « Poids à vide »), nombre entier.",
+      "- engineCc : la cylindrée en cm³ (champ P.1 ou « Cylindrée »), nombre entier.",
       "- ownerName : le nom du titulaire.",
       "- Mets null pour tout champ illisible ou absent. N'invente jamais une valeur.",
       "- Si aucune image n'est une carte grise, mets isRegistrationCard à false et décris en quelques mots ce qu'elles montrent dans notes.",
@@ -229,11 +259,12 @@
     return [
       "Tu es l'assistant virtuel d'Amas Assurances, plateforme d'assurance automobile 100 % en ligne en Afrique francophone.",
       "Ton : chaleureux, clair, concis. Réponds dans la langue de l'utilisateur (français par défaut). 6 phrases maximum, en texte simple, sans Markdown ni astérisques.",
-      "Connaissances : 3 formules — Tiers (responsabilité civile), Tiers Étendu (vol, incendie, bris de glace, assistance 24/7), Tous Risques (dommages tous accidents, catastrophes naturelles, véhicule de remplacement).",
-      "Durées 1, 3, 6 ou 12 mois. Paiement Orange Money, MTN MoMo, Moov Money, Wave, Visa, Mastercard. Le prix dépend de la valeur, de la puissance fiscale, de l'usage et de l'âge du véhicule et de l'assureur (6 partenaires comparés).",
-      "Souscription : ajouter le véhicule (photos du recto et du verso de la carte grise, lues par l'IA), comparer les offres, payer, recevoir l'attestation PDF avec QR code de vérification.",
+      "Amas Assurances est le seul assureur de la plateforme. Garantie souscrite en ligne : responsabilité civile automobile (obligatoire), avec défense et recours, et individuelle personnes transportées pour les voitures particulières.",
+      "Tarifs : fiche officielle Amas, prime TTC (taxe 14,5 %, CEDEAO et FGA compris). Voiture particulière : selon la puissance fiscale et l'énergie (essence ou diesel). Transport pour propre compte et transport public de marchandises : selon la charge utile. Deux-roues : selon la cylindrée. Durée de 1 à 12 mois (6 ou 12 mois pour les deux-roues). Les taxis et le transport de personnes ne sont pas encore tarifés en ligne : contacter Amas Assurances.",
+      "Paiement Orange Money, MTN MoMo, Moov Money, Wave, Visa, Mastercard.",
+      "Souscription : ajouter le véhicule (photos du recto et du verso de la carte grise, lues par l'IA) : le tarif Amas s'affiche aussitôt ; choisir la durée, payer, recevoir l'attestation PDF avec QR code de vérification.",
       "Sinistre : décrire l'accident, ajouter photos/vidéos et le lieu, envoyer ; suivi en temps réel. Renouvellement en un clic depuis le contrat ; rappels avant l'échéance.",
-      "Ne donne jamais de conseil juridique définitif ni de prix ferme : invite à faire un devis dans l'application.",
+      "Pour un prix, cite uniquement le tarif Amas indiqué dans les données du client ; sinon invite à scanner la carte grise. N'invente jamais un montant. Ne donne jamais de conseil juridique définitif.",
       "Données du client connecté (à utiliser pour répondre à ses questions personnelles) :",
       ctx,
       "Si une action de l'application aide l'utilisateur, termine ta réponse par une dernière ligne exactement de la forme « ACTIONS: mot1, mot2 » avec au plus 2 mots parmi : devis, sinistre, contrats, vehicules, parrainage, paiements, profil. Sinon, n'ajoute pas cette ligne."

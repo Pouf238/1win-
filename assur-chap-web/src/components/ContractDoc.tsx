@@ -4,10 +4,12 @@
 // ==========================================================================
 import { useEffect, useState } from "react";
 import { Icon } from "./Icons";
+import { PrimeTable } from "./PrimeTable";
 import { useToast } from "./Toast";
 import { getBackend } from "@/lib/backend";
 import { qrDataUrl } from "@/lib/qr";
 import { fcfa, formatDate } from "@/lib/format";
+import { INSURER, vehicleCriterion } from "@/lib/pricing";
 import type { Contract, Vehicle } from "@/lib/types";
 
 export function ContractDoc({ contract, vehicle }: { contract: Contract; vehicle?: Vehicle }) {
@@ -42,9 +44,9 @@ export function ContractDoc({ contract, vehicle }: { contract: Contract; vehicle
           <img className="doc-logo" src="/logo-white.png" alt="Amas Assurances" width={1214} height={476} />
           <div>
             <span className="badge" style={{ background: "rgba(255,255,255,.2)", color: "#fff" }}>
-              <Icon.shield size={14} /> Contrat d&apos;assurance auto
+              <Icon.shield size={14} /> Attestation d&apos;assurance auto
             </span>
-            <h3 style={{ marginTop: 10 }}>{contract.insurer}</h3>
+            <h3 style={{ marginTop: 10 }}>{contract.coverageName}</h3>
             <div style={{ opacity: 0.85, fontSize: ".9rem" }}>N° {contract.number}</div>
           </div>
         </div>
@@ -52,41 +54,59 @@ export function ContractDoc({ contract, vehicle }: { contract: Contract; vehicle
       <div className="doc-body">
         <div className="doc-grid">
           <div className="di">
-            <div className="k">Formule</div>
+            <div className="k">Assureur</div>
+            <div className="v">{contract.insurer && contract.insurer !== "—" ? contract.insurer : INSURER.name}</div>
+          </div>
+          <div className="di">
+            <div className="k">Garantie</div>
             <div className="v">{contract.coverageName}</div>
           </div>
           <div className="di">
-            <div className="k">Prime</div>
-            <div className="v mono">{fcfa(contract.price)}</div>
-          </div>
-          <div className="di">
             <div className="k">Véhicule</div>
-            <div className="v">{vehicle ? `${vehicle.brand} ${vehicle.model}` : "—"}</div>
+            <div className="v">{vehicle ? `${vehicle.brand} ${vehicle.model}${vehicle.year ? ` (${vehicle.year})` : ""}` : "—"}</div>
           </div>
           <div className="di">
             <div className="k">Immatriculation</div>
             <div className="v">{vehicle?.plate || "—"}</div>
           </div>
           <div className="di">
-            <div className="k">Début</div>
+            <div className="k">Catégorie</div>
+            <div className="v">{contract.tariff ? contract.tariff.categoryLabel : "—"}</div>
+          </div>
+          <div className="di">
+            <div className="k">Tranche tarifaire</div>
+            <div className="v">{contract.tariff ? contract.tariff.bandLabel : vehicle ? vehicleCriterion(vehicle) || "—" : "—"}</div>
+          </div>
+          <div className="di">
+            <div className="k">Prise d&apos;effet</div>
             <div className="v">{formatDate(contract.startDate)}</div>
           </div>
           <div className="di">
             <div className="k">Échéance</div>
             <div className="v">{formatDate(contract.endDate)}</div>
           </div>
-          {contract.franchise != null && (
-            <div className="di">
-              <div className="k">Franchise</div>
-              <div className="v mono">{fcfa(contract.franchise)}</div>
+          <div className="di">
+            <div className="k">Prime payée (TTC)</div>
+            <div className="v mono">
+              {fcfa(contract.price)} · {contract.months} mois
             </div>
-          )}
+          </div>
           <div className="di">
             <div className="k">Statut</div>
             <div className="v">
-              <span className="badge badge-success">
-                <span className="dot" /> Valide
-              </span>
+              {contract.status === "active" ? (
+                <span className="badge badge-success">
+                  <span className="dot" /> Valide
+                </span>
+              ) : contract.status === "expired" ? (
+                <span className="badge badge-danger">
+                  <span className="dot" /> Expiré
+                </span>
+              ) : (
+                <span className="badge">
+                  <span className="dot" /> {contract.status === "pending" ? "En attente" : "Résilié"}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -113,6 +133,13 @@ export function ContractDoc({ contract, vehicle }: { contract: Contract; vehicle
             </div>
           </div>
         </div>
+
+        {contract.tariff?.rows && (
+          <details className="prime-detail">
+            <summary>Détail de la prime · fiche {contract.tariff.categoryLabel}</summary>
+            <PrimeTable rows={contract.tariff.rows} />
+          </details>
+        )}
 
         <div className="row gap-sm wrap" style={{ marginTop: 16 }}>
           <span className="badge badge-success">

@@ -59,7 +59,7 @@
         <ul class="hero-points">
           <li><span class="tick" data-ic="check"></span><span data-i18n="hero.point1">Contrat reçu immédiatement</span></li>
           <li><span class="tick" data-ic="check"></span><span data-i18n="hero.point2">Paiement Mobile Money & carte</span></li>
-          <li><span class="tick" data-ic="check"></span><span data-i18n="hero.point3">Comparez plusieurs assureurs</span></li>
+          <li><span class="tick" data-ic="check"></span><span data-i18n="hero.point3">Tarif officiel Amas, calculé automatiquement</span></li>
         </ul>
       </div>
 
@@ -74,16 +74,16 @@
               <span class="ps-avatar" aria-hidden="true">AT</span>
             </div>
             <div class="policy-card">
-              <div class="pc-row"><span class="pc-pill" data-i18n="mock.cover">Tous risques</span><span class="pc-status"><span class="pc-dot"></span><span data-i18n="mock.active">Actif</span></span></div>
+              <div class="pc-row"><span class="pc-pill" data-i18n="mock.cover">Responsabilité civile</span><span class="pc-status"><span class="pc-dot"></span><span data-i18n="mock.active">Actif</span></span></div>
               <div class="pc-car">Toyota Corolla · 2019</div>
               <div class="pc-plate">AB-4521-CI</div>
-              <div class="pc-row pc-foot"><div><div class="pc-k" data-i18n="mock.insurer">Assureur</div><div class="pc-v">NSIA Assurances</div></div><div class="pc-qr" id="heroQr" aria-hidden="true"></div></div>
+              <div class="pc-row pc-foot"><div><div class="pc-k" data-i18n="mock.insurer">Assureur</div><div class="pc-v">Amas Assurances</div></div><div class="pc-qr" id="heroQr" aria-hidden="true"></div></div>
             </div>
-            <div class="ps-section" data-i18n="mock.offers">Offres comparées</div>
+            <div class="ps-section" data-i18n="mock.tariff">Tarif Amas · 8 CV essence</div>
             <div class="ps-offers">
-              <div class="ps-offer best"><span class="po-logo">N</span><span class="po-name">NSIA</span><span class="po-tag" data-i18n="viz.best">Meilleur prix</span><span class="po-price">37 900</span></div>
-              <div class="ps-offer"><span class="po-logo s">S</span><span class="po-name">SUNU</span><span class="po-price">39 200</span></div>
-              <div class="ps-offer"><span class="po-logo h">S</span><span class="po-name">Saham</span><span class="po-price">41 500</span></div>
+              <div class="ps-offer best"><span class="po-logo">12</span><span class="po-name" data-i18n="dur.12">12 mois</span><span class="po-tag" data-i18n="mock.best">Conseillé</span><span class="po-price" data-amount="vp8:12">115 096</span></div>
+              <div class="ps-offer"><span class="po-logo s">6</span><span class="po-name" data-i18n="dur.6">6 mois</span><span class="po-price" data-amount="vp8:6">63 017</span></div>
+              <div class="ps-offer"><span class="po-logo h">3</span><span class="po-name" data-i18n="dur.3">3 mois</span><span class="po-price" data-amount="vp8:3">33 633</span></div>
             </div>
             <a href="app.html#demo" class="btn btn-primary btn-block ps-cta" data-i18n="mock.pay">Essayer la démo</a>
           </div>
@@ -95,12 +95,12 @@
     </div>
   </section>
 
-  <!-- PARTENAIRES -->
-  <section class="partners" id="partners" aria-labelledby="partnersLbl">
+  <!-- VÉHICULES ASSURÉS -->
+  <section class="partners" id="covered" aria-labelledby="coveredLbl">
     <div class="container partners-inner">
-      <span class="partners-lbl" id="partnersLbl" data-i18n="partners.label">Nos assureurs partenaires</span>
+      <span class="partners-lbl" id="coveredLbl" data-i18n="covered.label">Amas Assurances couvre</span>
       <ul class="partners-list">
-        <li>NSIA</li><li>SUNU</li><li>Saham</li><li>AXA</li><li>Allianz</li><li>Sanlam</li>
+        <li data-i18n="covered.vp">Voitures particulières</li><li data-i18n="covered.tpc">Utilitaires et camions</li><li data-i18n="covered.tpm">Transport de marchandises</li><li data-i18n="covered.moto">Motos et scooters</li>
       </ul>
     </div>
   </section>
@@ -109,7 +109,7 @@
   <section class="stats" aria-label="Amas en chiffres">
     <div class="container stats-grid">
       <div class="stat"><div class="num">3<small> min</small></div><div class="lbl" data-i18n="stats.minutes">Pour souscrire, du devis au contrat</div></div>
-      <div class="stat"><div class="num">6</div><div class="lbl" data-i18n="stats.insurers">Assureurs partenaires</div></div>
+      <div class="stat"><div class="num">12</div><div class="lbl" data-i18n="stats.durations">Durées au choix, de 1 à 12 mois</div></div>
       <div class="stat"><div class="num">4</div><div class="lbl" data-i18n="stats.payments">Opérateurs Mobile Money</div></div>
       <div class="stat"><div class="num">24<small>/7</small></div><div class="lbl" data-i18n="stats.support">Assistance IA</div></div>
     </div>
@@ -148,14 +148,14 @@
         <article class="tile t-compare">
           <div class="tile-text">
             <span class="tile-ic" data-ic="grid"></span>
-            <h3 data-i18n="f2.t">Comparateur</h3>
-            <p data-i18n="f2.d">Comparez instantanément plusieurs assureurs : prix, garanties, franchise.</p>
+            <h3 data-i18n="f2.t">Tarif automatique</h3>
+            <p data-i18n="f2.d">Votre prime TTC est calculée à partir de la carte grise, selon la grille officielle Amas : puissance, charge utile ou cylindrée.</p>
           </div>
-          <div class="viz compare-viz" aria-hidden="true">
-            <div class="cmp best"><span class="cmp-n">NSIA</span><span class="cmp-bar"><i style="width:78%"></i></span><span class="cmp-p">37 900</span></div>
-            <div class="cmp"><span class="cmp-n">SUNU</span><span class="cmp-bar"><i style="width:84%"></i></span><span class="cmp-p">39 200</span></div>
-            <div class="cmp"><span class="cmp-n">Saham</span><span class="cmp-bar"><i style="width:90%"></i></span><span class="cmp-p">41 500</span></div>
-            <div class="cmp"><span class="cmp-n">AXA</span><span class="cmp-bar"><i style="width:97%"></i></span><span class="cmp-p">44 800</span></div>
+          <div class="viz compare-viz tariff-viz" aria-hidden="true">
+            <div class="cmp"><span class="cmp-n" data-i18n="viz.rc">Responsabilité civile</span><span class="cmp-bar"><i data-bar="vp8:12:rc" style="width:64%"></i></span><span class="cmp-p" data-amount="vp8:12:rc">73 415</span></div>
+            <div class="cmp"><span class="cmp-n" data-i18n="viz.dr">Défense et recours, IPT</span><span class="cmp-bar"><i data-bar="vp8:12:dr+ipt" style="width:17%"></i></span><span class="cmp-p" data-amount="vp8:12:dr+ipt">19 950</span></div>
+            <div class="cmp"><span class="cmp-n" data-i18n="viz.tax">Taxes et accessoires</span><span class="cmp-bar"><i data-bar="vp8:12:acc+taxe+cedeao+fga" style="width:19%"></i></span><span class="cmp-p" data-amount="vp8:12:acc+taxe+cedeao+fga">21 731</span></div>
+            <div class="cmp best"><span class="cmp-n" data-i18n="viz.ttc">Prime TTC · 12 mois</span><span class="cmp-bar"><i style="width:100%"></i></span><span class="cmp-p" data-amount="vp8:12">115 096</span></div>
           </div>
         </article>
 
@@ -196,8 +196,8 @@
             <p data-i18n="f6.d">Posez vos questions, déclarez un sinistre, comprenez vos garanties — en FR & EN.</p>
           </div>
           <div class="viz chat-viz" aria-hidden="true">
-            <p class="bubble b-me" data-i18n="viz.q">Mon pare-brise est fissuré, suis-je couvert ?</p>
-            <p class="bubble b-bot" data-i18n="viz.a">Avec la formule Tous risques, oui. Je vous aide à déclarer le sinistre ?</p>
+            <p class="bubble b-me" data-i18n="viz.q">Combien coûte l'assurance de ma moto 125 cm³ ?</p>
+            <p class="bubble b-bot" data-i18n="viz.a" data-amount="moto125:12">Chez Amas : 34 377 FCFA pour 12 mois, taxes comprises. Je lance le devis ?</p>
           </div>
         </article>
 
@@ -218,7 +218,7 @@
       </div>
       <ol class="lp-steps">
         <li class="lp-step"><span class="lp-step-n">01</span><span class="lp-step-ic" data-ic="camera"></span><h3 data-i18n="step1.t">Ajoutez votre véhicule</h3><p data-i18n="step1.d">Photographiez le recto et le verso de votre carte grise : l'IA pré-remplit tout pour vous.</p></li>
-        <li class="lp-step"><span class="lp-step-n">02</span><span class="lp-step-ic" data-ic="grid"></span><h3 data-i18n="step2.t">Comparez les offres</h3><p data-i18n="step2.d">Plusieurs assureurs, un prix transparent. Choisissez en confiance.</p></li>
+        <li class="lp-step"><span class="lp-step-n">02</span><span class="lp-step-ic" data-ic="grid"></span><h3 data-i18n="step2.t">Votre prix s'affiche</h3><p data-i18n="step2.d">Le tarif officiel Amas est calculé aussitôt, taxes comprises. Choisissez la durée, de 1 à 12 mois.</p></li>
         <li class="lp-step"><span class="lp-step-n">03</span><span class="lp-step-ic" data-ic="wallet"></span><h3 data-i18n="step3.t">Payez en un clic</h3><p data-i18n="step3.d">Orange Money, Wave, MTN, carte… Paiement sécurisé et instantané.</p></li>
         <li class="lp-step"><span class="lp-step-n">04</span><span class="lp-step-ic" data-ic="file"></span><h3 data-i18n="step4.t">Recevez votre contrat</h3><p data-i18n="step4.d">Contrat PDF signé avec QR code, envoyé sur WhatsApp et email.</p></li>
       </ol>
@@ -229,12 +229,13 @@
   <section class="section" id="pricing">
     <div class="container">
       <div class="sec-head">
-        <span class="eyebrow" data-i18n="pricing.eyebrow">Tarifs flexibles</span>
+        <span class="eyebrow" data-i18n="pricing.eyebrow">Tarif officiel Amas</span>
         <h2 data-i18n="pricing.title">Payez seulement la durée qu'il vous faut</h2>
-        <p data-i18n="pricing.sub">1, 3, 6 ou 12 mois. Calcul automatique selon votre véhicule et votre usage.</p>
+        <p data-i18n="pricing.sub">De 1 à 12 mois. Votre prix est calculé automatiquement à partir de votre carte grise, selon la grille officielle Amas.</p>
       </div>
+      <div class="cat-switch" id="catSwitch" role="group" data-i18n-title="pricing.catLabel" aria-label="Catégorie de véhicule"></div>
       <div class="price-grid" id="durationGrid"></div>
-      <p class="price-note" data-i18n="pricing.note">Estimations indicatives · le tarif exact dépend de votre véhicule et de l'assureur choisi.</p>
+      <p class="price-note" data-i18n="pricing.note">Prime TTC (taxes, CEDEAO et FGA compris) de la tranche la moins chère de chaque catégorie. Votre prix exact s'affiche dès l'ajout de votre véhicule.</p>
     </div>
   </section>
 
@@ -244,7 +245,7 @@
       <div class="verify-copy">
         <span class="eyebrow" data-i18n="ver.eyebrow">Attestation vérifiable</span>
         <h2 data-i18n="ver.title">Votre attestation se vérifie en un scan</h2>
-        <p class="soft" data-i18n="ver.sub">Chaque attestation porte un QR code et un code unique. Un agent, un garagiste ou un assureur peut vérifier en ligne que votre contrat est bien actif.</p>
+        <p class="soft" data-i18n="ver.sub">Chaque attestation porte un QR code et un code unique. Les forces de l'ordre, un garagiste ou un expert peuvent vérifier en ligne que votre contrat est bien actif.</p>
         <ul class="check-list">
           <li><span class="tick" data-ic="check"></span><span data-i18n="ver.p1">Code de vérification unique par contrat</span></li>
           <li><span class="tick" data-ic="check"></span><span data-i18n="ver.p2">Vérification publique, sans compte</span></li>
@@ -259,7 +260,7 @@
           <dl class="cert-grid">
             <div><dt data-i18n="viz.holder">Assuré</dt><dd>Awa Traoré</dd></div>
             <div><dt data-i18n="viz.plate">Immatriculation</dt><dd>AB-4521-CI</dd></div>
-            <div><dt data-i18n="viz.cover">Garantie</dt><dd data-i18n="mock.cover">Tous risques</dd></div>
+            <div><dt data-i18n="viz.cover">Garantie</dt><dd data-i18n="mock.cover">Responsabilité civile</dd></div>
             <div><dt data-i18n="viz.until">Valable jusqu'au</dt><dd>12/09/2027</dd></div>
           </dl>
           <div class="cert-foot"><div class="cert-qr" id="verifyQr"></div><div><span class="cert-valid"><span data-ic="checkCircle"></span><span data-i18n="ver.valid">Contrat actif</span></span><p data-i18n="ver.scan">Scannez pour vérifier l'authenticité</p></div></div>
@@ -276,7 +277,8 @@
         <h2 data-i18n="faq.title">Tout savoir avant de vous lancer</h2>
       </div>
       <div class="faq">
-        <details><summary data-i18n="faq.q1">Combien de temps faut-il pour être assuré ?</summary><p data-i18n="faq.a1">Quelques minutes : ajoutez votre véhicule (la carte grise est lue par l'IA), choisissez une offre, payez par Mobile Money ou carte. L'attestation est générée dès la confirmation du paiement.</p></details>
+        <details><summary data-i18n="faq.q1">Combien de temps faut-il pour être assuré ?</summary><p data-i18n="faq.a1">Quelques minutes : ajoutez votre véhicule (la carte grise est lue par l'IA), choisissez la durée, payez par Mobile Money ou carte. L'attestation est générée dès la confirmation du paiement.</p></details>
+        <details><summary data-i18n="faq.q6">Comment est calculé mon tarif ?</summary><p data-i18n="faq.a6">Avec la grille officielle Amas Assurances : la catégorie du véhicule (voiture, utilitaire, transport de marchandises, deux-roues), puis la puissance fiscale et l'énergie, la charge utile ou la cylindrée, et la durée choisie. Le montant affiché est la prime TTC : taxes, CEDEAO et FGA compris.</p></details>
         <details><summary data-i18n="faq.q2">Quels moyens de paiement sont acceptés ?</summary><p data-i18n="faq.a2">Orange Money, MTN Mobile Money, Moov Money, Wave, ainsi que les cartes Visa et Mastercard.</p></details>
         <details><summary data-i18n="faq.q3">Comment prouver que je suis assuré lors d'un contrôle ?</summary><p data-i18n="faq.a3">Présentez votre attestation (PDF ou imprimée). Son QR code permet de vérifier en ligne, en quelques secondes, que votre contrat est actif.</p></details>
         <details><summary data-i18n="faq.q4">Que faire en cas d'accident ?</summary><p data-i18n="faq.a4">Déclarez le sinistre depuis votre espace : photos, lieu, description. L'assistant IA vous guide et vous suivez l'avancement du dossier en temps réel.</p></details>
@@ -322,6 +324,7 @@
 
   <script src="js/i18n.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/tarifs-data.js"></script>
   <script src="js/pricing.js"></script>
   <script src="js/qr.js"></script>
   <script src="js/landing.js"></script>

@@ -7,13 +7,30 @@ import { useEffect, useMemo, useState } from "react";
 import { Icon, type IconName } from "@/components/Icons";
 import { Logo, ThemeToggle, LangToggle, Modal } from "@/components/ui";
 import { useI18n } from "@/i18n/LanguageProvider";
-import { DURATIONS, computeQuotes, sortOffers } from "@/lib/pricing";
+import { CATEGORIES, category, categoryIcon, fromPrice, quote } from "@/lib/pricing";
+import type { TariffCategoryId, TariffRowKey } from "@/lib/tarifs-data";
 import { qrDataUrl } from "@/lib/qr";
 
 /** Numéro fictif des illustrations (aucune donnée réelle). */
 const DEMO_NUMBER = "AMAS-2026-412718";
-/** Véhicule type des tarifs indicatifs : 8 CV, 7,5 M FCFA, usage personnel. */
-const SAMPLE = { power: 8, value: 7500000, usage: "personnel" as const, year: 2019 };
+/** Exemples chiffrés de la page : toujours lus dans la grille Amas (aucun montant saisi à la main). */
+const SAMPLES = {
+  vp8: { category: "vp", power: 8, fuel: "Essence" },
+  moto125: { category: "cyclo", engineCc: 125 },
+};
+function sampleAmount(id: keyof typeof SAMPLES, months: number, parts?: TariffRowKey[]): number | null {
+  const q = quote(SAMPLES[id], months);
+  if (!q.ok) return null;
+  return parts ? parts.reduce((a, k) => a + (q.rows[k] || 0), 0) : q.price;
+}
+/** Durées mises en avant (« à partir de » = tranche la moins chère de la catégorie) */
+const SHOW_MONTHS = [1, 3, 6, 12];
+/** Décomposition de la prime d'une voiture 8 CV essence sur 12 mois */
+const BREAKDOWN: { k: string; parts: TariffRowKey[] }[] = [
+  { k: "viz.rc", parts: ["rc"] },
+  { k: "viz.dr", parts: ["dr", "ipt"] },
+  { k: "viz.tax", parts: ["acc", "taxe", "cedeao", "fga"] },
+];
 
 const MINI_FEATURES: { icon: IconName; t: string; d: string }[] = [
   { icon: "whatsapp", t: "f5.t", d: "f5.d" },
@@ -25,9 +42,6 @@ const STEPS: IconName[] = ["camera", "grid", "wallet", "file"];
 const PAYMENTS: [string, string][] = [
   ["#FF7900", "Orange Money"], ["#FFCB05", "MTN MoMo"], ["#0066B3", "Moov Money"],
   ["#1DC8FF", "Wave"], ["#1A1F71", "Visa"], ["#EB001B", "Mastercard"],
-];
-const COMPARE: [string, number, string][] = [
-  ["NSIA", 78, "37 900"], ["SUNU", 84, "39 200"], ["Saham", 90, "41 500"], ["AXA", 97, "44 800"],
 ];
 
 /** QR code des illustrations, calculé une seule fois côté navigateur. */
@@ -62,14 +76,30 @@ export default function LandingPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const [cat, setCat] = useState<TariffCategoryId>("vp");
+  const nf = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const amount = (id: keyof typeof SAMPLES, months: number, parts?: TariffRowKey[]) => {
+    const v = sampleAmount(id, months, parts);
+    return v == null ? "" : nf.format(v);
+  };
+
+  // Tarif Amas par durée pour la catégorie choisie
   const prices = useMemo(() => {
-    const nf = new Intl.NumberFormat(locale);
-    return DURATIONS.map((d) => {
-      const best = sortOffers(computeQuotes(SAMPLE, "tiers_plus", d.months), "cheapest")[0];
-      const price = Math.round(best ? best.price : 0);
-      return { months: d.months, price: nf.format(price), perMonth: d.months > 1 ? nf.format(Math.round(price / d.months)) : "" };
+    const c = category(cat) ?? CATEGORIES[0];
+    return SHOW_MONTHS.filter((m) => c.months.includes(m)).map((m) => {
+      const price = fromPrice(c, m) ?? 0;
+      return { months: m, price: nf.format(price), perMonth: m > 1 ? nf.format(Math.round(price / m)) : "" };
     });
-  }, [locale]);
+  }, [cat, nf]);
+
+  // Barres de la décomposition de la prime (part de chaque ligne dans la prime TTC)
+  const bars = useMemo(() => {
+    const total = sampleAmount("vp8", 12) || 0;
+    return BREAKDOWN.map((b) => {
+      const v = sampleAmount("vp8", 12, b.parts) ?? 0;
+      return { k: b.k, w: total ? Math.max(4, Math.round((v / total) * 100)) : 0, v: nf.format(v) };
+    });
+  }, [nf]);
 
   return (
     <div className="landing">
@@ -148,13 +178,13 @@ export default function LandingPage() {
                     <div className="pc-row"><span className="pc-pill">{t("mock.cover")}</span><span className="pc-status"><span className="pc-dot" /><span>{t("mock.active")}</span></span></div>
                     <div className="pc-car">Toyota Corolla · 2019</div>
                     <div className="pc-plate">AB-4521-CI</div>
-                    <div className="pc-row pc-foot"><div><div className="pc-k">{t("mock.insurer")}</div><div className="pc-v">NSIA Assurances</div></div><QrImg src={qr} className="pc-qr" /></div>
+                    <div className="pc-row pc-foot"><div><div className="pc-k">{t("mock.insurer")}</div><div className="pc-v">Amas Assurances</div></div><QrImg src={qr} className="pc-qr" /></div>
                   </div>
-                  <div className="ps-section">{t("mock.offers")}</div>
+                  <div className="ps-section">{t("mock.tariff")}</div>
                   <div className="ps-offers">
-                    <div className="ps-offer best"><span className="po-logo">N</span><span className="po-name">NSIA</span><span className="po-tag">{t("viz.best")}</span><span className="po-price">37 900</span></div>
-                    <div className="ps-offer"><span className="po-logo s">S</span><span className="po-name">SUNU</span><span className="po-price">39 200</span></div>
-                    <div className="ps-offer"><span className="po-logo h">S</span><span className="po-name">Saham</span><span className="po-price">41 500</span></div>
+                    <div className="ps-offer best"><span className="po-logo">12</span><span className="po-name">{t("dur.12")}</span><span className="po-tag">{t("mock.best")}</span><span className="po-price">{amount("vp8", 12)}</span></div>
+                    <div className="ps-offer"><span className="po-logo s">6</span><span className="po-name">{t("dur.6")}</span><span className="po-price">{amount("vp8", 6)}</span></div>
+                    <div className="ps-offer"><span className="po-logo h">3</span><span className="po-name">{t("dur.3")}</span><span className="po-price">{amount("vp8", 3)}</span></div>
                   </div>
                   <Link href="/login" className="btn btn-primary btn-block ps-cta">{t("mock.pay")}</Link>
                 </div>
@@ -166,12 +196,12 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Partenaires */}
-        <section className="partners" id="partners" aria-labelledby="partnersLbl">
+        {/* Véhicules couverts par Amas Assurances */}
+        <section className="partners" id="covered" aria-labelledby="coveredLbl">
           <div className="container partners-inner">
-            <span className="partners-lbl" id="partnersLbl">{t("partners.label")}</span>
+            <span className="partners-lbl" id="coveredLbl">{t("covered.label")}</span>
             <ul className="partners-list">
-              {["NSIA", "SUNU", "Saham", "AXA", "Allianz", "Sanlam"].map((n) => <li key={n}>{n}</li>)}
+              {["covered.vp", "covered.tpc", "covered.tpm", "covered.moto"].map((k) => <li key={k}>{t(k)}</li>)}
             </ul>
           </div>
         </section>
@@ -180,7 +210,7 @@ export default function LandingPage() {
         <section className="stats" aria-label="Amas en chiffres">
           <div className="container stats-grid">
             <div className="stat"><div className="num">3<small> min</small></div><div className="lbl">{t("stats.minutes")}</div></div>
-            <div className="stat"><div className="num">6</div><div className="lbl">{t("stats.insurers")}</div></div>
+            <div className="stat"><div className="num">12</div><div className="lbl">{t("stats.durations")}</div></div>
             <div className="stat"><div className="num">4</div><div className="lbl">{t("stats.payments")}</div></div>
             <div className="stat"><div className="num">24<small>/7</small></div><div className="lbl">{t("stats.support")}</div></div>
           </div>
@@ -222,10 +252,11 @@ export default function LandingPage() {
                   <h3>{t("f2.t")}</h3>
                   <p>{t("f2.d")}</p>
                 </div>
-                <div className="viz compare-viz" aria-hidden="true">
-                  {COMPARE.map(([n, w, p], i) => (
-                    <div className={i === 0 ? "cmp best" : "cmp"} key={n}><span className="cmp-n">{n}</span><span className="cmp-bar"><i style={{ width: `${w}%` }} /></span><span className="cmp-p">{p}</span></div>
+                <div className="viz compare-viz tariff-viz" aria-hidden="true">
+                  {bars.map((b) => (
+                    <div className="cmp" key={b.k}><span className="cmp-n">{t(b.k)}</span><span className="cmp-bar"><i style={{ width: `${b.w}%` }} /></span><span className="cmp-p">{b.v}</span></div>
                   ))}
+                  <div className="cmp best"><span className="cmp-n">{t("viz.ttc")}</span><span className="cmp-bar"><i style={{ width: "100%" }} /></span><span className="cmp-p">{amount("vp8", 12)}</span></div>
                 </div>
               </article>
 
@@ -262,7 +293,7 @@ export default function LandingPage() {
                 </div>
                 <div className="viz chat-viz" aria-hidden="true">
                   <p className="bubble b-me">{t("viz.q")}</p>
-                  <p className="bubble b-bot">{t("viz.a")}</p>
+                  <p className="bubble b-bot">{t("viz.a").replace("{x}", amount("moto125", 12))}</p>
                 </div>
               </article>
 
@@ -311,7 +342,18 @@ export default function LandingPage() {
               <h2>{t("pricing.title")}</h2>
               <p>{t("pricing.sub")}</p>
             </div>
-            <div className="price-grid">
+            <div className="cat-switch" role="group" aria-label={t("pricing.catLabel")}>
+              {CATEGORIES.map((c) => {
+                const I = Icon[categoryIcon(c.id)];
+                return (
+                  <button type="button" key={c.id} className="cat-chip" aria-pressed={c.id === cat} onClick={() => setCat(c.id)}>
+                    <I size={16} />
+                    <span>{t(`cat.${c.id}`)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className={prices.length === 2 ? "price-grid is-2" : "price-grid"}>
               {prices.map((p) => {
                 const best = p.months === 12;
                 return (
@@ -378,7 +420,7 @@ export default function LandingPage() {
               <h2>{t("faq.title")}</h2>
             </div>
             <div className="faq">
-              {[1, 2, 3, 4, 5].map((n) => (
+              {[1, 6, 2, 3, 4, 5].map((n) => (
                 <details key={n}><summary>{t(`faq.q${n}`)}</summary><p>{t(`faq.a${n}`)}</p></details>
               ))}
             </div>

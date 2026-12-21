@@ -1,6 +1,8 @@
 // ==========================================================================
 // Amas Assurances — Store : backend simulé (localStorage)
 // Remplaçable par Supabase / PostgreSQL en production via la même interface.
+// Amas Assurances est le seul assureur : chaque contrat est tarifé avec la
+// grille officielle (lib/pricing.ts), jamais avec un montant venu de l'écran.
 // ==========================================================================
 import type {
   AdminStats,
@@ -8,14 +10,18 @@ import type {
   Contract,
   Database,
   Notification,
-  Offer,
   Payment,
+  QuoteResult,
   User,
   Vehicle,
 } from "./types";
 import { addMonths, iso, uid } from "./format";
+import { COVERAGE, INSURER, defaultMonths, quote as tariffQuote, snapshot } from "./pricing";
 
 const KEY = "amas_db_v1";
+const VERSION = 2;
+/** Commission des agents : part de la prime nette (les taxes ne sont pas commissionnées) */
+export const AGENT_COMMISSION_RATE = 0.1;
 
 function contractNumber(): string {
   const y = new Date().getFullYear();
@@ -33,32 +39,30 @@ function token(): string {
   return Math.random().toString(36).slice(2, 10).toUpperCase();
 }
 
-function mkContract(o: {
-  userId: string;
-  vehicleId: string;
-  insurerId: string;
-  insurer: string;
-  coverageId: Contract["coverageId"];
-  coverageName: string;
-  price: number;
-  months: number;
-  start: Date;
-  status?: Contract["status"];
-}): Contract {
+// Champs d'un contrat Amas : assureur, garantie RC, prime TTC de la fiche
+function contractTerms(q: QuoteResult, months: number): Pick<Contract, "insurerId" | "insurer" | "coverageId" | "coverageName" | "price" | "months" | "tariff"> {
+  return {
+    insurerId: INSURER.id,
+    insurer: INSURER.name,
+    coverageId: COVERAGE.id,
+    coverageName: COVERAGE.name,
+    price: q.ok ? q.price : 0,
+    months: q.ok ? q.months : months,
+    tariff: snapshot(q),
+  };
+}
+
+function mkContract(o: { userId: string; vehicle: Vehicle; months: number; start: Date; status?: Contract["status"] }): Contract {
   const start = o.start instanceof Date ? o.start : new Date(o.start);
+  const terms = contractTerms(tariffQuote(o.vehicle, o.months), o.months);
   return {
     id: uid("ct"),
     number: contractNumber(),
     userId: o.userId,
-    vehicleId: o.vehicleId,
-    insurerId: o.insurerId,
-    insurer: o.insurer,
-    coverageId: o.coverageId,
-    coverageName: o.coverageName,
-    price: o.price,
-    months: o.months,
+    vehicleId: o.vehicle.id,
+    ...terms,
     startDate: iso(start),
-    endDate: iso(addMonths(start, o.months)),
+    endDate: iso(addMonths(start, terms.months)),
     status: o.status || "active",
     verifyToken: token(),
     createdAt: iso(start),
@@ -72,61 +76,103 @@ function mkPayment(userId: string, contractId: string, method: string, amount: n
 export function seed(): Database {
   const now = new Date();
   const demoId = "u_demo";
-  const v1 = "v_demo1";
-  const v2 = "v_demo2";
+  const days = (n: number) => new Date(now.getTime() + n * 86400000);
 
   const db: Database = {
+    version: VERSION,
     users: [
       { id: demoId, name: "Awa Traoré", email: "demo@amas-assurances.com", phone: "+225 07 00 00 00", password: "demo", role: "client", referralCode: "AWA2048", createdAt: iso(addMonths(now, -8)) },
       { id: "u_admin", name: "Admin Amas", email: "admin@amas-assurances.com", phone: "+225 05 11 22 33", password: "admin", role: "admin", referralCode: "ADMIN", createdAt: iso(addMonths(now, -14)) },
       { id: "u_agent", name: "Koffi Mensah", email: "agent@amas-assurances.com", phone: "+225 01 44 55 66", password: "agent", role: "agent", referralCode: "KOFFI777", createdAt: iso(addMonths(now, -6)) },
+      // Clients de démonstration parrainés par l'agent (portefeuille de l'espace agent)
+      { id: "u_ref1", name: "Kouamé Yao", email: "kouame@exemple.ci", phone: "", password: token(), role: "client", referralCode: "KOUA4821", referredBy: "KOFFI777", createdAt: iso(days(-60)) },
+      { id: "u_ref2", name: "Fatou Diallo", email: "fatou@exemple.ci", phone: "", password: token(), role: "client", referralCode: "FATO3307", referredBy: "KOFFI777", createdAt: iso(days(-30)) },
     ],
     session: null,
     vehicles: [
-      { id: v1, userId: demoId, brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", vin: "JTDBR32E720123456", power: 8, fuel: "Essence", value: 7500000, usage: "personnel", createdAt: iso(addMonths(now, -8)) },
-      { id: v2, userId: demoId, brand: "Hyundai", model: "Tucson", year: 2021, plate: "CD-7788-CI", vin: "KMHJ381ABMU998877", power: 11, fuel: "Diesel", value: 14500000, usage: "professionnel", createdAt: iso(addMonths(now, -3)) },
+      { id: "v_demo1", userId: demoId, category: "vp", brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", vin: "JTDBR32E720123456", power: 8, fuel: "Essence", createdAt: iso(addMonths(now, -8)) },
+      { id: "v_demo2", userId: demoId, category: "vp", brand: "Hyundai", model: "Tucson", year: 2021, plate: "CD-7788-CI", vin: "KMHJ381ABMU998877", power: 11, fuel: "Diesel", createdAt: iso(addMonths(now, -3)) },
+      { id: "v_ref1", userId: "u_ref1", category: "cyclo", brand: "Haojue", model: "HJ125", year: 2022, plate: "EF-3150-CI", vin: "", engineCc: 125, createdAt: iso(days(-58)) },
+      { id: "v_ref2", userId: "u_ref2", category: "tpc", brand: "Isuzu", model: "D-Max", year: 2020, plate: "GH-9042-CI", vin: "", payloadKg: 2500, createdAt: iso(days(-28)) },
     ],
-    contracts: [
-      mkContract({ userId: demoId, vehicleId: v1, insurerId: "nsia", insurer: "NSIA Assurances", coverageId: "tous_risques", coverageName: "Tous Risques", price: 412000, months: 12, start: addMonths(now, -2), status: "active" }),
-      mkContract({ userId: demoId, vehicleId: v2, insurerId: "axa", insurer: "AXA Afrique", coverageId: "tiers_plus", coverageName: "Tiers Étendu", price: 168000, months: 3, start: addMonths(now, -2), status: "active" }),
-    ],
+    contracts: [],
     payments: [],
     claims: [],
     notifications: [],
-    counters: { contracts: 12480, revenueYear: 0 },
+    counters: { contracts: 0 },
   };
 
-  // contrat 2 expire bientôt -> dans ~20 jours
-  db.contracts[1].endDate = iso(new Date(now.getTime() + 20 * 86400000));
-  db.contracts[1].startDate = iso(new Date(now.getTime() + 20 * 86400000 - 3 * 30 * 86400000));
+  // Contrats de démonstration au tarif officiel Amas
+  const [v1, v2, v3, v4] = db.vehicles;
+  db.contracts.push(mkContract({ userId: demoId, vehicle: v1, months: 12, start: addMonths(now, -2) }));
+  // le 2e contrat (3 mois) arrive à échéance dans ~20 jours
+  db.contracts.push(mkContract({ userId: demoId, vehicle: v2, months: 3, start: addMonths(days(20), -3) }));
+  db.contracts.push(mkContract({ userId: "u_ref1", vehicle: v3, months: 12, start: days(-57) }));
+  db.contracts.push(mkContract({ userId: "u_ref2", vehicle: v4, months: 6, start: days(-27) }));
+  db.contracts[1].endDate = iso(days(20));
+  db.counters.contracts = db.contracts.length;
 
-  db.payments.push(mkPayment(demoId, db.contracts[0].id, "orange", db.contracts[0].price, addMonths(now, -2)));
-  db.payments.push(mkPayment(demoId, db.contracts[1].id, "wave", db.contracts[1].price, addMonths(now, -3)));
+  const methods = ["orange", "wave", "mtn", "moov"];
+  db.contracts.forEach((c, i) => db.payments.push(mkPayment(c.userId, c.id, methods[i % methods.length], c.price, new Date(c.startDate))));
 
   db.claims.push({
     id: uid("cl"),
     userId: demoId,
     contractId: db.contracts[0].id,
-    vehicleId: v1,
+    vehicleId: v1.id,
     type: "Collision",
     description: "Léger accrochage à l'arrière au feu rouge, pare-chocs endommagé.",
     location: "Boulevard VGE, Abidjan",
     status: "En cours d'expertise",
-    createdAt: iso(new Date(now.getTime() - 9 * 86400000)),
+    createdAt: iso(days(-9)),
     photos: 3,
     updates: [
-      { date: iso(new Date(now.getTime() - 9 * 86400000)), label: "Déclaration reçue" },
-      { date: iso(new Date(now.getTime() - 7 * 86400000)), label: "Dossier validé par l'IA" },
-      { date: iso(new Date(now.getTime() - 4 * 86400000)), label: "Expert mandaté" },
+      { date: iso(days(-9)), label: "Déclaration reçue" },
+      { date: iso(days(-7)), label: "Dossier vérifié" },
+      { date: iso(days(-4)), label: "Expert mandaté" },
     ],
   });
 
   db.notifications = [
-    { id: uid("n"), userId: demoId, title: "Contrat bientôt expiré", body: "Votre contrat " + db.contracts[1].number + " expire dans 20 jours.", icon: "clock", read: false, createdAt: iso(new Date(now.getTime() - 1 * 86400000)) },
-    { id: uid("n"), userId: demoId, title: "Sinistre mis à jour", body: "Un expert a été mandaté pour votre sinistre.", icon: "warning", read: false, createdAt: iso(new Date(now.getTime() - 4 * 86400000)) },
-    { id: uid("n"), userId: demoId, title: "Paiement réussi", body: "Paiement de votre contrat tous risques confirmé.", icon: "checkCircle", read: true, createdAt: iso(addMonths(now, -2)) },
+    { id: uid("n"), userId: demoId, title: "Contrat bientôt expiré", body: "Votre contrat " + db.contracts[1].number + " expire dans 20 jours.", icon: "clock", read: false, createdAt: iso(days(-1)) },
+    { id: uid("n"), userId: demoId, title: "Sinistre mis à jour", body: "Un expert a été mandaté pour votre sinistre.", icon: "warning", read: false, createdAt: iso(days(-4)) },
+    { id: uid("n"), userId: demoId, title: "Paiement réussi", body: "Paiement de votre contrat " + db.contracts[0].number + " confirmé.", icon: "checkCircle", read: true, createdAt: iso(addMonths(now, -2)) },
   ];
 
+  return db;
+}
+
+/* Met à niveau une base locale existante sans perdre les données :
+   Amas devient le seul assureur, les contrats passent à la responsabilité
+   civile au prix de la fiche officielle. */
+type LegacyVehicle = Vehicle & { value?: unknown; usage?: unknown };
+type LegacyContract = Contract & { franchise?: unknown };
+function migrate(db: Database): Database {
+  if ((db.version ?? 1) >= VERSION) return db;
+  db.vehicles.forEach((v: LegacyVehicle) => {
+    if (!v.category) v.category = "vp";
+    delete v.value;
+    delete v.usage;
+  });
+  db.contracts.forEach((c: LegacyContract) => {
+    const v = db.vehicles.find((x) => x.id === c.vehicleId);
+    let q: QuoteResult = v ? tariffQuote(v, c.months) : { ok: false, message: "", missing: [] };
+    if (!q.ok && v) q = tariffQuote(v, defaultMonths(v));
+    const t = contractTerms(q, c.months);
+    if (!q.ok) t.price = c.price;
+    if (t.months !== c.months) c.endDate = iso(addMonths(new Date(c.startDate), t.months));
+    Object.assign(c, t);
+    delete c.franchise;
+    db.payments.forEach((p) => {
+      if (p.contractId === c.id) p.amount = c.price;
+    });
+  });
+  db.notifications.forEach((n) => {
+    n.body = String(n.body || "").replace("contrat tous risques", "contrat");
+  });
+  db.counters = { contracts: db.contracts.length };
+  db.version = VERSION;
+  save(db);
   return db;
 }
 
@@ -139,7 +185,7 @@ function load(): Database {
     return db;
   }
   try {
-    return JSON.parse(raw) as Database;
+    return migrate(JSON.parse(raw) as Database);
   } catch {
     const d = seed();
     save(d);
@@ -281,46 +327,51 @@ class StoreImpl {
     if (changed) this._save();
   }
 
-  createContract(offer: Offer, vehicleId: string, paymentMethod: string): Contract {
+  /** Souscription : le prix est relu dans la grille Amas pour ce véhicule et cette durée. */
+  createContract(vehicleId: string, months: number, paymentMethod: string): Contract {
+    const v = this.vehicle(vehicleId);
+    if (!v || v.userId !== this.db.session) throw new Error("Véhicule introuvable.");
+    const q = tariffQuote(v, months);
+    if (!q.ok) throw new Error(q.message || "Tarif indisponible pour ce véhicule.");
     const start = new Date();
     const c: Contract = {
       id: uid("ct"),
       number: contractNumber(),
       userId: this.db.session as string,
       vehicleId,
-      insurerId: offer.insurerId,
-      insurer: offer.insurer,
-      coverageId: offer.coverageId,
-      coverageName: offer.coverageName,
-      price: offer.price,
-      months: offer.months,
-      franchise: offer.franchise,
+      ...contractTerms(q, q.months),
       startDate: iso(start),
-      endDate: iso(addMonths(start, offer.months)),
+      endDate: iso(addMonths(start, q.months)),
       status: "active",
       verifyToken: token(),
       createdAt: iso(start),
     };
     this.db.contracts.push(c);
-    this.db.payments.push({ id: uid("pay"), userId: this.db.session as string, contractId: c.id, method: paymentMethod, amount: offer.price, status: "réussi", createdAt: iso(start) });
+    this.db.payments.push(mkPayment(c.userId, c.id, paymentMethod, c.price, start));
     this.db.counters.contracts += 1;
     this._save();
-    this.notify(this.db.session as string, "Paiement réussi ✅", "Paiement de " + Math.round(offer.price).toLocaleString("fr-FR") + " FCFA confirmé.", "wallet");
-    this.notify(this.db.session as string, "Contrat généré 📄", "Votre contrat " + c.number + " est disponible.", "file");
+    this.notify(c.userId, "Paiement réussi ✅", "Paiement de " + Math.round(c.price).toLocaleString("fr-FR") + " FCFA confirmé.", "wallet");
+    this.notify(c.userId, "Contrat généré 📄", "Votre contrat " + c.number + " est disponible.", "file");
     return c;
   }
 
+  /** Renouvellement : même véhicule et même durée, au tarif actuel de la grille. */
   renewContract(contractId: string): Contract | null {
     const c = this.db.contracts.find((x) => x.id === contractId);
     if (!c) return null;
-    const start = new Date();
+    const v = this.vehicle(c.vehicleId);
+    const q = v ? tariffQuote(v, c.months) : null;
+    if (q?.ok) Object.assign(c, contractTerms(q, c.months));
+    // Un contrat encore actif repart de son échéance : aucun jour de couverture perdu
+    const start = new Date(c.status === "active" ? Math.max(Date.now(), new Date(c.endDate).getTime()) : Date.now());
     c.startDate = iso(start);
     c.endDate = iso(addMonths(start, c.months));
     c.status = "active";
     c.number = contractNumber();
     c.verifyToken = token();
+    this.db.payments.push(mkPayment(c.userId, c.id, "orange", c.price, new Date()));
     this._save();
-    this.notify(this.db.session as string, "Contrat renouvelé 🔁", "Votre contrat est renouvelé jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + ".", "refresh");
+    this.notify(c.userId, "Contrat renouvelé 🔁", "Votre contrat est renouvelé jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + ".", "refresh");
     return c;
   }
 
@@ -392,16 +443,43 @@ class StoreImpl {
       const dd = (new Date(x.endDate).getTime() - now.getTime()) / 86400000;
       return x.status === "active" && dd <= 30 && dd > 0;
     }).length;
+    const today = now.toDateString();
+    const revenueDay = this.db.payments
+      .filter((p) => new Date(p.createdAt).toDateString() === today)
+      .reduce((s, p) => s + p.amount, 0);
+    const clients = this.db.users.filter((u) => u.role === "client");
+    const insured = clients.filter((u) => c.some((x) => x.userId === u.id && x.status !== "cancelled")).length;
     return {
-      clients: this.db.users.filter((u) => u.role === "client").length,
+      clients: clients.length,
       contracts: c.length,
       active: c.filter((x) => x.status === "active").length,
       expiring,
-      revenueAll: revenueAll + 286400000, // + base historique simulée
-      revenueMonth: monthRevenue + 24800000,
-      revenueDay: Math.round(monthRevenue / 30) + 820000,
-      conversion: 38,
+      revenueAll,
+      revenueMonth: monthRevenue,
+      revenueDay,
+      // part des clients inscrits qui ont souscrit au moins un contrat
+      conversion: clients.length ? Math.round((insured / clients.length) * 100) : 0,
       claims: this.db.claims.length,
+    };
+  }
+
+  /* ---- Espace agent : clients parrainés, ventes et commissions ---- */
+  agentStats(): { referralCode: string; clients: number; sales: number; revenue: number; commission: number; clientsList: { name: string; email: string; joinedAt: string }[] } {
+    this._refreshStatuses();
+    const me = this.currentUser();
+    const code = me?.referralCode ?? "";
+    const referred = code ? this.db.users.filter((u) => u.referredBy === code) : [];
+    const ids = new Set(referred.map((u) => u.id));
+    const sales = this.db.contracts.filter((x) => ids.has(x.userId) && (x.status === "active" || x.status === "expired"));
+    return {
+      referralCode: code,
+      clients: referred.length,
+      sales: sales.length,
+      revenue: sales.reduce((s, x) => s + x.price, 0),
+      commission: Math.round(sales.reduce((s, x) => s + (x.tariff?.rows.nette ?? x.price), 0) * AGENT_COMMISSION_RATE),
+      clientsList: [...referred]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .map((u) => ({ name: u.name, email: u.email, joinedAt: u.createdAt })),
     };
   }
 }

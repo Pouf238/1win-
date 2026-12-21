@@ -6,7 +6,8 @@
 import { getStore } from "@/lib/store";
 import { daysUntil } from "@/lib/format";
 import type { AdminData, AgentStats, AuthResult, Backend, CardPhotos, ChatMessage, ChatReply, MfaEnroll, NewClaim, NewVehicle, NotificationPrefs, OAuthProvider, StorageBucket, VehicleOcr } from "./types";
-import type { Offer, User, VerifyResult } from "@/lib/types";
+import { quote } from "@/lib/pricing";
+import type { User, VerifyResult } from "@/lib/types";
 
 export const localBackend: Backend = {
   mode: "local",
@@ -72,8 +73,8 @@ export const localBackend: Backend = {
     return getStore().contracts();
   },
 
-  async createContract(offer: Offer, vehicleId, method) {
-    return getStore().createContract(offer, vehicleId, method);
+  async createContract(vehicleId, months, method) {
+    return getStore().createContract(vehicleId, months, method);
   },
 
   async renewContract(id) {
@@ -132,8 +133,8 @@ export const localBackend: Backend = {
   // OCR simulé (mode démo) : échantillon plausible ; le recto donne l'identité du véhicule, le verso les caractéristiques
   async ocrVehicleDoc(photos: CardPhotos): Promise<VehicleOcr> {
     await new Promise((r) => setTimeout(r, 800));
-    const front = { brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI" };
-    const back = { vin: "JTDBR32E720123456", power: 8, fuel: "essence" };
+    const front = { brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", genre: "VP", vehicleKind: "voiture" };
+    const back = { vin: "JTDBR32E720123456", power: 8, fuel: "essence", usage: "privé" };
     return { ...(photos.recto ? front : {}), ...(photos.verso ? back : {}), isRegistrationCard: true, notCardImages: [], simulated: true };
   },
 
@@ -142,20 +143,40 @@ export const localBackend: Backend = {
     await new Promise((r) => setTimeout(r, 600));
     const last = [...messages].reverse().find((m) => m.role === "user")?.content.toLowerCase() ?? "";
     const en = lang === "en";
+    const fmt = (n: number) => Math.round(n).toLocaleString(en ? "en-GB" : "fr-FR");
+    const car = quote({ category: "vp", power: 8, fuel: "Essence" }, 12);
+    const moto = quote({ category: "cyclo", engineCc: 125 }, 12);
+    const carPrice = car.ok ? fmt(car.price) : "";
+    const motoPrice = moto.ok ? fmt(moto.price) : "";
     let reply: string;
     if (/(bonjour|salut|hello|hi|hey)/.test(last))
-      reply = en ? "Hi! I'm the Amas Assurances assistant. I can recommend a plan, explain coverage or help you file a claim." : "Bonjour ! Je suis l'assistant Amas Assurances. Je peux vous recommander une formule, expliquer les garanties ou vous aider à déclarer un sinistre.";
+      reply = en
+        ? "Hi! I'm the Amas Assurances assistant. I can explain your cover, how your price is calculated, or help you report a claim."
+        : "Bonjour ! Je suis l'assistant Amas Assurances. Je peux vous expliquer votre garantie, le calcul de votre prix ou vous aider à déclarer un sinistre.";
     else if (/(sinistre|accident|claim)/.test(last))
-      reply = en ? "To file a claim: Claims → New claim, describe the accident, add photos/videos and GPS, then submit and track it live." : "Pour déclarer un sinistre : Sinistres → Déclarer, décrivez l'accident, ajoutez photos/vidéos et la position GPS, puis envoyez et suivez le traitement en direct.";
-    else if (/(tous risques|tous-risques|comprehensive)/.test(last))
-      reply = en ? "Comprehensive covers all-accident damage, theft, fire, glass, disasters and a replacement vehicle — best for newer cars." : "Le Tous Risques couvre dommages tous accidents, vol, incendie, bris de glace, catastrophes et véhicule de remplacement — idéal pour un véhicule récent.";
-    else if (/(tiers|third party)/.test(last))
-      reply = en ? "Third-party covers your liability; Tiers Étendu adds theft, fire, glass and 24/7 assistance." : "Le Tiers couvre votre responsabilité civile ; le Tiers Étendu ajoute vol, incendie, bris de glace et assistance 24/7.";
-    else if (/(prix|tarif|combien|price|cost)/.test(last))
-      reply = en ? "Pricing depends on your vehicle and the insurer. Add your vehicle to get an instant comparative quote." : "Le prix dépend de votre véhicule et de l'assureur. Ajoutez votre véhicule pour un devis comparatif instantané.";
-    else if (/(recommand|conseil|quelle formule|which plan|recommend)/.test(last))
-      reply = en ? "Recent daily car → Comprehensive; older car on a budget → Tiers Étendu; legal minimum → Tiers. Want a quote?" : "Voiture récente du quotidien → Tous Risques ; voiture ancienne et budget serré → Tiers Étendu ; minimum légal → Tiers. Voulez-vous un devis ?";
-    else reply = en ? "I can help with plans, coverage, pricing and claims. (Demo mode — configure OpenAI for full answers.)" : "Je peux vous aider sur les formules, garanties, tarifs et sinistres. (Mode démo — configurez OpenAI pour des réponses complètes.)";
+      reply = en
+        ? "To report a claim: Claims → New claim, describe the accident, add photos and your location, then submit and follow it live."
+        : "Pour déclarer un sinistre : Sinistres → Déclarer, décrivez l'accident, ajoutez photos et position GPS, puis envoyez et suivez le traitement en direct.";
+    else if (/(moto|scooter|deux-roues|cyclo|motorbike)/.test(last))
+      reply = en
+        ? `A 125 cc motorbike costs ${motoPrice} FCFA for 12 months with Amas, taxes included (6 or 12 months). Add it with its registration card to get your exact price.`
+        : `Pour une moto de 125 cm³, c'est ${motoPrice} FCFA pour 12 mois chez Amas, taxes comprises (6 ou 12 mois). Ajoutez-la avec sa carte grise pour votre prix exact.`;
+    else if (/(prix|tarif|combien|calcul|price|cost|how much)/.test(last))
+      reply = en
+        ? `Your price comes from the official Amas rate grid: vehicle category, then fiscal power and fuel, payload or engine size, and the duration (1 to 12 months). Example: an 8 CV petrol car costs ${carPrice} FCFA for 12 months, taxes included.`
+        : `Votre prix vient de la grille officielle Amas : catégorie du véhicule, puis puissance fiscale et énergie, charge utile ou cylindrée, et la durée (1 à 12 mois). Exemple : une voiture 8 CV essence coûte ${carPrice} FCFA pour 12 mois, taxes comprises.`;
+    else if (/(garantie|couvert|couvre|cover|tiers|risques|formule|plan)/.test(last))
+      reply = en
+        ? "Amas covers third-party liability with legal defence, plus passenger cover for private cars. It is the compulsory cover to drive."
+        : "Amas vous couvre en responsabilité civile, avec la défense et recours, et l'individuelle personnes transportées pour les voitures particulières. C'est l'assurance obligatoire pour circuler.";
+    else if (/(durée|duree|mois|month|duration)/.test(last))
+      reply = en
+        ? "You choose the duration: 1 to 12 months for cars and vans, 6 or 12 months for two-wheelers. The longer the cover, the lower the monthly cost."
+        : "Vous choisissez la durée : de 1 à 12 mois pour les voitures et utilitaires, 6 ou 12 mois pour les deux-roues. Plus la durée est longue, plus le coût mensuel baisse.";
+    else
+      reply = en
+        ? "I can help with your cover, your price, renewals and claims. (Demo mode — configure OpenAI for full answers.)"
+        : "Je peux vous aider sur votre garantie, votre prix, le renouvellement et les sinistres. (Mode démo — configurez OpenAI pour des réponses complètes.)";
     return { reply, simulated: true };
   },
 
@@ -179,20 +200,7 @@ export const localBackend: Backend = {
   },
 
   async agentStats(): Promise<AgentStats> {
-    const u = getStore().currentUser();
-    // Démo : portefeuille fictif pour illustrer l'espace agent.
-    return {
-      referralCode: u?.referralCode ?? "AGENT",
-      clients: 3,
-      sales: 4,
-      revenue: 936000,
-      commission: 93600,
-      clientsList: [
-        { name: "Kouamé Yao", email: "kouame@example.com", joinedAt: new Date(Date.now() - 12 * 86400000).toISOString() },
-        { name: "Fatou Diallo", email: "fatou@example.com", joinedAt: new Date(Date.now() - 30 * 86400000).toISOString() },
-        { name: "Jean N'Guessan", email: "jean@example.com", joinedAt: new Date(Date.now() - 60 * 86400000).toISOString() },
-      ],
-    };
+    return getStore().agentStats();
   },
 
   async verifyContract(contractNumber, token): Promise<VerifyResult | null> {

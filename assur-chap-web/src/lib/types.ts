@@ -1,6 +1,7 @@
 // ==========================================================================
 // Amas Assurances — Types du domaine
 // ==========================================================================
+import type { TariffCategoryId, TariffRowKey } from "./tarifs-data";
 
 export type Role = "client" | "admin" | "agent";
 
@@ -16,7 +17,9 @@ export interface User {
   createdAt: string;
 }
 
-export type Usage = "personnel" | "professionnel";
+/** Catégorie de la grille Amas : voiture particulière, transport pour propre
+ *  compte (TPC), transport public de marchandises (TPM), deux-roues. */
+export type VehicleCategory = TariffCategoryId;
 
 export interface Vehicle {
   id: string;
@@ -26,57 +29,66 @@ export interface Vehicle {
   year: number;
   plate: string;
   vin: string;
-  power: number; // puissance fiscale
-  fuel: string;
-  value: number; // valeur du véhicule (FCFA)
-  usage: Usage;
+  category: VehicleCategory;
+  /** Puissance fiscale (CV) — voitures particulières */
+  power?: number | null;
+  /** Énergie (essence, diesel, hybride, électrique) — voitures particulières */
+  fuel?: string | null;
+  /** Charge utile en kg (PTAC − poids à vide) — utilitaires et camions */
+  payloadKg?: number | null;
+  /** Cylindrée en cm³ — deux-roues */
+  engineCc?: number | null;
   registrationDocUrl?: string; // carte grise, recto (Storage)
   registrationDocBackUrl?: string; // carte grise, verso (Storage)
   createdAt: string;
 }
 
+/** Garantie : Amas propose la responsabilité civile ; les autres codes ne
+ *  concernent que d'anciens contrats. */
 export type CoverageId = "tiers" | "tiers_plus" | "tous_risques";
 
-export interface Coverage {
-  id: CoverageId;
-  name: string;
-  short: string;
-  guarantees: string[];
-}
-
-export interface Insurer {
-  id: string;
-  name: string;
-  rating: number;
-  mult: number;
-  accent: string;
-  claimDays: number;
-  desc: string;
-}
-
-export interface Duration {
+/** Lignes de la fiche tarifaire retenues pour un contrat */
+export interface TariffSnapshot {
+  category: VehicleCategory;
+  categoryLabel: string;
+  bandId: string;
+  bandLabel: string;
   months: number;
-  label: string;
-  surcharge: number;
+  rows: Record<TariffRowKey, number>;
+  version: string;
 }
 
-export interface Offer {
+/** Devis Amas : montants lus dans la grille officielle */
+export interface TariffQuote {
+  ok: true;
   insurerId: string;
   insurer: string;
   accent: string;
-  rating: number;
-  coverageId: CoverageId;
+  category: VehicleCategory;
+  categoryLabel: string;
+  categoryShort: string;
+  bandId: string;
+  bandLabel: string;
+  months: number;
+  durationLabel: string;
+  rows: Record<TariffRowKey, number>;
+  /** Prime TTC à payer */
+  price: number;
+  coverageId: "tiers";
   coverageName: string;
   coverageShort: string;
   guarantees: string[];
-  months: number;
-  durationLabel: string;
-  price: number;
-  annual: number;
-  franchise: number;
-  claimDays: number;
-  aiScore: number;
+  tariffVersion: string;
 }
+
+/** Tarif impossible : donnée manquante ou durée non proposée */
+export interface TariffRefusal {
+  ok: false;
+  message: string;
+  missing: string[];
+}
+
+export type QuoteResult = TariffQuote | TariffRefusal;
 
 export type ContractStatus = "pending" | "active" | "expired" | "cancelled";
 
@@ -102,9 +114,11 @@ export interface Contract {
   insurer: string;
   coverageId: CoverageId;
   coverageName: string;
+  /** Prime TTC payée */
   price: number;
   months: number;
-  franchise?: number;
+  /** Fiche tarifaire appliquée (catégorie, tranche, détail de la prime) */
+  tariff?: TariffSnapshot | null;
   startDate: string;
   endDate: string;
   status: ContractStatus;
@@ -163,7 +177,9 @@ export interface Database {
   payments: Payment[];
   claims: Claim[];
   notifications: Notification[];
-  counters: { contracts: number; revenueYear: number };
+  counters: { contracts: number };
+  /** Version du format local (migration des anciennes données de démo) */
+  version?: number;
 }
 
 export interface AdminStats {

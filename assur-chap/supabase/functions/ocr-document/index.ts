@@ -4,8 +4,11 @@
 // verso), via l'API OpenAI Vision. Sans OPENAI_API_KEY -> mode simulation.
 // Entrée  : { images: [{ imageBase64, mimeType?, side?: "recto"|"verso" }] (2 max), docType? }
 //           (ancien format accepté : { imageBase64, mimeType } = une seule face)
-// Sortie  : { simulated, fields: { brand, model, year, plate, vin, power, fuel, usage,
+// Sortie  : { simulated, fields: { brand, model, year, plate, vin, power, fuel, genre,
+//             vehicleKind, usage, payloadKg, grossWeightKg, emptyWeightKg, engineCc,
 //             ownerName, isRegistrationCard, notCardImages, notes } }
+// Le genre, l'usage, la charge utile (ou PTAC et poids à vide) et la cylindrée
+// servent à choisir la fiche tarifaire Amas (VP, TPC, TPM, deux-roues).
 // ============================================================================
 import { json, withCors } from "../_shared/cors.ts";
 import { fetchT, readJson } from "../_shared/http.ts";
@@ -15,6 +18,7 @@ import { getUser } from "../_shared/supabase.ts";
 const OPENAI_API = "https://api.openai.com/v1/chat/completions";
 
 const FUELS = ["essence", "diesel", "hybride", "electrique"];
+const KINDS = ["voiture", "utilitaire", "deux-roues"];
 const MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BASE64 = 8_000_000; // ~6 Mo par photo
 const SIDE_LABEL: Record<string, string> = { recto: "le recto (face avant)", verso: "le verso (face arrière)" };
@@ -29,10 +33,15 @@ function normalizeFuel(v: unknown): string | undefined {
   return FUELS.includes(s) ? s : undefined;
 }
 
+// Usage inscrit sur la carte -> mots utilisés pour choisir la fiche Amas
 function normalizeUsage(v: unknown): string | undefined {
-  const s = String(v ?? "").toLowerCase();
-  if (s.startsWith("pro")) return "professionnel";
-  if (s.startsWith("perso")) return "personnel";
+  const s = String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if (!s || s === "null") return undefined;
+  if (/taxi/.test(s)) return "taxi";
+  if (/personne|voyageur|commun/.test(s)) return "transport de personnes";
+  if (/public|tiers|autrui/.test(s)) return "transport public de marchandises";
+  if (/propre|commerc|profession|marchandise/.test(s)) return "propre compte";
+  if (/priv|perso|tourisme/.test(s)) return "privé";
   return undefined;
 }
 
@@ -44,7 +53,13 @@ interface OcrFields {
   vin?: string;
   power?: number;
   fuel?: string;
+  genre?: string;
+  vehicleKind?: string;
   usage?: string;
+  payloadKg?: number;
+  grossWeightKg?: number;
+  emptyWeightKg?: number;
+  engineCc?: number;
   ownerName?: string;
   isRegistrationCard: boolean;
   notCardImages: number[];
@@ -66,8 +81,20 @@ function clean(raw: Record<string, unknown>, count: number): OcrFields {
     const s = String(v ?? "").trim();
     return s && s.toLowerCase() !== "null" ? s.slice(0, 80) : undefined;
   };
+  // Premier nombre lu (« 1 500 kg » -> 1500, « 125 cm3 » -> 125)
+  const first = (v: unknown) => {
+    const n = typeof v === "number" ? Math.round(v) : parseInt(String(v ?? "").replace(/[\s\u00a0\u202f.]/g, ""), 10);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  const kg = (v: unknown) => {
+    const n = first(v);
+    return n && n >= 50 && n <= 80_000 ? n : undefined;
+  };
   const year = num(raw.year);
   const power = num(raw.fiscalPower ?? raw.power);
+  const cc = first(raw.engineCc);
+  const genre = str(raw.genre)?.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  const kind = String(raw.vehicleKind ?? "").toLowerCase();
   const notCard = Array.isArray(raw.notCardImages)
     ? [...new Set(raw.notCardImages.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= count))]
     : [];
@@ -79,7 +106,13 @@ function clean(raw: Record<string, unknown>, count: number): OcrFields {
     vin: str(raw.vin)?.replace(/[\s-]/g, "").toUpperCase(),
     power: power && power <= 60 ? power : undefined,
     fuel: normalizeFuel(raw.fuel),
+    genre: genre || undefined,
+    vehicleKind: KINDS.includes(kind) ? kind : undefined,
     usage: normalizeUsage(raw.usage),
+    payloadKg: kg(raw.payloadKg),
+    grossWeightKg: kg(raw.grossWeightKg),
+    emptyWeightKg: kg(raw.emptyWeightKg),
+    engineCc: cc && cc >= 20 && cc <= 3000 ? cc : undefined,
     ownerName: str(raw.ownerName),
     isRegistrationCard: raw.isRegistrationCard !== false,
     notCardImages: notCard,
@@ -94,8 +127,14 @@ const SYSTEM_PROMPT =
   "Réponds UNIQUEMENT en JSON avec les clés exactes : isRegistrationCard (booléen : au moins une photo montre une carte grise), " +
   "notCardImages (numéros des photos 1, 2… qui ne montrent PAS une carte grise, [] sinon), brand (marque), model (modèle ou type), " +
   "year (année de première mise en circulation, entier), plate (immatriculation), vin (numéro de châssis), " +
-  "fiscalPower (puissance fiscale en CV, entier), fuel (un de : essence, diesel, hybride, electrique), " +
-  "usage (personnel ou professionnel, sinon null), ownerName (titulaire), notes (courte remarque en français, ex. « verso flou »). " +
+  "fiscalPower (puissance fiscale en CV, champ P.6, entier), fuel (un de : essence, diesel, hybride, electrique ; " +
+  "ES = essence, GO/gazole/gasoil = diesel, EH/EE = hybride, EL = electrique), " +
+  "genre (genre du véhicule tel qu'il est écrit, champ J.1 : VP, CTTE, CAM, TRR, MTL, MTT, CL, TCP…), " +
+  "vehicleKind (un de : voiture, utilitaire, deux-roues), " +
+  "usage (un de : privé, propre compte, transport public de marchandises, transport de personnes, taxi ; null s'il n'est pas indiqué), " +
+  "payloadKg (charge utile « CU » en kg, entier), grossWeightKg (PTAC, champ F.2, en kg, entier), " +
+  "emptyWeightKg (poids à vide « PV », champ G.1, en kg, entier), engineCc (cylindrée, champ P.1, en cm³, entier), " +
+  "ownerName (titulaire), notes (courte remarque en français, ex. « verso flou »). " +
   "Mets null si une information est absente ou illisible. N'invente jamais une valeur.";
 
 Deno.serve(withCors("ocr-document", async (req) => {
@@ -137,6 +176,7 @@ Deno.serve(withCors("ocr-document", async (req) => {
         simulated: true,
         fields: {
           brand: "Toyota", model: "Corolla", year: 2019, plate: "AB-4521-CI", vin: "JTDBR32E720123456", power: 8, fuel: "essence",
+          genre: "VP", vehicleKind: "voiture", usage: "privé",
           isRegistrationCard: true, notCardImages: [],
         },
         message: "OPENAI_API_KEY non configurée — extraction simulée.",
@@ -154,7 +194,7 @@ Deno.serve(withCors("ocr-document", async (req) => {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model: "gpt-4o-mini",
-        max_tokens: 600,
+        max_tokens: 800,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: SYSTEM_PROMPT },

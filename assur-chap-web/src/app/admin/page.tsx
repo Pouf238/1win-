@@ -8,9 +8,11 @@ import { useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/Icons";
 import { Logo, ThemeToggle, LangToggle } from "@/components/ui";
 import { StatusBadge } from "@/components/cards";
+import { TariffGrids, TariffSimulator, tariffSummary } from "@/components/TariffAdmin";
 import { useAuth } from "@/providers/AuthProvider";
 import { getBackend } from "@/lib/backend";
 import { fcfa, initials } from "@/lib/format";
+import { CATEGORIES, category, categoryIcon, fromPrice } from "@/lib/pricing";
 import type { AdminStats, Claim, Contract, User } from "@/lib/types";
 
 export default function AdminPage() {
@@ -64,7 +66,7 @@ export default function AdminPage() {
   const kpis: { v: string; l: string; icon: IconName; accent?: boolean }[] = [
     { v: fcfa(stats.revenueDay), l: "Revenus du jour", icon: "wallet" },
     { v: fcfa(stats.revenueMonth), l: "Revenus du mois", icon: "chart", accent: true },
-    { v: fcfa(stats.revenueAll), l: "Revenus annuels", icon: "bolt" },
+    { v: fcfa(stats.revenueAll), l: "Revenus cumulés", icon: "bolt" },
     { v: String(stats.contracts), l: "Contrats", icon: "file" },
     { v: String(stats.clients), l: "Clients", icon: "users" },
     { v: stats.conversion + "%", l: "Taux de conversion", icon: "sparkle", accent: true },
@@ -73,6 +75,11 @@ export default function AdminPage() {
   ];
 
   const usrName = (id: string) => users.find((u) => u.id === id)?.name || "—";
+  const grid = tariffSummary();
+  const catOf = (c: Contract) => {
+    const k = category(c.tariff?.category);
+    return k ? `${k.short} · ${c.months} mois` : c.tariff?.categoryLabel || "—";
+  };
 
   return (
     <div className="main" style={{ minHeight: "100vh" }}>
@@ -138,7 +145,7 @@ export default function AdminPage() {
                     <tr>
                       <th>N° contrat</th>
                       <th>Client</th>
-                      <th>Assureur</th>
+                      <th>Catégorie</th>
                       <th>Prime</th>
                       <th>Statut</th>
                     </tr>
@@ -148,7 +155,7 @@ export default function AdminPage() {
                       <tr key={c.id}>
                         <td className="mono">{c.number}</td>
                         <td>{usrName(c.userId)}</td>
-                        <td>{c.insurer}</td>
+                        <td>{catOf(c)}</td>
                         <td className="mono">{fcfa(c.price)}</td>
                         <td>
                           <StatusBadge status={c.status} endDate={c.endDate} />
@@ -211,26 +218,60 @@ export default function AdminPage() {
             </div>
 
             <div className="section-title">
-              <h3>Assureurs partenaires</h3>
+              <h3>Grille tarifaire Amas</h3>
+              <a href="#tarifs" className="btn btn-ghost btn-sm">
+                Voir les tarifs
+              </a>
             </div>
             <div className="card stack">
-              {["NSIA", "SUNU", "Saham", "AXA", "Allianz", "Sanlam"].map((n) => (
-                <div className="list-row" key={n}>
-                  <span className="cc-logo" style={{ width: 36, height: 36, background: "var(--brand)" }}>
-                    {n.slice(0, 2).toUpperCase()}
-                  </span>
-                  <span style={{ flex: 1 }}>{n} Assurances</span>
-                  <span className="badge badge-success">
-                    <span className="dot" /> Connecté
-                  </span>
-                </div>
-              ))}
+              {CATEGORIES.map((cat) => {
+                const I = Icon[categoryIcon(cat.id)];
+                const last = cat.months[cat.months.length - 1];
+                const from = fromPrice(cat, last);
+                return (
+                  <div className="list-row" key={cat.id}>
+                    <span className="icon-tile" style={{ width: 38, height: 38 }}>
+                      <I size={18} />
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <strong style={{ fontSize: ".92rem" }}>{cat.label}</strong>
+                      <div className="soft" style={{ fontSize: ".82rem" }}>
+                        {cat.bands.length} tranches · {cat.months.length} durées
+                      </div>
+                    </div>
+                    {from != null && (
+                      <span className="mono" style={{ fontSize: ".86rem", fontWeight: 600, textAlign: "right" }}>
+                        dès {fcfa(from)}
+                        <span className="soft" style={{ display: "block", fontWeight: 500, fontSize: ".76rem" }}>
+                          {last} mois
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
 
+        <section id="tarifs" style={{ marginTop: 34, scrollMarginTop: 80 }}>
+          <div className="hello">
+            <div>
+              <h2>Tarifs Amas Assurances</h2>
+              <p className="soft">
+                Grilles officielles en vigueur (version {grid.version}). Le client obtient son prix automatiquement à partir de sa carte grise.
+              </p>
+            </div>
+            <span className="badge badge-brand">
+              {grid.categories} catégories · {grid.bands} tranches
+            </span>
+          </div>
+          <TariffSimulator />
+          <TariffGrids />
+        </section>
+
         <p className="soft center" style={{ marginTop: 28, fontSize: ".84rem" }}>
-          Gestion des commissions, API assureurs temps réel et exports — Phase 3/4.
+          Amas Assurances, seul assureur de la plateforme. Le montant payé est relu dans la grille officielle par le serveur avant chaque encaissement.
         </p>
       </div>
     </div>

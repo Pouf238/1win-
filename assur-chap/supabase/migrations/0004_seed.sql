@@ -1,6 +1,9 @@
 -- ============================================================================
 -- Amas Assurances — Migration 0004 : seed des compagnies & formules d'assurance
 -- ============================================================================
+-- HISTORIQUE : ce comparateur multi-assureurs est abandonné. La migration 0012
+-- retire ces compagnies et laisse Amas Assurances seul assureur, avec son tarif
+-- officiel. Fichier conservé tel quel pour les bases déjà migrées.
 
 insert into public.insurance_companies (name, slug, brand_color, rating, claim_days, commission_rate, description)
 values

@@ -2,6 +2,8 @@
 // ==========================================================================
 // Amas Assurances — Gestion des véhicules
 // Carte grise : photos du recto et du verso, lues ensemble par l'IA.
+// Le tarif Amas s'affiche en direct : catégorie + puissance et énergie,
+// charge utile ou cylindrée, lues sur la carte grise.
 // ==========================================================================
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +15,9 @@ import { useToast } from "@/components/Toast";
 import { getBackend } from "@/lib/backend";
 import type { CardPhotos, CardSide } from "@/lib/backend/types";
 import { shrinkPhoto, UNREADABLE_IMAGE } from "@/lib/image";
-import type { Usage, Vehicle } from "@/lib/types";
+import { CAT_OPTIONS, category, categoryFromCard, defaultMonths, quote } from "@/lib/pricing";
+import { fcfa } from "@/lib/format";
+import type { Vehicle, VehicleCategory } from "@/lib/types";
 
 const FUEL_LABEL: Record<string, string> = {
   essence: "Essence",
@@ -22,18 +26,23 @@ const FUEL_LABEL: Record<string, string> = {
   electrique: "Électrique",
 };
 
+const MAX_YEAR = new Date().getFullYear() + 1;
+// Les champs numériques restent des chaînes : un champ vide n'est pas « 0 »
 const EMPTY = {
+  category: "vp" as VehicleCategory,
   brand: "",
   model: "",
-  year: new Date().getFullYear(),
+  year: "",
   plate: "",
   vin: "",
-  power: 7,
+  power: "",
   fuel: "Essence",
-  value: 5000000,
-  usage: "personnel" as Usage,
+  payloadKg: "",
+  engineCc: "",
 };
 type FormState = typeof EMPTY;
+const nf = (n: number) => Math.round(n).toLocaleString("fr-FR");
+const num = (s: string) => (String(s).trim() === "" ? NaN : Number(s));
 
 const SIDES: { side: CardSide; label: string }[] = [
   { side: "recto", label: "Recto" },
@@ -113,18 +122,26 @@ export default function VehiclesPage() {
       }
       setWarn(bad);
       const t = touchedRef.current;
-      const keep = <K extends keyof FormState>(k: K, v: FormState[K] | undefined, cur: FormState[K]): FormState[K] =>
+      const keep = <K extends keyof FormState>(k: K, v: FormState[K] | undefined | null, cur: FormState[K]): FormState[K] =>
         v !== undefined && v !== null && (v as unknown) !== "" && !t.has(k) ? v : cur;
+      const str = (n: number | undefined | null) => (typeof n === "number" && n > 0 ? String(Math.round(n)) : undefined);
+      // Catégorie tarifaire déduite du genre et de l'usage inscrits sur la carte
+      const cardCat = categoryFromCard(r);
+      const kg =
+        r.payloadKg ||
+        (r.grossWeightKg && r.emptyWeightKg && r.grossWeightKg > r.emptyWeightKg ? r.grossWeightKg - r.emptyWeightKg : undefined);
       setForm((f) => ({
         ...f,
+        category: keep("category", cardCat && cardCat !== "tpv" ? cardCat : undefined, f.category),
         brand: keep("brand", r.brand, f.brand),
         model: keep("model", r.model, f.model),
-        year: keep("year", r.year, f.year),
+        year: keep("year", str(r.year), f.year),
         plate: keep("plate", r.plate, f.plate),
         vin: keep("vin", r.vin, f.vin),
-        power: keep("power", r.power, f.power),
+        power: keep("power", str(r.power), f.power),
         fuel: keep("fuel", r.fuel ? FUEL_LABEL[r.fuel] : undefined, f.fuel),
-        usage: keep("usage", r.usage, f.usage),
+        payloadKg: keep("payloadKg", str(kg), f.payloadKg),
+        engineCc: keep("engineCc", str(r.engineCc), f.engineCc),
       }));
       const missing = !photos.recto ? "recto" : !photos.verso ? "verso" : null;
       const parts = [
@@ -132,6 +149,8 @@ export default function VehiclesPage() {
       ];
       if (bad.length) parts.push(`La photo du ${bad[0]} ne ressemble pas à une carte grise : reprenez-la.`);
       else if (missing) parts.push(`Ajoutez maintenant le ${missing} : l'IA complétera et vérifiera les informations.`);
+      if (cardCat === "tpv")
+        parts.push("Taxi ou transport de personnes : ce véhicule n'a pas encore de tarif en ligne. Contactez Amas Assurances pour votre devis.");
       if (r.notes) parts.push(r.notes);
       setScan({ kind: bad.length ? "warn" : "ok", text: parts.join(" ") });
       toast(both ? "Recto et verso analysés" : "Carte grise analysée", "ok");
@@ -236,15 +255,36 @@ export default function VehiclesPage() {
     setForm((f) => ({ ...f, [k]: v }));
   }
 
+  // Tarif Amas en direct, recalculé à chaque saisie
+  const cat = category(form.category) ?? category("vp");
+  const basis = cat?.basis ?? "fiscalPower";
+  const draftVehicle = { category: form.category, power: form.power, fuel: form.fuel, payloadKg: form.payloadKg, engineCc: form.engineCc };
+  const live = quote(draftVehicle, defaultMonths(draftVehicle));
+  const first = live.ok && cat ? quote(draftVehicle, cat.months[0]) : null;
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.brand || !form.model || !form.plate) {
-      toast("Marque, modèle et immatriculation requis.", "err");
+    const cat = category(form.category) ?? category("vp");
+    const basis = cat?.basis ?? "fiscalPower";
+    const year = num(form.year);
+    const plate = form.plate.trim().toUpperCase();
+    // Mêmes bornes que la base (migration 0012) : message clair plutôt qu'un refus brut
+    const errors: string[] = [];
+    if (!form.brand.trim()) errors.push("Indiquez la marque.");
+    if (!form.model.trim()) errors.push("Indiquez le modèle.");
+    if (!(year >= 1950 && year <= MAX_YEAR)) errors.push(`Année invalide (entre 1950 et ${MAX_YEAR}).`);
+    if (plate.length < 4) errors.push("Immatriculation invalide.");
+    if (basis === "fiscalPower" && !(num(form.power) >= 1 && num(form.power) <= 60)) errors.push("Puissance fiscale invalide (1 à 60 CV).");
+    if (basis === "payloadKg" && !(num(form.payloadKg) >= 50 && num(form.payloadKg) <= 80000))
+      errors.push("Indiquez la charge utile en kg (PTAC moins poids à vide).");
+    if (basis === "engineCc" && !(num(form.engineCc) >= 20 && num(form.engineCc) <= 3000)) errors.push("Indiquez la cylindrée en cm³ (20 à 3 000).");
+    if (errors.length) {
+      toast(errors[0], "err");
       return;
     }
-    // Même borne que la base (migration 0011) : message clair plutôt qu'un refus brut
-    if (!(Number(form.value) >= 100000)) {
-      toast("Indiquez la valeur du véhicule (100 000 FCFA minimum).", "err");
+    const norm = (p: string) => p.replace(/\W/g, "");
+    if (vehicles.some((v) => norm(String(v.plate).toUpperCase()) === norm(plate))) {
+      toast("Un véhicule avec cette immatriculation existe déjà.", "err");
       return;
     }
     setBusy(true);
@@ -252,11 +292,23 @@ export default function VehiclesPage() {
       const b = getBackend();
       const registrationDocUrl = docs.recto ? await b.uploadFile("documents", docs.recto) : undefined;
       const registrationDocBackUrl = docs.verso ? await b.uploadFile("documents", docs.verso) : undefined;
-      await b.addVehicle({ ...form, registrationDocUrl, registrationDocBackUrl });
-      toast("Véhicule ajouté 🚗", "ok");
+      const v = await b.addVehicle({
+        category: cat?.id ?? "vp",
+        brand: form.brand.trim(),
+        model: form.model.trim(),
+        year,
+        plate,
+        vin: form.vin.trim().toUpperCase(),
+        ...(basis === "fiscalPower" ? { power: num(form.power), fuel: form.fuel } : {}),
+        ...(basis === "payloadKg" ? { payloadKg: num(form.payloadKg) } : {}),
+        ...(basis === "engineCc" ? { engineCc: num(form.engineCc) } : {}),
+        registrationDocUrl,
+        registrationDocBackUrl,
+      });
+      toast("Véhicule enregistré : voici votre tarif Amas.", "ok");
       setOpen(false);
       resetDraft();
-      await refresh();
+      router.push("/app/quote?vehicle=" + encodeURIComponent(v.id));
     } catch (err) {
       toast(err instanceof Error ? err.message : "Erreur lors de l'ajout", "err");
     } finally {
@@ -285,7 +337,7 @@ export default function VehiclesPage() {
       <div className="hello">
         <div>
           <h2>Mes véhicules</h2>
-          <p className="soft">Enregistrez vos véhicules pour obtenir un devis en quelques secondes.</p>
+          <p className="soft">Enregistrez vos véhicules : le tarif Amas s&apos;affiche aussitôt, calculé à partir de la carte grise.</p>
         </div>
         <button className="btn btn-accent" onClick={() => setOpen(true)}>
           <Icon.plus size={18} /> Ajouter un véhicule
@@ -300,7 +352,8 @@ export default function VehiclesPage() {
           <div>
             <strong>Carte grise lue par l&apos;IA</strong>
             <div className="soft" style={{ fontSize: ".88rem" }}>
-              Cliquez sur « Ajouter », photographiez le recto et le verso de votre carte grise : l&apos;IA lit les deux faces et pré-remplit les champs.
+              Cliquez sur « Ajouter », photographiez le recto et le verso de votre carte grise : l&apos;IA lit les deux faces, pré-remplit les champs et
+              votre prix Amas s&apos;affiche.
             </div>
           </div>
         </div>
@@ -415,6 +468,19 @@ export default function VehiclesPage() {
                 )}
               </div>
               <div className="form-grid">
+                <div className="field full">
+                  <label className="label" htmlFor="v-category">
+                    Catégorie du véhicule
+                  </label>
+                  <select id="v-category" className="select" value={form.category} onChange={(e) => set("category", e.target.value as VehicleCategory)}>
+                    {CAT_OPTIONS.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  {cat?.description && <span className="hint">{cat.description}</span>}
+                </div>
                 <div className="field">
                   <label className="label">Marque</label>
                   <input className="input" value={form.brand} onChange={(e) => set("brand", e.target.value)} placeholder="Toyota" />
@@ -424,40 +490,111 @@ export default function VehiclesPage() {
                   <input className="input" value={form.model} onChange={(e) => set("model", e.target.value)} placeholder="Corolla" />
                 </div>
                 <div className="field">
-                  <label className="label">Année</label>
-                  <input className="input" type="number" value={form.year} onChange={(e) => set("year", +e.target.value)} />
+                  <label className="label">Année de mise en circulation</label>
+                  <input
+                    className="input"
+                    type="number"
+                    inputMode="numeric"
+                    min={1950}
+                    max={MAX_YEAR}
+                    placeholder="2019"
+                    value={form.year}
+                    onChange={(e) => set("year", e.target.value)}
+                  />
                 </div>
                 <div className="field">
                   <label className="label">Immatriculation</label>
-                  <input className="input" value={form.plate} onChange={(e) => set("plate", e.target.value)} placeholder="AB-1234-CI" />
+                  <input className="input mono" value={form.plate} onChange={(e) => set("plate", e.target.value)} placeholder="AB-1234-CI" />
                 </div>
                 <div className="field full">
                   <label className="label">Numéro de châssis (VIN)</label>
-                  <input className="input" value={form.vin} onChange={(e) => set("vin", e.target.value)} placeholder="JTDBR32E720123456" />
+                  <input className="input mono" value={form.vin} onChange={(e) => set("vin", e.target.value)} placeholder="JTDBR32E720123456" />
                 </div>
-                <div className="field">
-                  <label className="label">Puissance fiscale (CV)</label>
-                  <input className="input" type="number" value={form.power} onChange={(e) => set("power", +e.target.value)} />
-                </div>
-                <div className="field">
-                  <label className="label">Carburant</label>
-                  <select className="select" value={form.fuel} onChange={(e) => set("fuel", e.target.value)}>
-                    <option>Essence</option>
-                    <option>Diesel</option>
-                    <option>Hybride</option>
-                    <option>Électrique</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label className="label">Valeur (FCFA)</label>
-                  <input className="input" type="number" inputMode="numeric" min={100000} step={50000} value={form.value} onChange={(e) => set("value", +e.target.value)} />
-                </div>
-                <div className="field">
-                  <label className="label">Usage</label>
-                  <select className="select" value={form.usage} onChange={(e) => set("usage", e.target.value as Usage)}>
-                    <option value="personnel">Personnel</option>
-                    <option value="professionnel">Professionnel</option>
-                  </select>
+                {basis === "fiscalPower" && (
+                  <>
+                    <div className="field">
+                      <label className="label">Puissance fiscale (CV)</label>
+                      <input
+                        className="input"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={60}
+                        placeholder="8"
+                        value={form.power}
+                        onChange={(e) => set("power", e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label className="label">Énergie</label>
+                      <select className="select" value={form.fuel} onChange={(e) => set("fuel", e.target.value)}>
+                        <option>Essence</option>
+                        <option>Diesel</option>
+                        <option>Hybride</option>
+                        <option>Électrique</option>
+                      </select>
+                      <span className="hint">Hybride et électrique suivent la grille essence.</span>
+                    </div>
+                  </>
+                )}
+                {basis === "payloadKg" && (
+                  <div className="field full">
+                    <label className="label">Charge utile (kg)</label>
+                    <input
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={50}
+                      max={80000}
+                      step={50}
+                      placeholder="1500"
+                      value={form.payloadKg}
+                      onChange={(e) => set("payloadKg", e.target.value)}
+                    />
+                    <span className="hint">Sur la carte grise : CU, ou PTAC moins poids à vide.</span>
+                  </div>
+                )}
+                {basis === "engineCc" && (
+                  <div className="field full">
+                    <label className="label">Cylindrée (cm³)</label>
+                    <input
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min={20}
+                      max={3000}
+                      placeholder="125"
+                      value={form.engineCc}
+                      onChange={(e) => set("engineCc", e.target.value)}
+                    />
+                    <span className="hint">Inscrite sur la carte grise du deux-roues.</span>
+                  </div>
+                )}
+                <div className={`tariff-live${live.ok ? "" : " is-pending"}`} aria-live="polite">
+                  <span className="tl-ic">
+                    <Icon.shield size={20} />
+                  </span>
+                  {live.ok ? (
+                    <div style={{ minWidth: 0 }}>
+                      <div className="tl-k">Tarif Amas · {live.durationLabel}</div>
+                      <div className="tl-p">
+                        {nf(live.price)} <span>FCFA TTC</span>
+                      </div>
+                      <div className="tl-band">
+                        {live.categoryLabel} · {live.bandLabel}
+                      </div>
+                      {first?.ok && first.months !== live.months && (
+                        <div className="tl-more">
+                          Dès {fcfa(first.price)} pour {first.durationLabel} : durée au choix à l&apos;étape suivante.
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div style={{ minWidth: 0 }}>
+                      <div className="tl-k">Tarif Amas</div>
+                      <div className="tl-msg">{live.message}</div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -466,7 +603,7 @@ export default function VehiclesPage() {
                 Annuler
               </button>
               <button type="submit" className={`btn btn-primary btn-block ${busy ? "is-loading" : ""}`} disabled={busy}>
-                {busy ? "Enregistrement…" : analyzing ? "Enregistrer (lecture en cours…)" : "Enregistrer"}
+                {busy ? "Enregistrement…" : analyzing ? "Enregistrer (lecture en cours…)" : "Enregistrer et voir mon tarif"}
               </button>
             </div>
           </form>

@@ -10,6 +10,8 @@
     shield: '<path '+P+' d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/>',
     car: '<path '+P+' d="M5 11l1.5-4A2 2 0 018.4 6h7.2a2 2 0 011.9 1.4L19 11M5 11h14v5H5v-5zm0 0v0M5 16v2m14-2v2"/><circle cx="8" cy="13.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="16" cy="13.5" r="1.1" fill="currentColor" stroke="none"/>',
     bolt: '<path '+P+' d="M13 3L5 13h6l-1 8 8-10h-6l1-8z"/>',
+    truck: '<path '+P+' d="M14 18V6a2 2 0 00-2-2H4a2 2 0 00-2 2v11a1 1 0 001 1h2M15 18H9M19 18h2a1 1 0 001-1v-3.65a1 1 0 00-.22-.62l-3.48-4.35A1 1 0 0017.52 8H14"/><circle cx="17" cy="18" r="2" '+P+'/><circle cx="7" cy="18" r="2" '+P+'/>',
+    moto: '<circle cx="5.5" cy="16.5" r="3.2" '+P+'/><circle cx="18.5" cy="16.5" r="3.2" '+P+'/><path '+P+' d="M5.5 16.5L9 11h6l3.5 5.5M15 11l-2-4h3M9 11L7.5 9H5"/>',
     check: '<path '+P+' d="M5 12.5l4.5 4.5L19 7"/>',
     checkCircle: '<circle cx="12" cy="12" r="9" '+P+'/><path '+P+' d="M8.5 12.2l2.4 2.4L16 9.5"/>',
     file: '<path '+P+' d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z"/><path '+P+' d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -114,7 +116,7 @@
     var bd = document.createElement('div');
     bd.className = 'modal-backdrop';
     bd.innerHTML =
-      '<div class="modal" role="dialog" aria-modal="true">' +
+      '<div class="modal' + (opts.wide ? ' modal-wide' : '') + '" role="dialog" aria-modal="true">' +
         '<div class="modal-head"><div class="row-between"><h3 style="font-size:1.15rem">' + (opts.title || '') + '</h3>' +
         '<button class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Fermer">' + icon('x', 18) + '</button></div></div>' +
         '<div class="modal-body">' + (opts.body || '') + '</div>' +

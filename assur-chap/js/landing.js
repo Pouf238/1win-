@@ -53,15 +53,33 @@
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  // Tarifs par durée (véhicule type : 8 CV, 7,5 M FCFA, usage personnel)
-  var sample = { power: 8, value: 7500000, usage: "personnel", year: 2019 };
+  // Tarifs Amas par durée : « à partir de » = tranche la moins chère de la catégorie choisie
+  var SHOW_MONTHS = [1, 3, 6, 12];
+  var CAT_ICONS = { vp: "car", tpc: "truck", tpm: "truck", cyclo: "moto" };
+  var curCat = "vp";
+  function fromPrice(cat, m) {
+    var i = cat.months.indexOf(m);
+    return i < 0 ? null : Math.min.apply(null, cat.bands.map(function (b) { return b.rows.ttc[i]; }));
+  }
+  function renderCategories() {
+    var box = document.getElementById("catSwitch");
+    if (!box || !global.PRICING) return;
+    box.innerHTML = PRICING.CATEGORIES.map(function (c) {
+      return '<button type="button" class="cat-chip" data-cat="' + UI.escapeHtml(c.id) + '" aria-pressed="' + (c.id === curCat) + '">' +
+        UI.icon(CAT_ICONS[c.id] || "car", 16) + "<span>" + UI.escapeHtml(t("cat." + c.id)) + "</span></button>";
+    }).join("");
+  }
   function renderDurations() {
     var grid = document.getElementById("durationGrid");
-    if (!grid) return;
+    if (!grid || !global.PRICING) return;
+    renderCategories();
+    var cat = PRICING.category(curCat) || PRICING.CATEGORIES[0];
     var nf = new Intl.NumberFormat(I18N.locale());
-    grid.innerHTML = PRICING.DURATIONS.map(function (d) {
-      var offers = PRICING.sortOffers(PRICING.computeQuotes(sample, "tiers_plus", d.months), "cheapest");
-      var price = Math.round(offers[0].price);
+    var months = SHOW_MONTHS.filter(function (m) { return cat.months.indexOf(m) >= 0; });
+    grid.classList.toggle("is-2", months.length === 2);
+    grid.innerHTML = months.map(function (m) {
+      var d = { months: m };
+      var price = fromPrice(cat, m);
       var best = d.months === 12;
       var perMonth = d.months > 1 ? '<div class="pc-month">' + UI.escapeHtml(t("pricing.perMonth").replace("{x}", nf.format(Math.round(price / d.months)))) + "</div>" : '<div class="pc-month">&nbsp;</div>';
       return '<div class="price-card' + (best ? " best" : "") + '">' +
@@ -72,6 +90,37 @@
         '<div class="pc-unit">' + UI.escapeHtml(t("pricing.unit")) + "</div>" + perMonth +
         '<a href="app.html#signup" class="btn ' + (best ? "btn-white" : "btn-soft") + ' btn-block btn-sm">' + UI.escapeHtml(t("pricing.choose")) + "</a></div>";
     }).join("");
+  }
+
+  var catBox = document.getElementById("catSwitch");
+  if (catBox) catBox.addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-cat]") : null;
+    if (!b || b.getAttribute("data-cat") === curCat) return;
+    curCat = b.getAttribute("data-cat");
+    renderDurations();
+    var nb = document.querySelector('#catSwitch [data-cat="' + curCat + '"]');
+    if (nb) nb.focus();
+  });
+
+  // Exemples chiffrés de la page : toujours calculés depuis la grille Amas (aucun montant saisi à la main)
+  var SAMPLES = { vp8: { category: "vp", power: 8, fuel: "Essence" }, moto125: { category: "cyclo", engineCc: 125 } };
+  function sampleAmount(spec) {               // "vp8:12" (prime TTC) ou "vp8:12:dr+ipt" (somme de lignes)
+    var p = String(spec).split(":"), q = global.PRICING && SAMPLES[p[0]] ? PRICING.quote(SAMPLES[p[0]], +p[1]) : null;
+    if (!q || !q.ok) return null;
+    return p[2] ? p[2].split("+").reduce(function (a, k) { return a + (q.rows[k] || 0); }, 0) : q.price;
+  }
+  function renderSamples() {
+    var nf = new Intl.NumberFormat(I18N.locale());
+    document.querySelectorAll("[data-amount]").forEach(function (el) {
+      var v = sampleAmount(el.getAttribute("data-amount"));
+      if (v == null) return;
+      var key = el.getAttribute("data-i18n"), tpl = key ? t(key) : "";
+      el.textContent = tpl.indexOf("{x}") >= 0 ? tpl.replace("{x}", nf.format(v)) : nf.format(v);
+    });
+    document.querySelectorAll("[data-bar]").forEach(function (el) {
+      var spec = el.getAttribute("data-bar"), part = sampleAmount(spec), total = sampleAmount(spec.split(":").slice(0, 2).join(":"));
+      if (part != null && total) el.style.width = Math.max(4, Math.round(part / total * 100)) + "%";
+    });
   }
 
   // QR codes des illustrations (contenu fictif, rendu net à toute taille)
@@ -130,7 +179,7 @@
     check();
   }
 
-  function renderDynamic() { renderDurations(); I18N.apply(); }
+  function renderDynamic() { renderDurations(); I18N.apply(); renderSamples(); }
 
   document.getElementById("year").textContent = new Date().getFullYear();
   renderDurations();
@@ -138,5 +187,6 @@
   fillIcons();
   refreshToggleIcons();
   I18N.apply();
+  renderSamples();
   setupReveal();
 })();

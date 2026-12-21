@@ -11,13 +11,8 @@ import { Loading, ErrorState } from "@/components/Loading";
 import { useAuth } from "@/providers/AuthProvider";
 import { useToast } from "@/components/Toast";
 import { getBackend } from "@/lib/backend";
-import { INSURERS } from "@/lib/pricing";
 import { fcfa, daysUntil } from "@/lib/format";
 import type { Contract, Notification, Payment, Vehicle } from "@/lib/types";
-
-function accentFor(insurerId: string) {
-  return INSURERS.find((i) => i.id === insurerId)?.accent || "#1B42A1";
-}
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -134,7 +129,7 @@ export default function Dashboard() {
           <Link href="/app/quote" className="dh-policy dh-empty">
             <span className="dh-empty-ic"><Icon.shield size={26} /></span>
             <b>Aucun contrat actif</b>
-            <span>Comparez les assureurs et recevez votre attestation tout de suite.</span>
+            <span>Scannez votre carte grise : le tarif Amas s&apos;affiche et votre attestation arrive tout de suite.</span>
           </Link>
         ))}
       </section>
@@ -196,7 +191,6 @@ export default function Dashboard() {
                 key={c.id}
                 contract={c}
                 vehicle={data.vehicles.find((v) => v.id === c.vehicleId)}
-                accent={accentFor(c.insurerId)}
                 onView={() => router.push("/app/contracts")}
                 onRenew={() => renew(c.id)}
               />

@@ -21,7 +21,7 @@
     ["wave", "Wave", "#1dc9ff", "mm"], ["visa", "Visa", "#1a1f71", "card"], ["mastercard", "Mastercard", "#eb001b", "card"]
   ];
   function method(id) { return METHODS.filter(function (m) { return m[0] === id; })[0] || METHODS[0]; }
-  function newWiz() { return { step: 0, vehicleId: null, coverageId: "tiers_plus", months: 12, sort: "ai", offer: null, payMethod: "orange", payNumber: null }; }
+  function newWiz() { return { step: 0, vehicleId: null, months: null, offer: null, payMethod: "orange", payNumber: null }; }
   function errMsg(e) { return (e && e.message) || "Une erreur est survenue. Réessayez."; }
   function fail(e) { UI.toast(errMsg(e), "error"); }
   function aiError(e) { return e && e.code === "cancelled" ? "" : errMsg(e); }
@@ -31,10 +31,36 @@
     else { btn.classList.remove("is-loading"); btn.disabled = false; if (btn._html != null) btn.innerHTML = btn._html; }
   }
   function spin(label) { return '<span class="spinner" aria-hidden="true"></span>' + (label ? " " + label : ""); }
-  function insurerOf(c) { return PRICING.insurer(c.insurerId) || { accent: "#1B42A1", name: c.insurer }; }
   function firstName(u) { return String((u && u.name) || "").split(" ")[0]; }
   function initials(name) { return (name || "?").split(" ").filter(Boolean).map(function (w) { return w[0]; }).slice(0, 2).join("").toUpperCase(); }
   function digits(s) { return String(s || "").replace(/\D/g, ""); }
+  function nfmt(n) { return Math.round(+n || 0).toLocaleString("fr-FR"); }
+
+  /* ---- Tarif Amas Assurances (grilles officielles, js/pricing.js) ---- */
+  var CAT_OPTIONS = [
+    ["vp", "Voiture particulière"],
+    ["tpc", "Utilitaire ou camion (TPC)"],
+    ["tpm", "Transport de marchandises (TPM)"],
+    ["cyclo", "Deux-roues (moto, scooter)"]
+  ];
+  function catIcon(v) { var c = (v && v.category) || "vp"; return c === "cyclo" ? "moto" : c === "vp" ? "car" : "truck"; }
+  // Ce qui fixe le tarif : puissance et énergie, charge utile ou cylindrée
+  function vehicleSpec(v) {
+    var cat = PRICING.categoryOf(v), bits = [v.year];
+    if (!cat || cat.basis === "fiscalPower") bits.push(v.fuel, v.power ? v.power + " CV" : null);
+    else if (cat.basis === "payloadKg") { var kg = PRICING.payloadOf(v); bits.push(kg ? nfmt(kg) + " kg de charge utile" : null); }
+    else bits.push(v.engineCc ? nfmt(v.engineCc) + " cm³" : null);
+    return bits.filter(Boolean).join(" · ");
+  }
+  // Détail de la prime : les lignes de la fiche (IPT et CEDEAO seulement quand la fiche en compte)
+  function breakdownTable(rows) {
+    if (!rows) return "";
+    return '<table class="prime-table"><tbody>' + PRICING.ROWS.filter(function (k) {
+      return (k !== "ipt" && k !== "cedeao") || rows[k] > 0;
+    }).map(function (k) {
+      return '<tr' + (k === "ttc" ? ' class="is-total"' : k === "nette" ? ' class="is-sub"' : "") + '><th scope="row">' + esc(PRICING.ROW_LABELS[k]) + '</th><td>' + nfmt(rows[k]) + ' <span>FCFA</span></td></tr>';
+    }).join("") + '</tbody></table>';
+  }
 
   /* ---------------------------------------------------------------- Router */
   function parseHash() {
@@ -396,11 +422,11 @@
       '</div>' +
       (main ? policyCard(main) :
         '<a href="#quote" class="dh-policy dh-empty"><span class="dh-empty-ic">' + I("shield", 26) + '</span>' +
-          '<b>Aucun contrat actif</b><span>Comparez les assureurs et recevez votre attestation tout de suite.</span></a>') +
+          '<b>Aucun contrat actif</b><span>Scannez votre carte grise : votre tarif Amas s\'affiche aussitôt.</span></a>') +
     '</section>';
   }
   function policyCard(c) {
-    var ins = insurerOf(c), v = DB.vehicle(c.vehicleId) || {};
+    var v = DB.vehicle(c.vehicleId) || {};
     var start = new Date(c.startDate || c.endDate), end = new Date(c.endDate), now = new Date();
     var total = Math.max(1, end - start), elapsed = Math.min(1, Math.max(0, (now - start) / total));
     var days = UI.daysBetween(now, c.endDate);
@@ -408,7 +434,7 @@
       '<span class="dp-top"><span class="dp-chip">' + esc(c.coverageName) + '</span><span class="dp-status"><span class="dp-dot"></span>Actif</span></span>' +
       '<span class="dp-car">' + esc(((v.brand || "") + " " + (v.model || "")).trim() || "Véhicule") + '</span>' +
       '<span class="dp-plate">' + esc(v.plate || c.number) + '</span>' +
-      '<span class="dp-foot"><span><span class="dp-k">Assureur</span><span class="dp-v">' + esc(ins.name || c.insurer || "") + '</span></span>' +
+      '<span class="dp-foot"><span><span class="dp-k">Prime payée</span><span class="dp-v">' + fcfa(c.price) + '</span></span>' +
         '<span class="dp-days"><b>' + Math.max(0, days) + '</b> j restants</span></span>' +
       '<span class="dp-bar" aria-hidden="true"><span style="width:' + Math.round(elapsed * 100) + '%"></span></span>' +
     '</a>';
@@ -432,11 +458,11 @@
       (href ? '<a href="' + href + '" class="btn btn-soft btn-sm" style="margin-top:12px">' + cta + '</a>' : "") + '</div>';
   }
   function contractMini(c) {
-    var ins = insurerOf(c), v = DB.vehicle(c.vehicleId) || {};
+    var v = DB.vehicle(c.vehicleId) || {};
     var days = UI.daysBetween(new Date(), c.endDate);
     return '<a href="#contract/' + encodeURIComponent(c.id) + '" class="list-row link-row">' +
-      '<span class="cc-logo" style="background:' + esc(ins.accent) + ';width:42px;height:42px">' + esc((c.insurer || "?").slice(0, 1)) + '</span>' +
-      '<div style="flex:1;min-width:0"><div style="font-weight:700;color:var(--text)">' + esc(c.coverageName) + '</div>' +
+      '<span class="icon-tile" style="width:42px;height:42px">' + I(catIcon(v), 20) + '</span>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:700;color:var(--text)">' + esc(c.coverageName) + ' · ' + c.months + ' mois</div>' +
       '<div class="muted ellipsis" style="font-size:.84rem">' + esc((v.brand || "") + " " + (v.model || "")) + ' · ' + esc(v.plate || "") + '</div></div>' +
       '<div style="text-align:right">' + statusBadge(c) + '<div class="muted" style="font-size:.78rem;margin-top:3px">' + (days > 0 ? days + " j restants" : "expiré") + '</div></div></a>';
   }
@@ -484,15 +510,16 @@
   }
   function vehicleCard(v) {
     var photo = v.docPhoto || v.docPhotoBack, both = v.docPhoto && v.docPhotoBack;
+    var cat = PRICING.categoryOf(v), q = PRICING.quote(v, PRICING.defaultMonths(v));
     return '<div class="card card-hover"><div class="vehicle-card">' +
       (photo ? '<button type="button" class="veh-ic veh-photo" data-docphoto="' + esc(v.id) + '" title="Voir la carte grise' + (both ? " (recto et verso)" : "") + '" aria-label="Voir la carte grise"><img src="' + esc(photo) + '" alt="" />' +
-        (both ? '<span class="veh-faces">2</span>' : "") + '</button>' : '<span class="veh-ic">' + I("car", 26) + '</span>') +
+        (both ? '<span class="veh-faces">2</span>' : "") + '</button>' : '<span class="veh-ic">' + I(catIcon(v), 26) + '</span>') +
       '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:1.05rem">' + esc(v.brand + " " + v.model) + '</div>' +
-      '<div class="muted" style="font-size:.86rem">' + esc(v.year) + ' · ' + esc(v.fuel) + ' · ' + esc(v.power) + ' CV</div></div>' +
-      '<span class="badge ' + (v.usage === "professionnel" ? "badge-accent" : "badge-brand") + '">' + esc(v.usage) + '</span></div>' +
+      '<div class="muted" style="font-size:.86rem">' + esc(vehicleSpec(v)) + '</div></div>' +
+      '<span class="badge badge-brand" title="' + esc(cat ? cat.label : "") + '">' + esc(cat ? cat.short : "—") + '</span></div>' +
       '<div class="cc-meta" style="grid-template-columns:1fr 1fr;margin-top:14px">' +
         '<div class="m"><div class="k">Immatriculation</div><div class="val mono">' + esc(v.plate) + '</div></div>' +
-        '<div class="m"><div class="k">Valeur</div><div class="val">' + fcfa(v.value) + '</div></div>' +
+        '<div class="m"><div class="k">Tarif Amas · ' + esc(q.ok ? q.durationLabel : "12 mois") + '</div><div class="val">' + (q.ok ? fcfa(q.price) : "À compléter") + '</div></div>' +
       '</div>' +
       '<div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn btn-soft btn-sm" style="flex:1" data-quote="' + esc(v.id) + '">' + I("shield", 16) + ' Assurer</button>' +
       '<button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="' + esc(v.id) + '" title="Supprimer le véhicule" aria-label="Supprimer le véhicule">' + I("trash", 16) + '</button></div></div>';
@@ -510,8 +537,9 @@
       reading: false, tier: "default", timer: null, wait: null };
     var touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     var maxYear = new Date().getFullYear() + 1;
-    var REQUIRED = ["brand", "model", "year", "plate", "power"];
-    var LABELS = { brand: "marque", model: "modèle", year: "année", plate: "immatriculation", power: "puissance fiscale" };
+    var REQUIRED = ["brand", "model", "year", "plate"];
+    var BASIS_FIELD = { fiscalPower: "power", payloadKg: "payloadKg", engineCc: "engineCc" };
+    var LABELS = { brand: "marque", model: "modèle", year: "année", plate: "immatriculation", power: "puissance fiscale", payloadKg: "charge utile", engineCc: "cylindrée" };
 
     function slotHtml(side) {
       var F = FACES[side];
@@ -531,7 +559,7 @@
 
     var content =
       '<a href="#vehicles" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
-      '<div class="wizard-head"><h2>Ajouter un véhicule</h2><p class="muted">Photographiez le recto et le verso de votre carte grise : l\'IA lit les deux faces et remplit le formulaire pour vous.</p></div>' +
+      '<div class="wizard-head"><h2>Ajouter un véhicule</h2><p class="muted">Photographiez le recto et le verso de votre carte grise : l\'IA lit les deux faces, remplit le formulaire et votre tarif Amas s\'affiche aussitôt.</p></div>' +
       '<div class="stack" style="--gap:18px;max-width:760px">' +
         '<div class="card scan-card" id="scanCard">' +
           '<div class="row" style="gap:14px;align-items:flex-start"><span class="icon-tile accent lg">' + I("camera", 26) + '</span>' +
@@ -542,20 +570,57 @@
           '<div id="scanResult" aria-live="polite"></div>' +
         '</div>' +
         '<form id="vForm" class="card" novalidate><div class="form-grid">' +
+          field("Catégorie du véhicule", '<select class="select" name="category">' + CAT_OPTIONS.map(function (o) { return '<option value="' + o[0] + '">' + esc(o[1]) + "</option>"; }).join("") + "</select>" +
+            '<span class="hint" data-cat-hint></span>', "full") +
           field("Marque", '<input class="input" name="brand" placeholder="Toyota" required />') +
           field("Modèle", '<input class="input" name="model" placeholder="Corolla" required />') +
           field("Année de mise en circulation", '<input class="input" name="year" type="number" inputmode="numeric" min="1950" max="' + maxYear + '" placeholder="2019" required />') +
           field("Immatriculation", '<input class="input mono" name="plate" placeholder="AB-1234-CI" required />') +
           field("Numéro de châssis (VIN)", '<input class="input mono" name="vin" placeholder="JTDBR32E…" />') +
-          field("Puissance fiscale (CV)", '<input class="input" name="power" type="number" inputmode="numeric" min="1" max="60" placeholder="8" required />') +
-          field("Carburant", select("fuel", ["Essence", "Diesel", "Hybride", "Électrique"])) +
-          field("Usage", select("usage", ["personnel", "professionnel"])) +
-          field("Valeur actuelle du véhicule (FCFA)", '<input class="input" name="value" type="number" inputmode="numeric" min="100000" step="50000" placeholder="7500000" required /><span class="hint">Non indiquée sur la carte grise : estimez la valeur de revente.</span>', "full") +
-        '</div><button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:18px">' + I("check", 18) + ' Enregistrer et obtenir un devis</button></form>' +
+          basisField("fiscalPower", "Puissance fiscale (CV)", '<input class="input" name="power" type="number" inputmode="numeric" min="1" max="60" placeholder="8" />') +
+          basisField("fiscalPower", "Énergie", select("fuel", ["Essence", "Diesel", "Hybride", "Électrique"]) + '<span class="hint">Hybride et électrique suivent la grille essence.</span>') +
+          basisField("payloadKg", "Charge utile (kg)", '<input class="input" name="payloadKg" type="number" inputmode="numeric" min="50" max="80000" step="50" placeholder="1500" />' +
+            '<span class="hint">Sur la carte grise : CU, ou PTAC moins poids à vide.</span>', "full") +
+          basisField("engineCc", "Cylindrée (cm³)", '<input class="input" name="engineCc" type="number" inputmode="numeric" min="20" max="3000" placeholder="125" />' +
+            '<span class="hint">Inscrite sur la carte grise du deux-roues.</span>', "full") +
+          '<div class="tariff-live is-pending" id="tariffLive" aria-live="polite"></div>' +
+        '</div><button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:18px">' + I("check", 18) + ' Enregistrer et voir mon tarif</button></form>' +
       '</div>';
 
     shell({ title: "Nouveau véhicule", active: "vehicles", content: content, onMount: function () {
       var form = document.getElementById("vForm"), out = document.getElementById("scanResult"), card = document.getElementById("scanCard");
+      var live = document.getElementById("tariffLive");
+
+      /* ---- Tarif Amas en direct : catégorie -> champs utiles -> prix de la fiche ---- */
+      function currentCat() { return PRICING.category(form.category.value) || PRICING.category("vp"); }
+      function formVehicle() {
+        return { category: currentCat().id, power: form.power.value, fuel: form.fuel.value, payloadKg: form.payloadKg.value, engineCc: form.engineCc.value };
+      }
+      function requiredFields() { return REQUIRED.concat(BASIS_FIELD[currentCat().basis]); }
+      function syncCategory() {
+        var cat = currentCat();
+        form.querySelectorAll("[data-basis]").forEach(function (el) { el.hidden = el.getAttribute("data-basis") !== cat.basis; });
+        form.querySelector("[data-cat-hint]").textContent = cat.description || "";
+        updateTariff();
+      }
+      function updateTariff() {
+        var v = formVehicle(), q = PRICING.quote(v, PRICING.defaultMonths(v));
+        if (!q.ok) {
+          live.className = "tariff-live is-pending";
+          live.innerHTML = '<span class="tl-ic">' + I("shield", 20) + '</span><div style="min-width:0"><div class="tl-k">Tarif Amas</div><div class="tl-msg">' + esc(q.message) + '</div></div>';
+          return;
+        }
+        var first = PRICING.quote(v, PRICING.category(q.category).months[0]);
+        live.className = "tariff-live";
+        live.innerHTML = '<span class="tl-ic">' + I("shield", 20) + '</span><div style="min-width:0"><div class="tl-k">Tarif Amas · ' + esc(q.durationLabel) + '</div>' +
+          '<div class="tl-p">' + nfmt(q.price) + ' <span>FCFA TTC</span></div>' +
+          '<div class="tl-band">' + esc(q.categoryLabel) + ' · ' + esc(q.bandLabel) + '</div>' +
+          (first.ok && first.months !== q.months ? '<div class="tl-more">Dès ' + fcfa(first.price) + ' pour ' + esc(first.durationLabel) + ' : durée au choix à l\'étape suivante.</div>' : "") +
+        '</div>';
+      }
+      form.category.addEventListener("change", syncCategory);
+      ["power", "fuel", "payloadKg", "engineCc"].forEach(function (k) { form[k].addEventListener("input", updateTariff); form[k].addEventListener("change", updateTariff); });
+      syncCategory();
       var slots = { recto: card.querySelector('[data-face="recto"]'), verso: card.querySelector('[data-face="verso"]') };
 
       /* ---- Affichage d'une face ---- */
@@ -728,8 +793,12 @@
         if (AI.cooldown() > 0) draft.timer = setInterval(tick, 1000);
       }
       // Remplit les champs lus, sans toucher à ce que l'utilisateur a déjà saisi lui-même
+      // Renvoie la catégorie tarifaire déduite de la carte grise ("tpv" = taxi, transport de personnes)
       function applyFields(f) {
-        var map = { brand: f.brand, model: f.model, year: f.year, plate: f.plate, vin: f.vin, power: f.power, fuel: f.fuel, usage: f.usage };
+        var cat = PRICING.categoryFromCard(f);
+        var kg = f.payloadKg || (f.grossWeightKg && f.emptyWeightKg && f.grossWeightKg > f.emptyWeightKg ? f.grossWeightKg - f.emptyWeightKg : null);
+        var map = { category: cat && cat !== "tpv" ? cat : null, brand: f.brand, model: f.model, year: f.year, plate: f.plate, vin: f.vin,
+          power: f.power, fuel: f.fuel, payloadKg: kg, engineCc: f.engineCc };
         Object.keys(map).forEach(function (k) {
           var el = form[k];
           if (map[k] == null || map[k] === "" || el.dataset.user) return;
@@ -737,6 +806,8 @@
           el.classList.add("is-filled");
           el.closest(".field").classList.remove("has-error");
         });
+        syncCategory();
+        return cat;
       }
       function showResult(res, sides) {
         var missingFace = !draft.faces.recto ? "recto" : !draft.faces.verso ? "verso" : null;
@@ -754,9 +825,9 @@
             (f.notes ? " (" + esc(f.notes) + ")" : "") + ". Reprenez la photo " + (several ? "du recto et du verso" : FACES[sides[0]].of) + " de la carte grise.");
           return;
         }
-        applyFields(f);
-        var filled = form.querySelectorAll(".is-filled").length;
-        var missing = REQUIRED.filter(function (k) { return !String(form[k].value).trim(); });
+        var cardCat = applyFields(f);
+        var filled = Array.prototype.filter.call(form.querySelectorAll(".is-filled"), function (el) { return !el.closest(".field").hidden; }).length;
+        var missing = requiredFields().filter(function (k) { return !String(form[k].value).trim(); });
         var bad = f.notCard;
         var html = filled
           ? "<b>" + filled + " champ" + (filled > 1 ? "s" : "") + " rempli" + (filled > 1 ? "s" : "") + " par l'IA</b>" + (several ? " à partir du recto et du verso" : "") + " : vérifiez-les."
@@ -764,10 +835,11 @@
         if (filled && missing.length) html += " À compléter : " + missing.map(function (k) { return LABELS[k]; }).join(", ") + ".";
         if (bad.length) html += "<br>La photo " + FACES[bad[0]].of + " ne ressemble pas à une carte grise : reprenez-la.";
         else if (missingFace) html += "<br>Ajoutez maintenant le " + missingFace + " : l'IA complétera et vérifiera les informations.";
+        if (cardCat === "tpv") html += "<br><b>Taxi ou transport de personnes :</b> ce véhicule n'a pas encore de tarif en ligne. Contactez Amas Assurances pour votre devis.";
         if (f.notes) html += '<br><span class="muted">' + esc(f.notes) + "</span>";
         statusBox(filled ? "ok" : "warn", filled ? "checkCircle" : "warning", html);
         UI.toast(filled ? (several ? "Recto et verso lus : formulaire pré-rempli" : "Carte grise lue : formulaire pré-rempli") : "Aucune information lisible sur la photo", filled ? "success" : "info");
-        if (!touch && !missingFace && filled) (missing.length ? form[missing[0]] : form.value).focus();
+        if (!touch && !missingFace && filled) (missing.length ? form[missing[0]] : form.querySelector("[type=submit]")).focus();
       }
 
       /* ---- Événements ---- */
@@ -814,15 +886,20 @@
       form.addEventListener("submit", function (e) {
         e.preventDefault();
         if (draft.busy) return UI.toast("Un instant : la photo est en cours de préparation.", "info");
-        var d = { brand: form.brand.value.trim(), model: form.model.value.trim(), year: +form.year.value, plate: form.plate.value.trim().toUpperCase(),
-          vin: form.vin.value.trim().toUpperCase(), power: +form.power.value, fuel: form.fuel.value, usage: form.usage.value, value: +form.value.value };
+        var cat = currentCat();
+        var d = { category: cat.id, brand: form.brand.value.trim(), model: form.model.value.trim(), year: +form.year.value, plate: form.plate.value.trim().toUpperCase(),
+          vin: form.vin.value.trim().toUpperCase() };
+        if (cat.basis === "fiscalPower") { d.power = +form.power.value; d.fuel = form.fuel.value; }
+        else if (cat.basis === "payloadKg") d.payloadKg = +form.payloadKg.value;
+        else d.engineCc = +form.engineCc.value;
         var errors = [];
         if (!d.brand) errors.push(["brand", "Indiquez la marque."]);
         if (!d.model) errors.push(["model", "Indiquez le modèle."]);
         if (!(d.year >= 1950 && d.year <= maxYear)) errors.push(["year", "Année invalide (entre 1950 et " + maxYear + ")."]);
         if (d.plate.length < 4) errors.push(["plate", "Immatriculation invalide."]);
-        if (!(d.power >= 1 && d.power <= 60)) errors.push(["power", "Puissance fiscale invalide (1 à 60 CV)."]);
-        if (!(d.value >= 100000)) errors.push(["value", "Indiquez la valeur du véhicule (au moins 100 000 FCFA)."]);
+        if (cat.basis === "fiscalPower" && !(d.power >= 1 && d.power <= 60)) errors.push(["power", "Puissance fiscale invalide (1 à 60 CV)."]);
+        if (cat.basis === "payloadKg" && !(d.payloadKg >= 50 && d.payloadKg <= 80000)) errors.push(["payloadKg", "Indiquez la charge utile en kg (PTAC moins poids à vide)."]);
+        if (cat.basis === "engineCc" && !(d.engineCc >= 20 && d.engineCc <= 3000)) errors.push(["engineCc", "Indiquez la cylindrée en cm³ (20 à 3 000)."]);
         form.querySelectorAll(".field.has-error").forEach(function (x) { x.classList.remove("has-error"); });
         if (errors.length) {
           errors.forEach(function (er) { form[er[0]].closest(".field").classList.add("has-error"); });
@@ -839,89 +916,81 @@
         var btn = form.querySelector("[type=submit]");
         busy(btn, true, spin("Enregistrement…"));
         DB.addVehicle(d, { recto: fr ? fr.blob : null, verso: bk ? bk.blob : null }).then(function (v) {
-          UI.toast("Véhicule enregistré. Choisissez votre formule.", "success");
+          UI.toast("Véhicule enregistré : voici votre tarif Amas.", "success");
           wiz = newWiz(); wiz.vehicleId = v.id; wiz.step = 1; nav("#quote");
         }, function (er) { busy(btn, false); fail(er); });
       });
     }});
   }
+  // Champ affiché seulement pour la catégorie dont la fiche utilise cette donnée
+  function basisField(basis, label, inner, cls) {
+    return '<label class="field ' + (cls || "") + '" data-basis="' + basis + '"><span class="label">' + label + "</span>" + inner + "</label>";
+  }
   function select(name, opts) { return '<select class="select" name="' + name + '">' + opts.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + "</option>"; }).join("") + "</select>"; }
 
   /* ---------------------------------------------------------------- Devis */
+  // 3 étapes : véhicule -> durée et prix (fiche officielle Amas) -> paiement
   function viewQuote() {
     if (!wiz) wiz = newWiz();
     var vehicles = DB.vehicles();
     if (!vehicles.length) {
       return shell({ title: "Devis", active: "quote", content:
-        emptyState("car", "Ajoutez d'abord un véhicule", "Photographiez le recto et le verso de votre carte grise : le formulaire se remplit tout seul.", "#vehicle-add", "Ajouter un véhicule") });
+        emptyState("car", "Ajoutez d'abord un véhicule", "Photographiez le recto et le verso de votre carte grise : le formulaire se remplit et votre tarif Amas s'affiche.", "#vehicle-add", "Ajouter un véhicule") });
     }
     if (!wiz.vehicleId || !DB.vehicle(wiz.vehicleId)) { wiz.vehicleId = vehicles[0].id; wiz.step = Math.min(wiz.step, 1); }
-    if (wiz.step === 3 && !wiz.offer) wiz.step = 2;
-    var body = [quoteStepVehicle, quoteStepCoverage, quoteStepCompare, quoteStepPayment][wiz.step](vehicles);
+    var v = DB.vehicle(wiz.vehicleId);
+    var allowed = PRICING.durations(v).map(function (d) { return d.months; });
+    if (allowed.indexOf(wiz.months) < 0) wiz.months = PRICING.defaultMonths(v);
+    if (wiz.step === 2 && !(wiz.offer && wiz.offer.ok)) wiz.step = 1;
+    var body = [quoteStepVehicle, quoteStepDuration, quoteStepPayment][wiz.step](vehicles);
     var content =
-      '<div class="wizard-head"><h2>Souscrire une assurance</h2><p class="muted">En moins de 3 minutes : comparez, payez, recevez votre attestation.</p></div>' +
+      '<div class="wizard-head"><h2>Souscrire une assurance</h2><p class="muted">Tarif officiel Amas Assurances calculé à partir de votre carte grise : choisissez la durée, payez, recevez votre attestation.</p></div>' +
       '<div style="max-width:780px">' + wizardSteps(wiz.step) + '<div style="margin-top:22px">' + body + '</div></div>';
     shell({ title: "Nouveau devis", active: "quote", content: content, onMount: quoteBindings });
   }
   function wizardSteps(step) {
-    var labels = ["Véhicule", "Formule", "Comparer", "Paiement"];
+    var labels = ["Véhicule", "Durée et prix", "Paiement"];
     return '<div class="steps">' + labels.map(function (l, i) {
       var cls = i < step ? "done" : i === step ? "active" : "";
       var inner = '<span class="dot">' + (i < step ? "✓" : (i + 1)) + '</span><span class="st-label" style="color:' + (i <= step ? "var(--text)" : "var(--text-muted)") + '">' + l + '</span>';
       return '<div class="step ' + cls + '">' + (i < step ? '<button type="button" class="step-btn" data-goto="' + i + '" title="Revenir à « ' + l + ' »">' + inner + '</button>' : inner) +
-        (i < 3 ? '<span class="line"></span>' : "") + "</div>";
+        (i < labels.length - 1 ? '<span class="line"></span>' : "") + "</div>";
     }).join("") + "</div>";
   }
   function quoteStepVehicle(vehicles) {
     return '<div class="card"><h3 style="margin-bottom:14px">Quel véhicule assurer ?</h3>' +
       '<div class="stack" style="--gap:10px">' + vehicles.map(function (v) {
-        var on = v.id === wiz.vehicleId;
+        var on = v.id === wiz.vehicleId, q = PRICING.quote(v, PRICING.defaultMonths(v));
         return '<button type="button" class="cover-opt veh-opt ' + (on ? "is-active" : "") + '" data-veh="' + esc(v.id) + '">' +
-          '<span class="veh-ic">' + I("car", 24) + '</span><div style="flex:1"><div style="font-weight:700">' + esc(v.brand + " " + v.model) + '</div><div class="muted" style="font-size:.85rem">' + esc(v.plate) + ' · ' + esc(v.year) + ' · ' + fcfa(v.value) + '</div></div>' + (on ? I("checkCircle", 22, "brand-blue") : "") + '</button>';
+          '<span class="veh-ic">' + I(catIcon(v), 24) + '</span><div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(v.brand + " " + v.model) + '</div><div class="muted" style="font-size:.85rem">' + esc(v.plate) + ' · ' + esc(vehicleSpec(v)) + '</div></div>' +
+          '<span class="veh-price">' + (q.ok ? '<b>' + fcfa(q.price) + '</b><span>' + esc(q.durationLabel) + '</span>' : '<span>À compléter</span>') + '</span>' +
+          (on ? I("checkCircle", 22, "brand-blue") : "") + '</button>';
       }).join("") + '</div>' +
       '<a href="#vehicle-add" class="btn btn-ghost btn-sm" style="margin-top:14px">' + I("plus", 16) + ' Ajouter un autre véhicule</a>' +
-      '<div class="row" style="justify-content:flex-end;margin-top:18px"><button type="button" class="btn btn-primary" data-next="1">Continuer ' + I("arrowRight", 16) + '</button></div></div>';
+      '<div class="row" style="justify-content:flex-end;margin-top:18px"><button type="button" class="btn btn-primary" data-next="1">Voir mon tarif ' + I("arrowRight", 16) + '</button></div></div>';
   }
-  function quoteStepCoverage() {
-    var covers = ["tiers", "tiers_plus", "tous_risques"].map(function (id) {
-      var c = PRICING.COVERAGES[id], on = id === wiz.coverageId;
-      return '<button type="button" class="cover-opt ' + (on ? "is-active" : "") + '" data-cover="' + id + '"><div class="row-between"><h4>' + esc(c.short) + '</h4>' + (on ? I("checkCircle", 20, "brand-blue") : "") + '</div>' +
-        '<div class="muted" style="font-size:.82rem">' + esc(c.name) + '</div>' +
-        c.guarantees.map(function (g) { return '<div class="g">' + I("check", 14) + esc(g) + '</div>'; }).join("") + '</button>';
+  function quoteStepDuration() {
+    var v = DB.vehicle(wiz.vehicleId), q = PRICING.quote(v, wiz.months);
+    var recap = '<div class="card card-2 quote-recap">' + I(catIcon(v), 18) + '<span><b>' + esc(v.brand + " " + v.model) + '</b> · ' + esc(v.plate) + '</span><button type="button" class="link-btn" data-prev="0">Changer</button></div>';
+    if (!q.ok) {
+      return recap + '<div class="card"><div class="note-card">' + I("warning", 18) + '<div><b>Tarif impossible à calculer pour ce véhicule.</b><div style="margin-top:4px">' + esc(q.message) + '</div></div></div>' +
+        '<div class="row" style="justify-content:space-between;margin-top:18px;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Autre véhicule</button>' +
+        '<a href="#vehicle-add" class="btn btn-primary">' + I("camera", 16) + ' Scanner la carte grise</a></div></div>';
+    }
+    var chips = PRICING.quotes(v).map(function (x) {
+      var on = x.months === wiz.months;
+      return '<button type="button" class="dur-opt' + (on ? " is-active" : "") + '" data-dur="' + x.months + '" aria-pressed="' + on + '"><b>' + esc(x.durationLabel) + '</b><span>' + nfmt(x.price) + ' F</span></button>';
     }).join("");
-    var durations = PRICING.DURATIONS.map(function (d) {
-      return '<button type="button" class="chip ' + (d.months === wiz.months ? "is-active" : "") + '" data-dur="' + d.months + '">' + esc(d.label) + '</button>';
-    }).join("");
-    return '<div class="card"><h3 style="margin-bottom:6px">Choisissez votre formule</h3><p class="muted" style="margin-bottom:16px;font-size:.9rem">Vous comparerez les assureurs à l\'étape suivante.</p>' +
-      '<div class="cover-grid">' + covers + '</div>' +
-      '<h3 style="margin:22px 0 12px;font-size:1.05rem">Durée de couverture</h3><div class="row" style="flex-wrap:wrap;gap:8px">' + durations + '</div>' +
-      '<div class="row" style="justify-content:space-between;margin-top:22px"><button type="button" class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Retour</button><button type="button" class="btn btn-primary" data-next="2">Comparer les offres ' + I("arrowRight", 16) + '</button></div></div>';
-  }
-  function currentOffers() {
-    return PRICING.sortOffers(PRICING.computeQuotes(DB.vehicle(wiz.vehicleId), wiz.coverageId, wiz.months), wiz.sort);
-  }
-  function quoteStepCompare() {
-    var v = DB.vehicle(wiz.vehicleId);
-    var offers = currentOffers();
-    var recommendedId = PRICING.sortOffers(offers, "ai")[0].insurerId;
-    var sorts = [["ai", "Recommandé IA", "robot"], ["cheapest", "Moins cher", "wallet"], ["coverage", "Mieux noté", "star"]];
-    return '<div><div class="card card-2 quote-recap">' + I("car", 18) + '<span><b>' + esc(v.brand + " " + v.model) + '</b> · ' + esc(PRICING.COVERAGES[wiz.coverageId].short) + ' · ' + esc(PRICING.DURATIONS.filter(function (d) { return d.months === wiz.months; })[0].label) + '</span>' +
-      '<button type="button" class="link-btn" data-prev="1">Modifier</button></div>' +
-      '<div class="offer-toolbar"><span class="muted" style="font-size:.86rem">Trier :</span>' +
-      sorts.map(function (s) { return '<button type="button" class="chip ' + (wiz.sort === s[0] ? "is-active" : "") + '" data-sort="' + s[0] + '">' + I(s[2], 15) + s[1] + '</button>'; }).join("") + '</div>' +
-      '<div class="stack" style="--gap:12px">' + offers.map(function (o) {
-        var rec = o.insurerId === recommendedId;
-        return '<div class="card offer-card ' + (rec ? "recommended" : "") + '">' +
-          '<span class="o-logo" style="background:' + esc(o.accent) + '">' + esc(o.insurer.slice(0, 1)) + '</span>' +
-          '<div style="min-width:0"><div class="row" style="gap:8px;flex-wrap:wrap"><span class="o-name">' + esc(o.insurer) + '</span>' +
-            (rec ? '<span class="badge badge-accent">' + I("star", 13) + ' Recommandé IA</span>' : "") +
-            '<span class="rating">' + I("star", 13) + o.rating.toFixed(1) + '</span></div>' +
-          '<div class="o-guar">' + o.guarantees.slice(0, 3).map(function (g) { return '<span class="badge">' + esc(g) + '</span>'; }).join("") + (o.guarantees.length > 3 ? '<span class="badge">+' + (o.guarantees.length - 3) + '</span>' : "") + '</div>' +
-          '<div class="muted" style="font-size:.8rem;margin-top:6px">Franchise ' + fcfa(o.franchise) + ' · Indemnisation ~' + o.claimDays + ' j</div></div>' +
-          '<div class="o-price"><div><div class="p">' + fcfa(o.price).replace(" FCFA", "") + '</div><div class="muted" style="font-size:.76rem">FCFA · ' + esc(o.durationLabel) + '</div></div>' +
-          '<button type="button" class="btn btn-accent btn-sm" data-pick="' + esc(o.insurerId) + '">Choisir</button></div></div>';
-      }).join("") + '</div>' +
-      '<div class="row" style="margin-top:18px"><button type="button" class="btn btn-ghost" data-prev="1">' + I("arrowLeft", 16) + ' Modifier la formule</button></div></div>';
+    return recap + '<div class="card">' +
+      '<div class="tariff-head"><div style="min-width:0"><div class="muted" style="font-size:.84rem">' + esc(q.categoryLabel) + '</div><div class="tariff-band">' + esc(q.bandLabel) + '</div></div>' +
+        '<span class="badge badge-brand">' + I("shield", 13) + ' Amas Assurances</span></div>' +
+      '<h3 style="margin:18px 0 10px;font-size:1.05rem">Durée de couverture</h3>' +
+      '<div class="dur-grid" id="durPick">' + chips + '</div>' +
+      '<div class="price-hero"><div><div class="ph-k">Prime TTC · ' + esc(q.durationLabel) + '</div><div class="ph-p">' + nfmt(q.price) + ' <span>FCFA</span></div></div>' +
+        '<div class="ph-guar">' + q.guarantees.map(function (g) { return '<span>' + I("check", 14) + esc(g) + '</span>'; }).join("") + '</div></div>' +
+      '<details class="prime-detail"><summary>Détail de la prime (fiche officielle Amas)</summary>' + breakdownTable(q.rows) + '</details>' +
+      '<div class="row" style="justify-content:space-between;margin-top:20px;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Retour</button>' +
+      '<button type="button" class="btn btn-primary" data-pay-step>Payer ' + fcfa(q.price) + ' ' + I("arrowRight", 16) + '</button></div></div>';
   }
   function quoteStepPayment() {
     var v = DB.vehicle(wiz.vehicleId), o = wiz.offer, m = method(wiz.payMethod);
@@ -940,28 +1009,27 @@
       '</div>' +
       '<div class="card card-2"><h3 style="margin-bottom:12px;font-size:1.05rem">Récapitulatif</h3>' +
         summaryRow("Véhicule", esc(v.brand + " " + v.model)) + summaryRow("Immatriculation", esc(v.plate)) +
-        summaryRow("Assureur", esc(o.insurer)) + summaryRow("Formule", esc(o.coverageName)) +
-        summaryRow("Durée", esc(o.durationLabel)) + summaryRow("Franchise", fcfa(o.franchise)) +
+        summaryRow("Catégorie", esc(o.categoryLabel)) + summaryRow("Tranche", esc(o.bandLabel)) +
+        summaryRow("Garantie", esc(o.coverageName)) + summaryRow("Durée", esc(o.durationLabel)) +
         '<div class="side-sep" style="margin:12px 0"></div>' +
         '<div class="row-between"><b>Total à payer</b><b class="brand-blue" style="font-size:1.3rem">' + fcfa(o.price) + '</b></div>' +
-        '<div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn btn-ghost btn-sm" data-prev="2">' + I("arrowLeft", 15) + ' Changer d\'offre</button></div>' +
+        '<div class="muted" style="font-size:.8rem;margin-top:4px">Prime TTC de la fiche Amas : taxes, CEDEAO et FGA compris.</div>' +
+        '<div class="row" style="margin-top:14px;gap:8px"><button type="button" class="btn btn-ghost btn-sm" data-prev="1">' + I("arrowLeft", 15) + ' Changer la durée</button></div>' +
       '</div></div>';
   }
   function summaryRow(k, v) { return '<div class="row-between" style="padding:6px 0;gap:10px"><span class="muted" style="font-size:.88rem">' + k + '</span><span style="font-weight:600;font-size:.92rem;text-align:right">' + v + '</span></div>'; }
 
   function quoteBindings() {
     function on(sel, fn) { root.querySelectorAll(sel).forEach(function (b) { b.addEventListener("click", function () { fn(b); }); }); }
-    on("[data-veh]", function (b) { wiz.vehicleId = b.getAttribute("data-veh"); wiz.offer = null; render(); });
-    on("[data-cover]", function (b) { wiz.coverageId = b.getAttribute("data-cover"); wiz.offer = null; render(); });
+    on("[data-veh]", function (b) { wiz.vehicleId = b.getAttribute("data-veh"); wiz.offer = null; wiz.months = null; render(); });
     on("[data-dur]", function (b) { wiz.months = +b.getAttribute("data-dur"); wiz.offer = null; render(); });
-    on("[data-sort]", function (b) { wiz.sort = b.getAttribute("data-sort"); render(); });
     on("[data-next]", function (b) { wiz.step = +b.getAttribute("data-next"); render(); });
     on("[data-prev]", function (b) { wiz.step = +b.getAttribute("data-prev"); render(); });
     on("[data-goto]", function (b) { wiz.step = +b.getAttribute("data-goto"); render(); });
-    on("[data-pick]", function (b) {
-      var id = b.getAttribute("data-pick");
-      wiz.offer = currentOffers().filter(function (o) { return o.insurerId === id; })[0];
-      wiz.step = 3; render();
+    on("[data-pay-step]", function () {
+      var q = PRICING.quote(DB.vehicle(wiz.vehicleId), wiz.months);
+      if (!q.ok) return UI.toast(q.message, "error");
+      wiz.offer = q; wiz.step = 2; render();
     });
     on("[data-pay]", function (b) {
       var num = document.getElementById("payNumber");
@@ -1011,11 +1079,11 @@
     shell({ title: "Contrats", active: "contracts", content: content });
   }
   function contractFull(c) {
-    var ins = insurerOf(c), v = DB.vehicle(c.vehicleId) || {};
+    var v = DB.vehicle(c.vehicleId) || {};
     var days = UI.daysBetween(new Date(), c.endDate);
     return '<a href="#contract/' + encodeURIComponent(c.id) + '" class="card card-hover link-card"><div class="contract-card">' +
-      '<div class="cc-head"><span class="cc-logo" style="background:' + esc(ins.accent) + '">' + esc((c.insurer || "?").slice(0, 1)) + '</span>' +
-      '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(c.insurer) + ' · ' + esc(c.coverageName) + '</div>' +
+      '<div class="cc-head"><span class="icon-tile">' + I(catIcon(v), 22) + '</span>' +
+      '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(c.coverageName) + ' · ' + c.months + ' mois</div>' +
       '<div class="muted ellipsis" style="font-size:.85rem">' + esc((v.brand || "") + " " + (v.model || "")) + ' · ' + esc(v.plate || "") + ' · N° ' + esc(c.number) + '</div></div>' +
       statusBadge(c) + '</div>' +
       '<div class="cc-meta"><div class="m"><div class="k">Prime</div><div class="val">' + fcfa(c.price) + '</div></div>' +
@@ -1041,13 +1109,15 @@
         '<div style="min-width:0"><div style="font-size:.78rem;opacity:.85">Attestation d\'assurance</div><h3>' + esc(c.coverageName) + '</h3></div></div>' +
         '<span class="badge" style="background:rgba(255,255,255,.2);color:#fff"><span class="dot"></span>' + (c.status === "active" ? "Valide" : "Expiré") + '</span></div>' +
       '<div class="doc-body"><div class="doc-grid">' +
-        di("N° de contrat", esc(c.number)) + di("Assureur", esc(c.insurer)) +
+        di("N° de contrat", esc(c.number)) + di("Assureur", esc(c.insurer || "Amas Assurances")) +
         di("Assuré", esc(user.name)) + di("Véhicule", esc((v.brand || "") + " " + (v.model || "") + (v.year ? " (" + v.year + ")" : ""))) +
-        di("Immatriculation", esc(v.plate || "—")) + di("Prime payée", fcfa(c.price)) +
+        di("Immatriculation", esc(v.plate || "—")) + di("Catégorie", c.tariff ? esc(c.tariff.categoryLabel) + " · " + esc(c.tariff.bandLabel) : "—") +
+        di("Garantie", esc(c.coverageName)) + di("Durée", c.months + " mois") +
         di("Prise d'effet", fdate(c.startDate)) + di("Échéance", fdate(c.endDate)) +
+        di("Prime payée (TTC)", fcfa(c.price)) +
       '</div>' +
       '<div class="doc-qr"><div id="qrSlot"></div><div style="flex:1;min-width:180px"><div style="font-weight:700">Vérification du contrat</div>' +
-        '<p class="muted" style="font-size:.85rem;margin:4px 0 10px">Le QR code et le code ci-dessous permettent à la police ou à un assureur de contrôler votre attestation.</p>' +
+        '<p class="muted" style="font-size:.85rem;margin:4px 0 10px">Le QR code et le code ci-dessous permettent aux forces de l\'ordre de contrôler votre attestation en quelques secondes.</p>' +
         '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="badge badge-brand mono code-btn" id="copyToken" title="Copier le code">' + esc(c.verifyToken) + ' ' + I("copy", 13) + '</button>' +
         '<a href="' + esc(verifyPath) + '" class="btn btn-ghost btn-sm">' + I("qr", 15) + ' Tester la vérification</a></div></div></div>' +
       '<div class="doc-actions">' +
@@ -1056,6 +1126,7 @@
         (canRenew ? '<button type="button" class="btn btn-accent" id="renewBtn">' + I("refresh", 18) + ' Renouveler</button>' : "") +
         '<a href="#claim-new?contract=' + encodeURIComponent(c.id) + '" class="btn btn-ghost">' + I("warning", 18) + ' Déclarer un sinistre</a>' +
       '</div></div></div>' +
+      (c.tariff && c.tariff.rows ? '<div class="card" style="margin-top:18px"><div class="section-title"><h3>Détail de la prime</h3><span class="badge badge-brand">Fiche ' + esc(c.tariff.categoryLabel) + '</span></div>' + breakdownTable(c.tariff.rows) + '</div>' : "") +
       (pays.length ? '<div class="card" style="margin-top:18px"><div class="section-title"><h3>Paiements de ce contrat</h3><a href="#payments" class="btn btn-soft btn-sm">Tous les paiements</a></div>' + pays.map(paymentRow).join("") + '</div>' : "");
 
     shell({ title: "Contrat " + c.number, active: "contracts", content: content, onMount: function () {
@@ -1085,7 +1156,7 @@
   }
   function shareContract(c, v, btn) {
     var msg = "Mon attestation d'assurance auto Amas Assurances\n" +
-      "Contrat n° " + c.number + " · " + c.coverageName + " · " + c.insurer + "\n" +
+      "Contrat n° " + c.number + " · " + c.coverageName + " · " + (c.insurer || "Amas Assurances") + "\n" +
       "Véhicule : " + ((v.brand || "") + " " + (v.model || "")).trim() + " (" + (v.plate || "") + ")\n" +
       "Valable jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + "\n" +
       "Vérifier : " + Docs.verifyUrl(c);
@@ -1110,10 +1181,11 @@
   }
   function renewModal(c) {
     var chosen = "orange";
+    var q = PRICING.quote(DB.vehicle(c.vehicleId), c.months), amount = q.ok ? q.price : c.price;
     UI.modal({
       title: "Renouveler le contrat",
-      body: '<p>Renouveler <b>' + esc(c.number) + '</b> (' + esc(c.coverageName) + ', ' + esc(c.insurer) + ') pour <b>' + c.months + ' mois</b>.</p>' +
-        '<div class="row-between" style="margin:12px 0"><span class="muted">Montant</span><b class="brand-blue" style="font-size:1.2rem">' + fcfa(c.price) + '</b></div>' +
+      body: '<p>Renouveler <b>' + esc(c.number) + '</b> (' + esc(c.coverageName) + ', Amas Assurances) pour <b>' + c.months + ' mois</b>.</p>' +
+        '<div class="row-between" style="margin:12px 0"><span class="muted">Montant (tarif Amas en vigueur)</span><b class="brand-blue" style="font-size:1.2rem">' + fcfa(amount) + '</b></div>' +
         '<div class="label" style="margin-bottom:8px">Mode de paiement</div><div class="row" style="flex-wrap:wrap;gap:8px">' +
         METHODS.map(function (m) { return '<button type="button" class="chip ' + (m[0] === chosen ? "is-active" : "") + '" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join("") + '</div>' +
         (c.status === "active" ? '<p class="muted" style="font-size:.85rem;margin-top:12px">La nouvelle période commencera à la fin de la période en cours : vous ne perdez aucun jour.</p>' : ""),
@@ -1383,10 +1455,14 @@
   }
   function userContext(user) {
     var lines = ["Nom : " + user.name + " (code parrainage " + (user.referralCode || "-") + ", " + DB.referredUsers().length + " filleul(s))"];
-    DB.vehicles().forEach(function (v) { lines.push("Véhicule : " + v.brand + " " + v.model + " " + v.year + ", " + v.plate + ", " + v.power + " CV, " + v.fuel + ", usage " + v.usage + ", valeur " + Math.round(v.value) + " FCFA"); });
+    DB.vehicles().forEach(function (v) {
+      var q = PRICING.quote(v, PRICING.defaultMonths(v));
+      lines.push("Véhicule : " + v.brand + " " + v.model + ", " + v.plate + ", " + vehicleSpec(v) +
+        (q.ok ? ", tarif Amas " + q.categoryLabel + " (" + q.bandLabel + ") : " + q.price + " FCFA TTC pour " + q.durationLabel : ""));
+    });
     DB.contracts().forEach(function (c) {
       var d = UI.daysBetween(new Date(), c.endDate);
-      lines.push("Contrat " + c.number + " : " + c.coverageName + " chez " + c.insurer + ", " + (c.status === "active" ? "actif, expire le " + new Date(c.endDate).toLocaleDateString("fr-FR") + " (dans " + d + " jours)" : "expiré") + ", prime " + Math.round(c.price) + " FCFA");
+      lines.push("Contrat " + c.number + " : " + c.coverageName + " Amas Assurances, " + c.months + " mois, " + (c.status === "active" ? "actif, expire le " + new Date(c.endDate).toLocaleDateString("fr-FR") + " (dans " + d + " jours)" : "expiré") + ", prime " + Math.round(c.price) + " FCFA");
     });
     DB.claims().forEach(function (c) { lines.push("Sinistre : " + c.type + " déclaré le " + new Date(c.createdAt).toLocaleDateString("fr-FR") + ", statut " + c.status); });
     lines.push("Paiements : " + DB.payments().length);
@@ -1422,7 +1498,7 @@
     if (!chat.turns.length) bubble("bot", "Bonjour " + firstName(user) + " 👋 Je suis l'assistant Amas Assurances. Je connais vos contrats et vos véhicules : posez-moi vos questions sur vos garanties, un devis, un sinistre ou un renouvellement.");
     chat.turns.forEach(function (t) { bubble(t.role === "user" ? "me" : "bot", t.content); });
 
-    var suggestions = ["Quand expire mon contrat ?", "Quelle formule pour ma voiture ?", "Comment déclarer un sinistre ?", "Quels modes de paiement ?"];
+    var suggestions = ["Quand expire mon contrat ?", "Combien coûte mon assurance ?", "Comment déclarer un sinistre ?", "Quels modes de paiement ?"];
     document.getElementById("chatSuggest").innerHTML = suggestions.map(function (s) { return '<button type="button" class="chip" data-s="' + esc(s) + '">' + esc(s) + '</button>'; }).join("");
     root.querySelectorAll("[data-s]").forEach(function (b) { b.addEventListener("click", function () { ask(b.getAttribute("data-s")); }); });
     document.getElementById("chatForm").addEventListener("submit", function (e) { e.preventDefault(); ask(input.value); });
@@ -1476,18 +1552,22 @@
     var t = q.toLowerCase(), contracts = DB.contracts();
     var active = contracts.filter(function (c) { return c.status === "active"; });
     if (/expir|échéan|echean|fin de (mon )?contrat|quand/.test(t) && active.length) {
-      return { text: active.map(function (c) { return "Votre contrat " + c.number + " (" + c.coverageName + ", " + c.insurer + ") expire le " + new Date(c.endDate).toLocaleDateString("fr-FR") + ", dans " + UI.daysBetween(new Date(), c.endDate) + " jours."; }).join("\n") + "\nVous pouvez le renouveler en un clic depuis le contrat.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
+      return { text: active.map(function (c) { return "Votre contrat " + c.number + " (" + c.coverageName + ", " + c.months + " mois) expire le " + new Date(c.endDate).toLocaleDateString("fr-FR") + ", dans " + UI.daysBetween(new Date(), c.endDate) + " jours."; }).join("\n") + "\nVous pouvez le renouveler en un clic depuis le contrat.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
     }
-    if (/sinistre|accident|déclar|declar|choc|accroch/.test(t)) return { text: "Pour déclarer un sinistre : choisissez le contrat, décrivez l'accident, ajoutez des photos des dégâts sous plusieurs angles et le lieu. Votre dossier est transmis immédiatement à l'assureur et vous suivez chaque étape.", actions: [{ href: "#claim-new", label: "Déclarer un sinistre" }] };
-    if (/tous risques|tiers|formule|garantie|couverture|choisir/.test(t)) return { text: "3 formules : Tiers (responsabilité civile obligatoire), Tiers Étendu (+ vol, incendie, bris de glace, assistance) et Tous Risques (+ dommages tous accidents, catastrophes naturelles, véhicule de remplacement). Pour un véhicule récent ou de valeur, Tous Risques est conseillé ; pour un véhicule ancien, Tiers Étendu offre un bon équilibre.", actions: [{ href: "#quote", label: "Faire un devis" }] };
-    if (/prix|tarif|coût|cout|combien|cher/.test(t)) return { text: "Le prix dépend de la valeur, de la puissance fiscale, de l'âge et de l'usage du véhicule, de la formule et de la durée (1 à 12 mois). Le devis compare 6 assureurs en quelques secondes.", actions: [{ href: "#quote", label: "Faire un devis" }] };
+    if (/sinistre|accident|déclar|declar|choc|accroch/.test(t)) return { text: "Pour déclarer un sinistre : choisissez le contrat, décrivez l'accident, ajoutez des photos des dégâts sous plusieurs angles et le lieu. Votre dossier est transmis immédiatement à Amas Assurances et vous suivez chaque étape.", actions: [{ href: "#claim-new", label: "Déclarer un sinistre" }] };
+    if (/tous risques|tiers|formule|garantie|couverture|choisir/.test(t)) return { text: "Amas Assurances vous couvre en responsabilité civile automobile (l'assurance obligatoire), avec la défense et recours, et l'individuelle personnes transportées pour les voitures particulières. Le prix suit la fiche officielle Amas de votre catégorie de véhicule.", actions: [{ href: "#quote", label: "Voir mon tarif" }] };
+    if (/prix|tarif|coût|cout|combien|cher/.test(t)) {
+      var ex = PRICING.quote({ category: "vp", power: 8, fuel: "Essence" }, 12);
+      return { text: "Le prix suit la fiche officielle Amas Assurances : voiture particulière selon la puissance fiscale et l'énergie, utilitaire selon la charge utile, deux-roues selon la cylindrée. Durée au choix de 1 à 12 mois (6 ou 12 mois pour les deux-roues)." +
+        (ex.ok ? " Exemple : voiture de 8 CV essence, 12 mois = " + nfmt(ex.price) + " FCFA TTC." : "") + " Scannez votre carte grise : le montant s'affiche tout de suite.", actions: [{ href: "#quote", label: "Voir mon tarif" }] };
+    }
     if (/paiement|payer|orange|wave|mtn|moov|carte|visa/.test(t)) return { text: "Vous pouvez payer par Orange Money, MTN MoMo, Moov Money, Wave, Visa ou Mastercard. L'attestation PDF est générée dès la confirmation du paiement, et chaque paiement a son reçu.", actions: [{ href: "#payments", label: "Mes paiements" }] };
     if (/renouvel/.test(t)) return { text: "Vous êtes prévenu 30, 15, 7 et 1 jour avant l'échéance. Le renouvellement se fait en un clic depuis le contrat, sans perdre de jours de couverture.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
     if (/parrain|filleul|code|cashback/.test(t)) return { text: "Partagez votre code de parrainage : vous gagnez 2 500 FCFA de cashback par filleul inscrit, et une réduction tous les 2 filleuls.", actions: [{ href: "#referral", label: "Parrainage" }] };
     if (/attestation|pdf|document|qr/.test(t)) return { text: "Votre attestation PDF (avec QR code de vérification) se télécharge depuis la page de chaque contrat. Vous pouvez aussi l'envoyer sur WhatsApp.", actions: [{ href: "#contracts", label: "Mes contrats" }] };
     if (/carte grise|scanner|photo|véhicule|vehicule/.test(t)) return { text: "Pour ajouter un véhicule, prenez en photo le recto et le verso de votre carte grise : l'IA lit les deux faces et remplit le formulaire. Vous vérifiez puis enregistrez.", actions: [{ href: "#vehicle-add", label: "Ajouter un véhicule" }] };
-    if (/bonjour|salut|hello|bonsoir|^hi\b/.test(t)) return { text: "Bonjour 👋 Je peux vous aider à choisir une formule, faire un devis, déclarer un sinistre ou comprendre vos garanties.", actions: [] };
-    return { text: "Je peux vous aider sur les formules, les tarifs, le paiement, les sinistres, le renouvellement et le parrainage. Reformulez votre question avec l'un de ces mots, ou contactez le support sur WhatsApp.", actions: [{ href: "#quote", label: "Faire un devis" }] };
+    if (/bonjour|salut|hello|bonsoir|^hi\b/.test(t)) return { text: "Bonjour 👋 Je peux vous donner votre tarif Amas, faire un devis, déclarer un sinistre ou expliquer vos garanties.", actions: [] };
+    return { text: "Je peux vous aider sur les garanties, les tarifs, le paiement, les sinistres, le renouvellement et le parrainage. Reformulez votre question avec l'un de ces mots, ou contactez le support sur WhatsApp.", actions: [{ href: "#quote", label: "Faire un devis" }] };
   }
 
   /* ------------------------------------------------------------ Parrainage */

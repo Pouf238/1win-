@@ -394,7 +394,7 @@ h3, h4 { font-family: var(--font); line-height: 1.22; font-weight: 700; letter-s
 @keyframes modal-in { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
 
 /* Tables ----------------------------------------------------------------- */
-.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-xs); }
+.table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-xs); }
 table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .tbl th, .tbl td { text-align: left; padding: 13px 15px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .tbl th { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); background: var(--surface-2); font-weight: 700; }
@@ -599,7 +599,7 @@ body.landing { background-image: none; }
 .fc-time { bottom: 120px; left: -96px; animation-delay: -4.6s; }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 
-/* Partenaires -------------------------------------------------------------- */
+/* Bandeau des véhicules assurés -------------------------------------------- */
 .partners { padding: 40px 0 8px; }
 .partners-inner { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .partners-lbl { font-family: var(--font-cond); font-weight: 600; font-size: .86rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); }
@@ -672,7 +672,7 @@ body.landing { background-image: none; }
 .fields span { color: var(--text-muted); }
 .fields b { font-weight: 650; color: var(--text); white-space: nowrap; }
 
-/* Comparateur */
+/* Détail de la prime (tuile « Tarif automatique ») */
 .compare-viz { display: grid; gap: 6px; }
 .cmp { display: grid; grid-template-columns: 56px 1fr 62px; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; font-size: .85rem; }
 .cmp.best { background: var(--accent-50); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -884,6 +884,19 @@ body.landing { background-image: none; }
 @media (prefers-reduced-motion: reduce) {
   .hero-bg .glow, .float-card, .scanline, .pulse::after { animation: none !important; }
 }
+
+/* Tarifs Amas : choix de la catégorie et détail de la prime */
+.cat-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: -6px auto 26px; }
+.cat-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--text-soft); font: 600 .9rem/1.2 var(--font); cursor: pointer; transition: background .2s, color .2s, border-color .2s, box-shadow .2s; }
+.cat-chip:hover { border-color: var(--border-strong); color: var(--text); }
+.cat-chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: var(--shadow-brand); }
+.cat-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.price-grid.is-2 { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; }
+.tariff-viz .cmp { grid-template-columns: 1fr auto; grid-template-areas: "n p" "b b"; row-gap: 7px; }
+.tariff-viz .cmp-n { grid-area: n; }
+.tariff-viz .cmp-p { grid-area: p; }
+.tariff-viz .cmp-bar { grid-area: b; }
+.tariff-viz .cmp-bar i { transition: width .4s ease; }
 
 /* ==========================================================================
    Amas Assurances — Application client (shell, dashboard, wizard, contrat…)
@@ -1425,6 +1438,88 @@ button.media-thumb { cursor: zoom-in; }
 .auth-card .btn { white-space: normal; text-align: center; line-height: 1.25; padding-top: 6px; padding-bottom: 6px; }
 /* Montants longs (ex. total payé en FCFA) : taille réduite, alignés sur les autres chiffres */
 .kpi .v.v-sm { font-size: 1.5rem; margin-top: 30px; white-space: nowrap; }
+
+/* ==========================================================================
+   Tarif Amas Assurances : prix en direct, choix de la durée, détail de la prime
+   ========================================================================== */
+.field[hidden] { display: none; }
+.tariff-live {
+  grid-column: 1 / -1; display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: var(--r-lg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 7%, var(--surface)), color-mix(in srgb, var(--accent) 7%, var(--surface)));
+  border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--border));
+}
+.tariff-live .tl-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; color: #fff; background: var(--grad-brand); box-shadow: var(--shadow-brand); }
+.tariff-live .tl-k { font-size: .76rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-soft); }
+.tariff-live .tl-p { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; line-height: 1.15; color: var(--brand); letter-spacing: -.01em; margin-top: 2px; }
+.tariff-live .tl-p span { font-family: var(--font); font-size: .85rem; font-weight: 600; color: var(--text-soft); letter-spacing: 0; }
+.tariff-live .tl-band { font-size: .88rem; color: var(--text); margin-top: 2px; }
+.tariff-live .tl-more, .tariff-live .tl-msg { font-size: .84rem; color: var(--text-soft); margin-top: 4px; }
+.tariff-live.is-pending { background: var(--surface-2); border-color: var(--border); }
+.tariff-live.is-pending .tl-ic { background: var(--surface); color: var(--text-muted); box-shadow: none; border: 1px solid var(--border); }
+
+.tariff-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.tariff-band { font-weight: 700; font-size: 1.05rem; }
+.dur-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+.dur-opt {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 8px 6px;
+  border-radius: var(--r); border: 1.5px solid var(--border); background: var(--surface); color: inherit; cursor: pointer;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.dur-opt b { font-size: .92rem; }
+.dur-opt span { font-size: .76rem; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dur-opt:hover { border-color: var(--brand); }
+.dur-opt.is-active { border-color: var(--brand); background: var(--brand-50); box-shadow: 0 0 0 1px var(--brand); }
+.dur-opt.is-active span { color: var(--brand); font-weight: 600; }
+.dur-opt:focus-visible { outline: none; box-shadow: var(--ring); }
+
+.price-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-top: 18px; padding: 18px 20px; border-radius: var(--r-lg); background: var(--grad-ink); color: #fff; }
+.price-hero .ph-k { font-size: .85rem; color: rgba(255,255,255,.75); }
+.price-hero .ph-p { font-family: var(--font-display); font-size: 2.3rem; font-weight: 700; line-height: 1.1; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.price-hero .ph-p span { font-family: var(--font); font-size: .95rem; font-weight: 600; opacity: .8; letter-spacing: 0; }
+.price-hero .ph-guar { display: flex; flex-direction: column; gap: 5px; font-size: .86rem; }
+.price-hero .ph-guar span { display: flex; align-items: center; gap: 7px; }
+.price-hero .ph-guar .ic { color: var(--sky-on-ink); flex-shrink: 0; }
+
+.prime-detail { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.prime-detail > summary { cursor: pointer; padding: 12px 14px; min-height: 44px; font-weight: 600; font-size: .9rem; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.prime-detail > summary::-webkit-details-marker { display: none; }
+.prime-detail > summary::after { content: "+"; font-size: 1.15rem; line-height: 1; color: var(--brand); font-weight: 700; }
+.prime-detail[open] > summary::after { content: "\2212"; }
+.prime-detail > summary:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r); }
+.prime-detail .prime-table { margin: 0 14px 12px; width: calc(100% - 28px); }
+.prime-table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.prime-table th { text-align: left; font-weight: 500; color: var(--text-soft); padding: 7px 10px 7px 0; }
+.prime-table td { text-align: right; font-weight: 600; padding: 7px 0; white-space: nowrap; }
+.prime-table td span { color: var(--text-muted); font-weight: 500; font-size: .8em; }
+.prime-table tr + tr th, .prime-table tr + tr td { border-top: 1px solid var(--border); }
+.prime-table tr.is-sub th, .prime-table tr.is-sub td { color: var(--text); font-weight: 700; }
+.prime-table tr.is-total th, .prime-table tr.is-total td { color: var(--brand); font-weight: 800; font-size: 1rem; border-top: 2px solid var(--brand); }
+
+.veh-price { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex-shrink: 0; }
+.veh-price b { color: var(--brand); font-size: .98rem; white-space: nowrap; }
+.veh-price span { font-size: .76rem; color: var(--text-muted); white-space: nowrap; }
+@media (max-width: 420px) {
+  .price-hero .ph-p { font-size: 1.9rem; }
+  .cover-opt.veh-opt { flex-wrap: wrap; }
+  .cover-opt.veh-opt .veh-price { margin-left: 62px; align-items: flex-start; text-align: left; }
+}
+
+/* Administration : grilles tarifaires Amas et simulateur */
+.modal.modal-wide { max-width: min(1200px, 100%); }
+.tbl-tarif th, .tbl-tarif td { padding: 10px 12px; }
+.tbl-tarif .num { text-align: right; font-variant-numeric: tabular-nums; }
+.band-link { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--brand); font: inherit; font-weight: 650; text-align: left; cursor: pointer; }
+.band-link .ic { flex-shrink: 0; opacity: .7; }
+.band-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.band-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.tbl-tarif thead th.num { text-align: right; }
+.tbl-tarif tbody th { text-transform: none; letter-spacing: 0; font-size: .86rem; font-weight: 600; color: var(--text); background: var(--surface); white-space: normal; min-width: 170px; }
+.tbl-tarif thead th:first-child, .tbl-tarif tbody th { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--border); }
+.tbl-tarif tbody tr:hover th { background: var(--surface-2); }
+.tbl-tarif tr.is-total th, .tbl-tarif tr.is-total td { font-weight: 700; color: var(--brand); background: var(--brand-50); }
+.sim-form { margin-top: 4px; }
+.sim-form [hidden] { display: none; }
+@media (max-width: 560px) { .tbl-tarif tbody th { min-width: 132px; font-size: .8rem; } }
 
 /* ==========================================================================
    Spécifique Next.js — utilitaires & page de vérification publique

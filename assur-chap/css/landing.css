@@ -145,7 +145,7 @@ body.landing { background-image: none; }
 .fc-time { bottom: 120px; left: -96px; animation-delay: -4.6s; }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 
-/* Partenaires -------------------------------------------------------------- */
+/* Bandeau des véhicules assurés -------------------------------------------- */
 .partners { padding: 40px 0 8px; }
 .partners-inner { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .partners-lbl { font-family: var(--font-cond); font-weight: 600; font-size: .86rem; letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); }
@@ -218,7 +218,7 @@ body.landing { background-image: none; }
 .fields span { color: var(--text-muted); }
 .fields b { font-weight: 650; color: var(--text); white-space: nowrap; }
 
-/* Comparateur */
+/* Détail de la prime (tuile « Tarif automatique ») */
 .compare-viz { display: grid; gap: 6px; }
 .cmp { display: grid; grid-template-columns: 56px 1fr 62px; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; font-size: .85rem; }
 .cmp.best { background: var(--accent-50); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -430,3 +430,16 @@ body.landing { background-image: none; }
 @media (prefers-reduced-motion: reduce) {
   .hero-bg .glow, .float-card, .scanline, .pulse::after { animation: none !important; }
 }
+
+/* Tarifs Amas : choix de la catégorie et détail de la prime */
+.cat-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: -6px auto 26px; }
+.cat-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); color: var(--text-soft); font: 600 .9rem/1.2 var(--font); cursor: pointer; transition: background .2s, color .2s, border-color .2s, box-shadow .2s; }
+.cat-chip:hover { border-color: var(--border-strong); color: var(--text); }
+.cat-chip[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: var(--shadow-brand); }
+.cat-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.price-grid.is-2 { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; }
+.tariff-viz .cmp { grid-template-columns: 1fr auto; grid-template-areas: "n p" "b b"; row-gap: 7px; }
+.tariff-viz .cmp-n { grid-area: n; }
+.tariff-viz .cmp-p { grid-area: p; }
+.tariff-viz .cmp-bar { grid-area: b; }
+.tariff-viz .cmp-bar i { transition: width .4s ease; }

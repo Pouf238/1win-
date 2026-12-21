@@ -21,7 +21,7 @@ import {
   type VehicleRow,
 } from "@/lib/supabase/rows";
 import type { AdminData, AgentStats, AuthResult, Backend, CardPhotos, CardSide, ChatMessage, ChatReply, MfaEnroll, NewClaim, NewVehicle, NotificationPrefs, OAuthProvider, StorageBucket, VehicleOcr } from "./types";
-import type { AdminStats, Contract, Offer, User, VerifyResult } from "@/lib/types";
+import type { AdminStats, Contract, User, VerifyResult } from "@/lib/types";
 
 let companiesCache: CompanyRow[] = [];
 
@@ -31,19 +31,21 @@ function sb(): SupabaseClient {
   return client;
 }
 
+// Nom de l'assureur des contrats (Amas Assurances ; colonnes publiques seulement)
 async function loadCompanies(): Promise<CompanyRow[]> {
   if (companiesCache.length) return companiesCache;
-  const { data } = await sb()
-    .from("insurance_companies")
-    .select("id, name, slug, logo_url, brand_color, rating, claim_days, description, is_active")
-    .eq("is_active", true);
+  const { data } = await sb().from("insurance_companies").select("id, name, slug, brand_color");
   companiesCache = (data as CompanyRow[]) || [];
   return companiesCache;
 }
 
-async function companyIdForSlug(slug: string): Promise<string | null> {
-  const companies = await loadCompanies();
-  return companies.find((c) => c.slug === slug)?.id ?? null;
+// Énergie au format de la base (enum fuel_type)
+function fuelCode(fuel: string | null | undefined): "essence" | "diesel" | "hybride" | "electrique" {
+  const f = String(fuel ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/diesel|gasoil|gazole/.test(f)) return "diesel";
+  if (/hybride/.test(f)) return "hybride";
+  if (/electrique/.test(f)) return "electrique";
+  return "essence";
 }
 
 function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
@@ -110,16 +112,10 @@ async function loadProfile(): Promise<User | null> {
   return nUser(data as UserRow) ?? { id: au.user.id, name: au.user.email ?? "", email: au.user.email ?? "", phone: "", role: "client", referralCode: "", createdAt: new Date().toISOString() };
 }
 
-// Pipeline d'achat : initiation paiement -> (redirection | webhook simulé) -> contrat
-async function purchase(params: {
-  insurerId: string;
-  vehicleId: string;
-  coverageId: string;
-  months: number;
-  payMethod: string;
-  phone?: string;
-}): Promise<Contract | null> {
-  const companyId = await companyIdForSlug(params.insurerId);
+// Pipeline d'achat : initiation paiement -> (redirection | webhook simulé) -> contrat.
+// Seuls le véhicule et la durée sont envoyés : le serveur relit la grille Amas
+// et fixe lui-même le montant à payer.
+async function purchase(params: { vehicleId: string; months: number; payMethod: string; phone?: string }): Promise<Contract | null> {
   const init = await callFn<{
     error?: string;
     simulated?: boolean;
@@ -127,8 +123,6 @@ async function purchase(params: {
     transaction_id?: string;
   }>("cinetpay-initiate", {
     vehicleId: params.vehicleId,
-    companyId,
-    coverage: params.coverageId,
     months: params.months,
     provider: params.payMethod || "cinetpay",
     phone: params.phone,
@@ -261,10 +255,12 @@ export const supabaseBackend: Backend = {
       year: d.year,
       plate: d.plate,
       vin: d.vin || null,
-      fiscal_power: d.power,
-      fuel: (d.fuel || "essence").toLowerCase().replace("é", "e").replace("É", "e"),
-      value: d.value,
-      usage: d.usage,
+      // Catégorie de la grille Amas et donnée qui fixe la tranche (migration 0012)
+      tariff_category: d.category,
+      fiscal_power: d.category === "vp" ? d.power ?? null : null,
+      fuel: fuelCode(d.fuel), // colonne obligatoire (essence par défaut) ; seule la fiche VP l'utilise
+      payload_kg: d.category === "tpc" || d.category === "tpm" ? d.payloadKg ?? null : null,
+      engine_cc: d.category === "cyclo" ? d.engineCc ?? null : null,
       registration_doc_url: d.registrationDocUrl ?? null,
       // colonne ajoutée par la migration 0010 : envoyée seulement quand il y a un verso
       ...(d.registrationDocBackUrl ? { registration_doc_back_url: d.registrationDocBackUrl } : {}),
@@ -286,23 +282,16 @@ export const supabaseBackend: Backend = {
     return ((data as ContractRow[]) || []).map((r) => nContract(r, companies));
   },
 
-  async createContract(offer: Offer, vehicleId, method) {
+  async createContract(vehicleId, months, method) {
     const user = await loadProfile();
-    return purchase({
-      insurerId: offer.insurerId,
-      vehicleId,
-      coverageId: offer.coverageId,
-      months: offer.months,
-      payMethod: method,
-      phone: user?.phone,
-    });
+    return purchase({ vehicleId, months, payMethod: method, phone: user?.phone });
   },
 
   async renewContract(id) {
     const contracts = await this.getContracts();
     const c = contracts.find((x) => x.id === id);
     if (!c) return null;
-    return purchase({ insurerId: c.insurerId, vehicleId: c.vehicleId, coverageId: c.coverageId, months: c.months, payMethod: "cinetpay" });
+    return purchase({ vehicleId: c.vehicleId, months: c.months, payMethod: "cinetpay" });
   },
 
   async getContractPdf(contractId): Promise<string | null> {
@@ -450,7 +439,8 @@ export const supabaseBackend: Backend = {
       revenueAll: Number(s.revenue_all || 0),
       revenueMonth: Number(s.revenue_month || 0),
       revenueDay: Number(s.revenue_day || 0),
-      conversion: 38,
+      // part des clients ayant souscrit au moins un contrat (migration 0012)
+      conversion: Number(s.conversion || 0),
     };
   },
 

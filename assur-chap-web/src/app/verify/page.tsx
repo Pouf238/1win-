@@ -108,11 +108,11 @@ export default function VerifyPage() {
                 </div>
                 <div className="di">
                   <div className="k">Assureur</div>
-                  <div className="v">{result.insurer}</div>
+                  <div className="v">{result.insurer || "Amas Assurances"}</div>
                 </div>
                 <div className="di">
-                  <div className="k">Formule</div>
-                  <div className="v">{result.coverage_name}</div>
+                  <div className="k">Garantie</div>
+                  <div className="v">{result.coverage_name || "Responsabilité civile"}</div>
                 </div>
                 <div className="di">
                   <div className="k">Assuré</div>

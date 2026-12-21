@@ -16,12 +16,12 @@ export default function AssistantPage() {
   const logRef = useRef<HTMLDivElement>(null);
 
   const welcome = en
-    ? "Hi 👋 I'm your Amas Assurances assistant. Ask me about plans, coverage, pricing, or how to file a claim."
-    : "Bonjour 👋 Je suis votre assistant Amas Assurances. Posez vos questions sur les formules, garanties, tarifs ou la déclaration d'un sinistre.";
+    ? "Hi 👋 I'm your Amas Assurances assistant. Ask me for your Amas price, about your cover, a renewal or how to file a claim."
+    : "Bonjour 👋 Je suis votre assistant Amas Assurances. Demandez-moi votre tarif Amas, posez vos questions sur vos garanties, un renouvellement ou la déclaration d'un sinistre.";
 
   const suggestions = en
-    ? ["Which plan for an old car?", "How do I file a claim?", "What does Comprehensive cover?", "How is the price calculated?"]
-    : ["Quelle formule pour une voiture ancienne ?", "Comment déclarer un sinistre ?", "Que couvre le Tous Risques ?", "Comment est calculé le prix ?"];
+    ? ["How much is cover for my motorbike?", "How do I file a claim?", "What does third-party liability cover?", "How is the price calculated?"]
+    : ["Combien coûte l'assurance de ma moto ?", "Comment déclarer un sinistre ?", "Que couvre la responsabilité civile ?", "Comment est calculé le prix ?"];
 
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: "assistant", content: welcome }]);
   const [input, setInput] = useState("");

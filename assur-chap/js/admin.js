@@ -1,8 +1,8 @@
 /* ==========================================================================
    Amas Assurances — Espace administrateur / agent
    Connexion obligatoire (rôle admin ou agent), puis : statistiques, contrats
-   (attestation PDF), clients, assureurs (ajout / retrait), sinistres (suivi
-   du dossier avec notification du client), commissions calculées.
+   (attestation PDF), clients, tarifs Amas (grilles officielles et simulateur),
+   sinistres (suivi du dossier avec notification du client), encaissements.
    ========================================================================== */
 (function () {
   "use strict";
@@ -10,19 +10,29 @@
   Store.init();
   var I = UI.icon, esc = UI.escapeHtml, fcfa = UI.fcfa, fdate = UI.fdate;
   var root = document.getElementById("root");
-  var tab = (location.hash.replace("#", "")) || "overview";
-  window.addEventListener("hashchange", function () { tab = location.hash.replace("#", "") || "overview"; render(); });
+  // Anciens liens (comparateur multi-assureurs) redirigés vers les nouveaux onglets
+  var ALIAS = { insurers: "tarifs", commissions: "payments" };
+  function readTab() { var t = location.hash.replace("#", "") || "overview"; return ALIAS[t] || t; }
+  var tab = readTab();
+  window.addEventListener("hashchange", function () { tab = readTab(); render(); });
 
   var TABS = [
     { key: "overview", icon: "chart", label: "Statistiques" },
     { key: "contracts", icon: "file", label: "Contrats" },
     { key: "clients", icon: "users", label: "Clients" },
-    { key: "insurers", icon: "shield", label: "Assureurs" },
+    { key: "tarifs", icon: "grid", label: "Tarifs" },
     { key: "claims", icon: "warning", label: "Sinistres" },
-    { key: "commissions", icon: "wallet", label: "Commissions" }
+    { key: "payments", icon: "wallet", label: "Encaissements" }
   ];
   var CLAIM_STEPS = ["Déclaration reçue", "En cours d'expertise", "Expert mandaté", "Approuvé", "Indemnisé"];
-  var CASHBACK = 2500, AGENT_RATE = 0.10;
+  var CASHBACK = 2500;
+  var CAT_COLORS = { vp: "var(--brand)", tpc: "var(--accent)", tpm: "var(--brand-700)", cyclo: "var(--warning)" };
+  function nfmt(n) { return Math.round(n || 0).toLocaleString("fr-FR"); }
+  // Catégorie tarifaire d'un contrat : instantané du tarif, sinon catégorie du véhicule
+  function contractCat(c) {
+    var id = (c.tariff && c.tariff.category) || (Store.vehicle(c.vehicleId) || {}).category || "vp";
+    return PRICING.category(id) || { id: id, label: id, short: id };
+  }
 
   function staff() { var u = Store.currentUser(); return u && (u.role === "admin" || u.role === "agent") ? u : null; }
   function initials(n) { return String(n || "?").split(" ").filter(Boolean).map(function (w) { return w[0]; }).slice(0, 2).join("").toUpperCase(); }
@@ -66,9 +76,9 @@
     var body = "";
     if (tab === "contracts") body = contractsTab();
     else if (tab === "clients") body = clientsTab();
-    else if (tab === "insurers") body = insurersTab();
+    else if (tab === "tarifs") body = tarifsTab();
     else if (tab === "claims") body = claimsTab();
-    else if (tab === "commissions") body = commissionsTab();
+    else if (tab === "payments") body = paymentsTab();
     else body = overview(s);
 
     root.innerHTML =
@@ -101,15 +111,10 @@
   function logout() { Store.logout(); UI.toast("Vous êtes déconnecté", "info"); render(); }
 
   function bind() {
-    var add = document.getElementById("addInsurer");
-    if (add) add.addEventListener("click", insurerForm);
-    root.querySelectorAll("[data-rm-ins]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var ins = PRICING.insurer(b.getAttribute("data-rm-ins"));
-        if (!ins) return;
-        UI.confirm({ title: "Retirer cet assureur ?", body: "<p><b>" + esc(ins.name) + "</b> ne sera plus proposé dans les nouveaux devis. Les contrats existants restent valables.</p>", okLabel: "Retirer", danger: true })
-          .then(function (ok) { if (!ok) return; Store.removeInsurer(ins.id); UI.toast(ins.name + " retiré des devis", "info"); render(); });
-      });
+    var sim = document.getElementById("simForm");
+    if (sim) bindSimulator(sim);
+    root.querySelectorAll("[data-band]").forEach(function (b) {
+      b.addEventListener("click", function () { var p = b.getAttribute("data-band").split(":"); bandSheet(p[0], p[1]); });
     });
     root.querySelectorAll("[data-advance]").forEach(function (b) { b.addEventListener("click", function () { advanceClaim(b.getAttribute("data-advance")); }); });
     root.querySelectorAll("[data-reject]").forEach(function (b) { b.addEventListener("click", function () { rejectClaim(b.getAttribute("data-reject")); }); });
@@ -145,7 +150,7 @@
       '<div class="kpi-grid">' +
         akpi("wallet", "Revenus du jour", fcfa(s.revenueDay), "#contracts") +
         akpi("chart", "Revenus du mois", fcfa(s.revenueMonth), "#contracts") +
-        akpi("star", "Revenus annuels", fcfa(s.revenueAll), "#commissions") +
+        akpi("star", "Revenus cumulés", fcfa(s.revenueAll), "#commissions") +
         akpi("file", "Contrats", s.contracts.toLocaleString("fr-FR"), "#contracts") +
       '</div>' +
       '<div class="kpi-grid" style="margin-top:14px">' +
@@ -155,8 +160,8 @@
         akpi("warning", "Sinistres", s.claims, "#claims") +
       '</div>' +
       '<div class="dash-grid" style="margin-top:18px">' +
-        '<div class="card card-pad-lg"><div class="section-title"><h3>Primes par assureur</h3><a class="btn btn-soft btn-sm" href="#insurers">Assureurs</a></div>' + insurerBars() + '</div>' +
-        '<div class="card card-pad-lg"><div class="section-title"><h3>Répartition des formules</h3></div>' + coverageDist() + '</div>' +
+        '<div class="card card-pad-lg"><div class="section-title"><h3>Primes par catégorie</h3><a class="btn btn-soft btn-sm" href="#tarifs">Tarifs</a></div>' + categoryBars() + '</div>' +
+        '<div class="card card-pad-lg"><div class="section-title"><h3>Primes par durée</h3></div>' + durationBars() + '</div>' +
       '</div>';
   }
   function akpi(icon, label, value, href) {
@@ -172,27 +177,28 @@
         '<div class="progress" style="margin-top:5px"><span style="width:' + pct + '%;background:' + esc(d.accent) + '"></span></div></div>';
     }).join("");
   }
-  function insurerBars() {
-    return bars(PRICING.allInsurers().map(function (i) {
-      var val = Store.db.contracts.filter(function (c) { return c.insurerId === i.id; }).reduce(function (a, c) { return a + c.price; }, 0);
-      return { name: i.name, accent: i.accent, val: val };
+  function categoryBars() {
+    return bars(PRICING.CATEGORIES.map(function (cat) {
+      var val = Store.db.contracts.filter(function (c) { return contractCat(c).id === cat.id; }).reduce(function (a, c) { return a + c.price; }, 0);
+      return { name: cat.label, accent: CAT_COLORS[cat.id] || "var(--brand)", val: val };
     }).filter(function (r) { return r.val > 0; }).sort(function (a, b) { return b.val - a.val; }));
   }
-  function coverageDist() {
-    var colors = { tiers: "var(--text-muted)", tiers_plus: "var(--accent)", tous_risques: "var(--brand)" };
-    return bars(Object.keys(PRICING.COVERAGES).map(function (k) {
-      var val = Store.db.contracts.filter(function (c) { return c.coverageId === k; }).reduce(function (a, c) { return a + c.price; }, 0);
-      return { name: PRICING.COVERAGES[k].short, accent: colors[k] || "var(--brand)", val: val };
+  function durationBars() {
+    var by = {};
+    Store.db.contracts.forEach(function (c) { by[c.months] = (by[c.months] || 0) + c.price; });
+    return bars(Object.keys(by).map(Number).sort(function (a, b) { return b - a; }).map(function (m) {
+      return { name: PRICING.durationLabel(m), accent: m === 12 ? "var(--brand)" : "var(--accent)", val: by[m] };
     }));
   }
 
   /* -------------------------------------------------------------- Onglets */
   function contractsTab() {
     var contracts = Store.db.contracts.slice().sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
-    return tableCard("Tous les contrats", ["N°", "Client", "Assureur", "Formule", "Prime", "Échéance", "Statut", ""],
+    return tableCard("Tous les contrats", ["N°", "Client", "Catégorie", "Durée", "Prime TTC", "Échéance", "Statut", ""],
       contracts.map(function (c) {
-        var u = Store.userById(c.userId) || {};
-        return [esc(c.number), esc(u.name || "—"), esc(c.insurer), esc(c.coverageName), fcfa(c.price), fdate(c.endDate),
+        var u = Store.userById(c.userId) || {}, cat = contractCat(c);
+        return [esc(c.number), esc(u.name || "—"), '<span class="badge badge-brand" title="' + esc(cat.label) + '">' + esc(cat.short) + '</span>',
+          esc(PRICING.durationLabel(c.months)), fcfa(c.price), fdate(c.endDate),
           '<span class="badge ' + (c.status === "active" ? "badge-success" : "badge-danger") + '"><span class="dot"></span>' + (c.status === "active" ? "Actif" : "Expiré") + '</span>',
           '<button type="button" class="btn btn-ghost btn-sm" data-pdf="' + esc(c.id) + '" title="Attestation PDF">' + I("download", 15) + ' PDF</button>'];
       }));
@@ -205,47 +211,76 @@
         return ['<b>' + esc(u.name) + '</b>', esc(u.email), esc(u.phone || "—"), String(n), '<span class="badge badge-brand mono">' + esc(u.referralCode) + '</span>', fdate(u.createdAt)];
       }));
   }
-  function insurersTab() {
-    var list = PRICING.allInsurers();
-    return '<div class="hello"><div><h2>Compagnies partenaires</h2><p class="muted">' + list.length + ' assureurs proposés dans le comparateur.</p></div>' +
-      '<button class="btn btn-primary" type="button" id="addInsurer">' + I("plus", 18) + ' Ajouter un assureur</button></div>' +
-      '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">' +
-      list.map(function (i) {
-        var n = Store.db.contracts.filter(function (c) { return c.insurerId === i.id; }).length;
-        return '<div class="card card-hover"><div class="row" style="gap:12px"><span class="cc-logo" style="background:' + esc(i.accent) + '">' + esc(i.name.slice(0, 1)) + '</span>' +
-          '<div style="flex:1;min-width:0"><div style="font-weight:700">' + esc(i.name) + '</div><span class="rating" style="font-size:.85rem">' + I("star", 13) + Number(i.rating).toFixed(1) + '</span></div>' +
-          (i.custom ? '<span class="badge badge-accent">Ajouté</span>' : '<span class="badge badge-success"><span class="dot"></span>API OK</span>') + '</div>' +
-          '<p class="muted" style="font-size:.86rem;margin-top:10px">' + esc(i.desc) + '</p>' +
-          '<div class="row-between" style="margin-top:12px;font-size:.84rem"><span class="muted">Indemnisation ~' + esc(i.claimDays) + ' j · coef. ' + Number(i.mult).toFixed(2) + '</span><span class="muted">' + n + ' contrat(s)</span></div>' +
-          (i.custom ? '<button type="button" class="btn btn-ghost btn-sm btn-block" style="margin-top:12px" data-rm-ins="' + esc(i.id) + '">' + I("trash", 15) + ' Retirer des devis</button>' : "") +
-          '</div>';
-      }).join("") + '</div>';
+  /* --------------------------------------------------------------- Tarifs */
+  function tarifsTab() {
+    var cats = PRICING.CATEGORIES;
+    var nb = cats.reduce(function (a, c) { return a + c.bands.length; }, 0);
+    return '<div class="hello"><div><h2>Tarifs Amas Assurances</h2><p class="muted">Grilles officielles en vigueur' +
+      (PRICING.VERSION ? " (version " + esc(PRICING.VERSION) + ")" : "") + '. Le client obtient son prix automatiquement à partir de sa carte grise.</p></div>' +
+      '<span class="badge badge-brand">' + cats.length + ' catégories · ' + nb + ' tranches</span></div>' +
+      simulator() + cats.map(gridCard).join("");
   }
-  function insurerForm() {
+  function simulator() {
+    return '<div class="card card-pad-lg"><div class="section-title"><h3>Simulateur de prime</h3><span class="muted" style="font-size:.85rem">Même calcul que l\'espace client</span></div>' +
+      '<form id="simForm" class="form-grid sim-form" novalidate>' +
+        '<label class="field"><span class="label">Catégorie</span><select class="select" name="category">' +
+          PRICING.CATEGORIES.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.label) + '</option>'; }).join("") + '</select></label>' +
+        '<label class="field"><span class="label">Durée</span><select class="select" name="months"></select></label>' +
+        '<label class="field" data-basis="fiscalPower"><span class="label">Puissance fiscale (CV)</span><input class="input" name="power" type="number" inputmode="numeric" min="1" max="60" value="8" /></label>' +
+        '<label class="field" data-basis="fiscalPower"><span class="label">Énergie</span><select class="select" name="fuel"><option>Essence</option><option>Diesel</option></select></label>' +
+        '<label class="field" data-basis="payloadKg" hidden><span class="label">Charge utile (kg)</span><input class="input" name="payloadKg" type="number" inputmode="numeric" min="50" max="80000" value="2500" /></label>' +
+        '<label class="field" data-basis="engineCc" hidden><span class="label">Cylindrée (cm³)</span><input class="input" name="engineCc" type="number" inputmode="numeric" min="20" max="3000" value="125" /></label>' +
+      '</form><div id="simOut" aria-live="polite"></div></div>';
+  }
+  function primeTable(rows) {
+    return '<table class="prime-table"><tbody>' + PRICING.ROWS.filter(function (k) { return (k !== "ipt" && k !== "cedeao") || rows[k] > 0; }).map(function (k) {
+      return '<tr' + (k === "ttc" ? ' class="is-total"' : k === "nette" ? ' class="is-sub"' : "") + '><th scope="row">' + esc(PRICING.ROW_LABELS[k]) + '</th><td>' + nfmt(rows[k]) + ' <span>FCFA</span></td></tr>';
+    }).join("") + '</tbody></table>';
+  }
+  function bindSimulator(f) {
+    var out = document.getElementById("simOut");
+    function syncCategory() {
+      var cat = PRICING.category(f.category.value), cur = +f.months.value || 12;
+      f.querySelectorAll("[data-basis]").forEach(function (el) { el.hidden = el.getAttribute("data-basis") !== cat.basis; });
+      if (cat.months.indexOf(cur) < 0) cur = PRICING.defaultMonths({ category: cat.id });
+      f.months.innerHTML = cat.months.map(function (m) { return '<option value="' + m + '"' + (m === cur ? " selected" : "") + '>' + esc(PRICING.durationLabel(m)) + '</option>'; }).join("");
+    }
+    function update() {
+      var q = PRICING.quote({ category: f.category.value, power: f.power.value, fuel: f.fuel.value, payloadKg: f.payloadKg.value, engineCc: f.engineCc.value }, +f.months.value);
+      if (!q.ok) { out.innerHTML = '<p class="muted" style="margin-top:14px">' + esc(q.message || "Complétez les informations du véhicule.") + '</p>'; return; }
+      out.innerHTML = '<div class="price-hero"><div><div class="ph-k">Prime TTC · ' + esc(q.durationLabel) + '</div><div class="ph-p">' + nfmt(q.price) + ' <span>FCFA</span></div></div>' +
+        '<div class="ph-guar"><span>' + I("check", 15) + esc(q.categoryShort + " · " + q.bandLabel) + '</span><span>' + I("shield", 15) + esc(q.guarantees.join(", ")) + '</span></div></div>' +
+        '<details class="prime-detail"><summary>Détail de la prime</summary>' + primeTable(q.rows) + '</details>';
+    }
+    f.category.addEventListener("change", syncCategory);
+    f.addEventListener("input", update);
+    f.addEventListener("change", update);
+    f.addEventListener("submit", function (e) { e.preventDefault(); });
+    syncCategory(); update();
+  }
+  function monthHeads(cat) { return cat.months.map(function (m) { return '<th scope="col" class="num">' + m + ' mois</th>'; }).join(""); }
+  function gridCard(cat) {
+    return '<div class="card card-pad-lg" style="margin-top:18px"><div class="section-title"><h3>' + esc(cat.label) + ' <span class="badge badge-brand">' + esc(cat.short) + '</span></h3></div>' +
+      '<p class="muted" style="font-size:.88rem;margin:-4px 0 12px">' + esc(cat.description) + '. Critère : ' + esc(PRICING.BASIS_HINT[cat.basis] || "") + '. Primes TTC en FCFA.</p>' +
+      '<div class="table-wrap"><table class="tbl tbl-tarif"><thead><tr><th scope="col">Tranche <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">(touchez pour la fiche)</span></th>' + monthHeads(cat) + '</tr></thead><tbody>' +
+      cat.bands.map(function (b) {
+        return '<tr><th scope="row"><button type="button" class="band-link" data-band="' + esc(cat.id + ":" + b.id) + '" title="Voir la fiche complète">' + esc(b.label) + I("eye", 14) + '</button></th>' +
+          b.rows.ttc.map(function (v) { return '<td class="num">' + nfmt(v) + '</td>'; }).join("") + '</tr>';
+      }).join("") + '</tbody></table></div></div>';
+  }
+  // Fiche complète d'une tranche, ligne par ligne comme la fiche papier
+  function bandSheet(catId, bandId) {
+    var cat = PRICING.category(catId), b = cat && cat.bands.filter(function (x) { return x.id === bandId; })[0];
+    if (!b) return;
+    var keys = PRICING.ROWS.filter(function (k) { return b.rows[k].some(function (v) { return v > 0; }); });
     UI.modal({
-      title: "Ajouter un assureur",
-      body: '<form id="insForm" class="stack" style="--gap:12px" novalidate>' +
-        '<label class="field"><span class="label">Nom de la compagnie</span><input class="input" name="name" placeholder="Ex. Atlantique Assurances" required /></label>' +
-        '<div class="form-grid" style="gap:12px">' +
-          '<label class="field"><span class="label">Note clients (1 à 5)</span><input class="input" name="rating" type="number" min="1" max="5" step="0.1" value="4.3" /></label>' +
-          '<label class="field"><span class="label">Délai d\'indemnisation (jours)</span><input class="input" name="claimDays" type="number" min="1" max="90" value="8" /></label>' +
-          '<label class="field"><span class="label">Coefficient de prix</span><input class="input" name="mult" type="number" min="0.7" max="1.5" step="0.01" value="1.00" /><span class="hint">1,00 = prix moyen du marché</span></label>' +
-          '<label class="field"><span class="label">Couleur</span><input class="input" name="accent" type="color" value="#1B42A1" style="padding:6px;height:48px" /></label>' +
-        '</div>' +
-        '<label class="field"><span class="label">Description</span><textarea class="textarea" name="desc" style="min-height:80px" placeholder="Points forts, réseau de garages, assistance…"></textarea></label>' +
-        '</form>',
-      foot: '<button type="button" class="btn btn-ghost" data-close style="flex:1">Annuler</button><button type="button" class="btn btn-primary" id="insSave" style="flex:1">' + I("check", 16) + ' Ajouter</button>',
-      onMount: function (bd, close) {
-        var f = bd.querySelector("#insForm");
-        f.name.focus();
-        function save() {
-          var r = Store.addInsurer({ name: f.name.value, rating: f.rating.value, claimDays: f.claimDays.value, mult: f.mult.value, accent: f.accent.value, desc: f.desc.value });
-          if (r.error) { UI.toast(r.error, "error"); f.name.focus(); return; }
-          close(); UI.toast(r.insurer.name + " ajouté : il apparaît déjà dans les devis.", "success"); render();
-        }
-        bd.querySelector("#insSave").addEventListener("click", save);
-        f.addEventListener("submit", function (e) { e.preventDefault(); save(); });
-      }
+      wide: true,
+      title: esc(cat.short + " · " + b.label),
+      body: '<p class="muted" style="font-size:.86rem;margin-bottom:12px">' + esc(cat.label) + '. Montants en FCFA selon la durée du contrat.</p>' +
+        '<div class="table-wrap"><table class="tbl tbl-tarif"><thead><tr><th scope="col">Ligne</th>' + monthHeads(cat) + '</tr></thead><tbody>' +
+        keys.map(function (k) {
+          return '<tr' + (k === "ttc" ? ' class="is-total"' : "") + '><th scope="row">' + esc(PRICING.ROW_LABELS[k]) + '</th>' + b.rows[k].map(function (v) { return '<td class="num">' + nfmt(v) + '</td>'; }).join("") + '</tr>';
+        }).join("") + '</tbody></table></div>'
     });
   }
 
@@ -306,27 +341,39 @@
       });
   }
 
-  function commissionsTab() {
-    var byInsurer = PRICING.allInsurers().map(function (i) {
-      var cs = Store.db.contracts.filter(function (c) { return c.insurerId === i.id; });
-      var premium = cs.reduce(function (a, c) { return a + c.price; }, 0);
-      return { name: i.name, count: cs.length, premium: premium, commission: Math.round(premium * AGENT_RATE) };
+  function paymentsTab() {
+    var pays = Store.db.payments.filter(function (p) { return !/échou|fail|annul|refus/i.test(p.status || ""); });
+    var total = pays.reduce(function (a, p) { return a + p.amount; }, 0);
+    var byCat = PRICING.CATEGORIES.map(function (cat) {
+      var cs = Store.db.contracts.filter(function (c) { return contractCat(c).id === cat.id; });
+      var r = { cat: cat, count: cs.length, ttc: 0, net: 0, tax: 0 };
+      cs.forEach(function (c) {
+        var t = c.tariff && c.tariff.rows;
+        r.ttc += c.price;
+        if (t) { r.net += t.nette + t.acc; r.tax += t.taxe + t.cedeao + t.fga; }
+      });
+      return r;
     }).filter(function (r) { return r.count; });
+    var byMethod = {};
+    pays.forEach(function (p) { var k = p.method || "autre"; byMethod[k] = byMethod[k] || { n: 0, amount: 0 }; byMethod[k].n++; byMethod[k].amount += p.amount; });
     var sponsors = Store.db.users.map(function (u) {
       return { name: u.name, code: u.referralCode, n: Store.referredUsers(u.referralCode).length };
     }).filter(function (r) { return r.n; });
-    var totalCommission = byInsurer.reduce(function (a, r) { return a + r.commission; }, 0);
-    var totalPremium = byInsurer.reduce(function (a, r) { return a + r.premium; }, 0);
+    var totalTax = byCat.reduce(function (a, r) { return a + r.tax; }, 0);
     var totalCashback = sponsors.reduce(function (a, r) { return a + r.n * CASHBACK; }, 0);
-    return '<div class="hello"><div><h2>Commissions</h2><p class="muted">Calculées sur les contrats et parrainages enregistrés (taux de commission ' + Math.round(AGENT_RATE * 100) + ' %, cashback ' + fcfa(CASHBACK) + ' par filleul).</p></div></div>' +
+    return '<div class="hello"><div><h2>Encaissements</h2><p class="muted">Primes payées par les clients d\'Amas Assurances, au tarif officiel (cashback parrainage ' + fcfa(CASHBACK) + ' par filleul).</p></div></div>' +
       '<div class="kpi-grid" style="margin-bottom:18px">' +
-        akpi("wallet", "Commissions assureurs", fcfa(totalCommission), "#commissions") +
-        akpi("chart", "Primes encaissées", fcfa(totalPremium), "#contracts") +
+        akpi("wallet", "Primes encaissées", fcfa(total), "#contracts") +
+        akpi("file", "Taxes, CEDEAO et FGA", fcfa(totalTax), "#tarifs") +
+        akpi("chart", "Paiements", String(pays.length), "#payments") +
         akpi("gift", "Cashback parrainage", fcfa(totalCashback), "#clients") +
-        akpi("users", "Parrains actifs", String(sponsors.length), "#clients") +
       '</div>' +
-      tableCard("Par assureur", ["Assureur", "Contrats", "Primes", "Commission"], byInsurer.map(function (r) {
-        return [esc(r.name), String(r.count), fcfa(r.premium), '<b>' + fcfa(r.commission) + '</b>'];
+      tableCard("Par catégorie", ["Catégorie", "Contrats", "Prime nette et accessoires", "Taxes, CEDEAO, FGA", "Prime TTC"], byCat.map(function (r) {
+        return [esc(r.cat.label), String(r.count), fcfa(r.net), fcfa(r.tax), '<b>' + fcfa(r.ttc) + '</b>'];
+      })) +
+      '<div style="height:18px"></div>' +
+      tableCard("Par moyen de paiement", ["Moyen", "Paiements", "Montant"], Object.keys(byMethod).sort(function (a, b) { return byMethod[b].amount - byMethod[a].amount; }).map(function (k) {
+        return [esc(Docs.methodLabel(k)), String(byMethod[k].n), '<b>' + fcfa(byMethod[k].amount) + '</b>'];
       })) +
       '<div style="height:18px"></div>' +
       tableCard("Parrainage", ["Parrain", "Code", "Filleuls", "Cashback"], sponsors.map(function (r) {

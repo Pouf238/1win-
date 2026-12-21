@@ -3,16 +3,13 @@
 // Mappent les lignes PostgreSQL vers les types applicatifs (camelCase).
 // Schéma : supabase/migrations/0001_schema.sql
 // ==========================================================================
-import type { Claim, Contract, Notification, Payment, User, Vehicle } from "@/lib/types";
+import type { Claim, Contract, Notification, Payment, TariffSnapshot, User, Vehicle, VehicleCategory } from "@/lib/types";
 
 export interface CompanyRow {
   id: string;
   name: string;
   slug: string;
   brand_color: string | null;
-  rating: number | null;
-  claim_days: number | null;
-  description: string | null;
 }
 
 export interface UserRow {
@@ -33,10 +30,11 @@ export interface VehicleRow {
   year: number;
   plate: string;
   vin: string | null;
-  fiscal_power: number;
-  fuel: string;
-  value: number | string;
-  usage: Vehicle["usage"];
+  tariff_category?: string | null; // migration 0012
+  fiscal_power: number | null;
+  fuel: string | null;
+  payload_kg?: number | null;
+  engine_cc?: number | null;
   registration_doc_url: string | null;
   registration_doc_back_url?: string | null; // migration 0010
   created_at: string;
@@ -51,7 +49,7 @@ export interface ContractRow {
   coverage: Contract["coverageId"];
   coverage_name: string | null;
   premium: number | string;
-  franchise: number | string | null;
+  tariff_detail?: TariffSnapshot | null; // migration 0012
   duration_months: number;
   start_date: string;
   end_date: string;
@@ -125,7 +123,15 @@ export function nUser(r: UserRow | null): User | null {
   };
 }
 
+const CATEGORIES: VehicleCategory[] = ["vp", "tpc", "tpm", "cyclo"];
+
+function fuelLabel(fuel: string | null): string {
+  const f = String(fuel ?? "").toLowerCase();
+  return f === "diesel" ? "Diesel" : f === "hybride" ? "Hybride" : f.includes("lectri") ? "Électrique" : "Essence";
+}
+
 export function nVehicle(r: VehicleRow): Vehicle {
+  const category = CATEGORIES.find((c) => c === r.tariff_category) ?? "vp";
   return {
     id: r.id,
     userId: r.user_id,
@@ -134,10 +140,11 @@ export function nVehicle(r: VehicleRow): Vehicle {
     year: r.year,
     plate: r.plate,
     vin: r.vin ?? "",
+    category,
     power: r.fiscal_power,
-    fuel: r.fuel,
-    value: Number(r.value),
-    usage: r.usage,
+    fuel: fuelLabel(r.fuel),
+    payloadKg: r.payload_kg ?? null,
+    engineCc: r.engine_cc ?? null,
     registrationDocUrl: r.registration_doc_url ?? undefined,
     registrationDocBackUrl: r.registration_doc_back_url ?? undefined,
     createdAt: r.created_at,
@@ -152,11 +159,11 @@ export function nContract(r: ContractRow, companies: CompanyRow[]): Contract {
     userId: r.user_id,
     vehicleId: r.vehicle_id,
     insurerId: comp ? comp.slug : r.company_id,
-    insurer: comp ? comp.name : "",
+    insurer: comp ? comp.name : "—",
     coverageId: r.coverage,
     coverageName: r.coverage_name ?? "",
     price: Number(r.premium),
-    franchise: Number(r.franchise ?? 0),
+    tariff: r.tariff_detail && typeof r.tariff_detail === "object" && r.tariff_detail.rows ? r.tariff_detail : null,
     months: r.duration_months,
     startDate: r.start_date,
     endDate: r.end_date,

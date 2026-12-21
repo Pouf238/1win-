@@ -16,13 +16,31 @@ import { isAdmin, isInternal, isUuid } from "../_shared/auth.ts";
 import { rateLimit } from "../_shared/ratelimit.ts";
 import { qrMatrix } from "../_shared/qr.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
+import { COVERAGE, INSURER, category, guarantees } from "../_shared/pricing.ts";
 import { PDFDocument, type PDFFont, type PDFPage, StandardFonts, rgb } from "https://esm.sh/pdf-lib@1.17.1";
 
 const BRAND = rgb(0.106, 0.259, 0.631); // #1B42A1 bleu royal (logo)
 const ACCENT = rgb(0, 0.506, 0.831); // #0081D4 bleu ciel (logo)
 const INK = rgb(0.043, 0.102, 0.239); // #0B1A3D
 const MUTED = rgb(0.5, 0.55, 0.58);
-const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n)) + " FCFA";
+const nfmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n));
+const fmt = (n: number) => nfmt(n) + " FCFA";
+const FUEL_LABEL: Record<string, string> = { essence: "Essence", diesel: "Diesel", hybride: "Hybride", electrique: "Électrique" };
+
+type Tariff = { category?: string; categoryLabel?: string; bandLabel?: string; months?: number; rows?: Record<string, number> };
+type VehicleInfo = { fiscal_power?: number | null; fuel?: string | null; payload_kg?: number | null; engine_cc?: number | null } | null;
+
+// Critère de la fiche qui a choisi la tranche : puissance, charge utile ou cylindrée
+function criterion(t: Tariff | null, v: VehicleInfo): [string, string] | null {
+  const cat = category(t?.category);
+  if (!cat || !v) return null;
+  if (cat.basis === "fiscalPower" && v.fiscal_power) {
+    return ["Puissance fiscale", `${v.fiscal_power} CV · ${FUEL_LABEL[String(v.fuel ?? "")] ?? "Essence"}`];
+  }
+  if (cat.basis === "payloadKg" && v.payload_kg) return ["Charge utile", `${nfmt(v.payload_kg)} kg`];
+  if (cat.basis === "engineCc" && v.engine_cc) return ["Cylindrée", `${nfmt(v.engine_cc)} cm³`];
+  return null;
+}
 
 // Les polices standard du PDF (WinAnsi) ne savent pas écrire tous les caractères :
 // l'espace fine insécable des montants français (« 60 000 ») faisait échouer
@@ -101,7 +119,7 @@ Deno.serve(withCors("generate-contract-pdf", async (req) => {
 
   const [{ data: u }, { data: v }, { data: ic }] = await Promise.all([
     sb.from("users").select("full_name, phone").eq("id", c.user_id).maybeSingle(),
-    sb.from("vehicles").select("brand, model, year, plate, vin").eq("id", c.vehicle_id).maybeSingle(),
+    sb.from("vehicles").select("brand, model, year, plate, vin, fiscal_power, fuel, payload_kg, engine_cc").eq("id", c.vehicle_id).maybeSingle(),
     sb.from("insurance_companies").select("name").eq("id", c.company_id).maybeSingle(),
   ]);
 
@@ -125,25 +143,37 @@ Deno.serve(withCors("generate-contract-pdf", async (req) => {
   text("Attestation d'assurance automobile", { x: 40, y: 783, size: 11, font, color: rgb(0.86, 0.9, 0.98) });
   page.drawRectangle({ x: 40, y: 740, width: 120, height: 4, color: ACCENT });
 
-  const rows: [string, string][] = [
+  // Fiche Amas appliquée au moment du paiement (contrats émis depuis la migration 0012)
+  const tariff = (c.tariff_detail ?? null) as Tariff | null;
+  const crit = criterion(tariff, v);
+  // Les 5 premières lignes sont à côté du QR code : valeurs courtes uniquement
+  const rows: ([string, string] | null)[] = [
     ["N° de contrat", c.contract_number],
-    ["Assureur", ic?.name ?? ""],
-    ["Formule", c.coverage_name ?? c.coverage],
+    ["Assureur", ic?.name ?? INSURER.name],
+    ["Garantie", c.coverage_name ?? COVERAGE.name],
     ["Assuré", u?.full_name ?? ""],
     ["Téléphone", u?.phone ?? "-"],
     ["Véhicule", `${v?.brand ?? ""} ${v?.model ?? ""} (${v?.year ?? ""})`],
     ["Immatriculation", v?.plate ?? ""],
     ["N° de châssis", v?.vin ?? "-"],
-    ["Prime payée", fmt(Number(c.premium))],
-    ["Franchise", fmt(Number(c.franchise))],
+    tariff?.categoryLabel ? ["Catégorie", tariff.categoryLabel] : null,
+    crit,
+    tariff?.bandLabel ? ["Tranche tarifaire", tariff.bandLabel] : null,
+    ["Garanties incluses", guarantees(tariff?.rows).join(" · ")],
+    ["Prime payée (TTC)", `${fmt(Number(c.premium))} · ${c.duration_months} mois`],
     ["Prise d'effet", String(c.start_date)],
     ["Échéance", String(c.end_date)],
   ];
   let y = 700;
-  for (const [k, val] of rows) {
+  for (const row of rows) {
+    if (!row) continue;
+    const [k, val] = row;
     text(k.toUpperCase(), { x: 40, y, size: 8, font, color: MUTED });
-    text(val, { x: 40, y: y - 14, size: 12, font: bold, color: rgb(0.07, 0.1, 0.11) });
-    y -= 40;
+    // Valeur longue (liste des garanties) : police réduite pour tenir dans la page
+    const width = bold.widthOfTextAtSize(writable(bold, val), 12);
+    const size = width > 515 ? Math.max(8, Math.floor((12 * 515) / width)) : 12;
+    text(val, { x: 40, y: y - 14, size, font: bold, color: rgb(0.07, 0.1, 0.11) });
+    y -= 38;
   }
 
   // QR de vérification, dessiné ici même (aucun service tiers)

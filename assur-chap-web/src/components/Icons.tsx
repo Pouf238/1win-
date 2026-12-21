@@ -34,6 +34,20 @@ export const Icon = {
       <circle cx="16.5" cy="15.5" r="1" />
     </svg>
   ),
+  truck: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M14 18V6a2 2 0 00-2-2H4a2 2 0 00-2 2v11a1 1 0 001 1h2M15 18H9M19 18h2a1 1 0 001-1v-3.65a1 1 0 00-.22-.62l-3.48-4.35A1 1 0 0017.52 8H14" />
+      <circle cx="17" cy="18" r="2" />
+      <circle cx="7" cy="18" r="2" />
+    </svg>
+  ),
+  moto: (p: P) => (
+    <svg {...base(p)}>
+      <circle cx="5.5" cy="16.5" r="3.2" />
+      <circle cx="18.5" cy="16.5" r="3.2" />
+      <path d="M5.5 16.5L9 11h6l3.5 5.5M15 11l-2-4h3M9 11L7.5 9H5" />
+    </svg>
+  ),
   file: (p: P) => (
     <svg {...base(p)}>
       <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z" />

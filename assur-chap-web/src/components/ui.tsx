@@ -47,19 +47,21 @@ export function LangToggle() {
   );
 }
 
-export function Stars({ value }: { value: number }) {
-  return (
-    <span className="rating" aria-label={`Note ${value} sur 5`}>
-      <Icon.star size={15} />
-      {value.toFixed(1)}
-    </span>
-  );
-}
-
-export function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+export function Modal({
+  title,
+  children,
+  onClose,
+  wide,
+}: {
+  title: string;
+  children: React.ReactNode;
+  onClose: () => void;
+  /** grande fenêtre (tableaux des grilles tarifaires) */
+  wide?: boolean;
+}) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className={wide ? "modal modal-wide" : "modal"} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head row-between">
           <h3>{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Fermer">

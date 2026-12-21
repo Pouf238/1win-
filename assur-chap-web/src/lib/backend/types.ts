@@ -8,10 +8,9 @@ import type {
   Claim,
   Contract,
   Notification,
-  Offer,
   Payment,
   User,
-  Usage,
+  VehicleCategory,
   VerifyResult,
   Vehicle,
 } from "@/lib/types";
@@ -22,10 +21,12 @@ export interface NewVehicle {
   year: number;
   plate: string;
   vin: string;
-  power: number;
-  fuel: string;
-  value: number;
-  usage: Usage;
+  /** Catégorie de la grille Amas, puis la donnée qui fixe la tranche */
+  category: VehicleCategory;
+  power?: number | null;
+  fuel?: string | null;
+  payloadKg?: number | null;
+  engineCc?: number | null;
   /** Photo du recto de la carte grise (chemin Storage) */
   registrationDocUrl?: string;
   /** Photo du verso de la carte grise (chemin Storage) */
@@ -97,7 +98,18 @@ export interface VehicleOcr {
   vin?: string;
   power?: number;
   fuel?: string;
-  usage?: Usage;
+  /** Genre national inscrit sur la carte (VP, CTTE, CAM, MTL, TCP…) */
+  genre?: string;
+  /** voiture | utilitaire | deux-roues */
+  vehicleKind?: string;
+  /** privé, propre compte, transport public de marchandises, transport de personnes, taxi */
+  usage?: string;
+  /** Charge utile (CU), PTAC et poids à vide, en kg */
+  payloadKg?: number;
+  grossWeightKg?: number;
+  emptyWeightKg?: number;
+  /** Cylindrée en cm³ (deux-roues) */
+  engineCc?: number;
   ownerName?: string;
   /** false si aucune photo ne montre une carte grise */
   isRegistrationCard?: boolean;
@@ -146,8 +158,9 @@ export interface Backend {
   removeVehicle(id: string): Promise<void>;
 
   getContracts(): Promise<Contract[]>;
-  /** Souscription : retourne le contrat, ou null si redirection vers une page de paiement externe. */
-  createContract(offer: Offer, vehicleId: string, method: string): Promise<Contract | null>;
+  /** Souscription Amas : le montant est fixé par la grille officielle (côté serveur en production).
+   *  Retourne le contrat, ou null si redirection vers une page de paiement externe. */
+  createContract(vehicleId: string, months: number, method: string): Promise<Contract | null>;
   renewContract(id: string): Promise<Contract | null>;
   /** Renvoie une URL téléchargeable du PDF du contrat (génère si absent), ou null. */
   getContractPdf(contractId: string): Promise<string | null>;

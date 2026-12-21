@@ -2,7 +2,9 @@
 // Edge Function : cinetpay-webhook (public : appelé par CinetPay, sans JWT)
 // Reçoit la notification CinetPay, vérifie le statut réel, et en cas de succès :
 //   1) marque le paiement "success" (une seule fois, même si CinetPay rappelle)
-//   2) crée le CONTRAT (+ via API assureur)
+//   2) crée le CONTRAT Amas (avec le détail de la prime lu dans la grille
+//      au moment du paiement) et le transmet au système de gestion d'Amas
+//      s'il est branché (insurer-sync)
 //   3) déclenche la génération du PDF
 //   4) envoie les notifications (WhatsApp / Email / Push)
 //
@@ -18,7 +20,7 @@ import { json, withCors } from "../_shared/cors.ts";
 import { fetchT } from "../_shared/http.ts";
 import { internalHeaders } from "../_shared/auth.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
-import { franchise } from "../_shared/pricing.ts";
+import { COVERAGE } from "../_shared/pricing.ts";
 
 const CINETPAY_CHECK = "https://api-checkout.cinetpay.com/v2/payment/check";
 const TX_RE = /^(AC|AMAS)-\d{10,16}-[0-9A-Za-z]{6,12}$/;
@@ -116,12 +118,15 @@ Deno.serve(withCors("cinetpay-webhook", async (req) => {
     .select("id");
   if (!won || won.length === 0) return json({ ok: true, already: true });
 
+  // Tout vient de ce que le serveur a enregistré à l'initiation du paiement
   const meta = (payment.raw_payload ?? {}) as Record<string, unknown>;
   const months = Number(meta.months);
-  const [{ data: vehicle }, { data: plan }] = await Promise.all([
-    sb.from("vehicles").select("value").eq("id", meta.vehicleId).maybeSingle(),
-    sb.from("insurance_plans").select("id, name").eq("company_id", meta.companyId).eq("code", meta.coverage).maybeSingle(),
-  ]);
+  const coverage = typeof meta.coverage === "string" ? meta.coverage : COVERAGE.code;
+  const tariff = meta.tariff && typeof meta.tariff === "object" ? meta.tariff : null;
+  const plans = sb.from("insurance_plans").select("id, name");
+  const { data: plan } = await (typeof meta.planId === "string"
+    ? plans.eq("id", meta.planId)
+    : plans.eq("company_id", meta.companyId).eq("code", coverage)).maybeSingle();
 
   // 2) Contrat (+ synchronisation API assureur, best-effort)
   let policyRef: string | null = null;
@@ -129,11 +134,11 @@ Deno.serve(withCors("cinetpay-webhook", async (req) => {
     const sync = await fetchT(`${Deno.env.get("SUPABASE_URL")}/functions/v1/insurer-sync`, {
       method: "POST",
       headers: internalHeaders(),
-      body: JSON.stringify({ action: "create_policy", companyId: meta.companyId, vehicleId: meta.vehicleId, coverage: meta.coverage, months }),
+      body: JSON.stringify({ action: "create_policy", companyId: meta.companyId, vehicleId: meta.vehicleId, coverage, months }),
     }, 10_000);
     const sj = await sync.json().catch(() => ({}));
     policyRef = sj?.policy_ref ?? null;
-  } catch (_) { /* l'assureur peut être indisponible : on émet quand même le contrat */ }
+  } catch (_) { /* système de gestion indisponible : le contrat est émis quand même */ }
 
   const start = new Date();
   const end = new Date(start);
@@ -142,9 +147,9 @@ Deno.serve(withCors("cinetpay-webhook", async (req) => {
     .from("contracts")
     .insert({
       user_id: payment.user_id, vehicle_id: meta.vehicleId, company_id: meta.companyId,
-      plan_id: plan?.id ?? null, quote_id: payment.quote_id, coverage: meta.coverage,
-      coverage_name: plan?.name ?? meta.coverage, premium: payment.amount,
-      franchise: meta.franchise ?? franchise(String(meta.coverage), Number(vehicle?.value ?? 0)),
+      plan_id: plan?.id ?? null, quote_id: payment.quote_id, coverage,
+      coverage_name: plan?.name ?? COVERAGE.name, premium: payment.amount,
+      franchise: Number(meta.franchise) || 0, tariff_detail: tariff,
       duration_months: months, start_date: start.toISOString().slice(0, 10),
       end_date: end.toISOString().slice(0, 10), status: "active", insurer_policy_ref: policyRef,
     })

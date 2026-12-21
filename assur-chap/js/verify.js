@@ -50,7 +50,7 @@
       '<div class="row" style="gap:13px;margin-bottom:16px"><span class="icon-tile lg" style="background:' + bg + ';color:' + color + '">' + I(valid ? "checkCircle" : "clock", 26) + '</span>' +
       '<div><h2 style="font-size:1.3rem">' + (valid ? "Contrat valide" : "Contrat non valide (expiré ou résilié)") + '</h2><div class="muted">N° ' + esc(r.contract_number) + '</div></div></div>' +
       '<div class="doc-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px">' +
-      row("Assureur", esc(r.insurer)) + row("Formule", esc(r.coverage_name)) +
+      row("Assureur", esc(r.insurer || "Amas Assurances")) + row("Garantie", esc(r.coverage_name || "Responsabilité civile")) +
       row("Assuré", esc(r.insured_name || "—")) + row("Véhicule", esc(r.vehicle || "—")) +
       row("Immatriculation", esc(r.plate || "—")) +
       row("Période", fd(r.start_date) + " → " + fd(r.end_date)) +

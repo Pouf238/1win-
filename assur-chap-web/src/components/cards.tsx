@@ -3,9 +3,9 @@
 // Amas Assurances — Cartes & éléments métier réutilisables
 // ==========================================================================
 import { Icon } from "./Icons";
-import { Stars } from "./ui";
-import { fcfa, formatDate, daysUntil, initials } from "@/lib/format";
-import type { Contract, Offer, Vehicle } from "@/lib/types";
+import { fcfa, formatDate, daysUntil } from "@/lib/format";
+import { categoryIcon, categoryOf, defaultMonths, quote, vehicleCriterion } from "@/lib/pricing";
+import type { Contract, Vehicle } from "@/lib/types";
 
 export function StatusBadge({ status, endDate }: { status: Contract["status"]; endDate?: string }) {
   if (status === "expired") return <span className="badge badge-danger"><span className="dot" /> Expiré</span>;
@@ -18,43 +18,45 @@ export function StatusBadge({ status, endDate }: { status: Contract["status"]; e
 export function ContractCard({
   contract,
   vehicle,
-  accent = "#1B42A1",
   onView,
   onRenew,
 }: {
   contract: Contract;
   vehicle?: Vehicle;
-  accent?: string;
   onView?: () => void;
   onRenew?: () => void;
 }) {
+  const I = Icon[categoryIcon(vehicle?.category ?? contract.tariff?.category)];
+  const canRenew = contract.status !== "active" || daysUntil(contract.endDate) <= 30;
   return (
     <article className="card contract-card">
       <div className="cc-head">
-        <span className="cc-logo" style={{ background: accent }}>
-          {initials(contract.insurer)}
+        <span className="icon-tile">
+          <I size={22} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="row-between">
-            <strong>{contract.insurer}</strong>
+            <strong>
+              {contract.coverageName} · {contract.months} mois
+            </strong>
             <StatusBadge status={contract.status} endDate={contract.endDate} />
           </div>
           <div className="soft" style={{ fontSize: ".88rem" }}>
-            {vehicle ? `${vehicle.brand} ${vehicle.model} · ${vehicle.plate}` : contract.coverageName}
+            {vehicle ? `${vehicle.brand} ${vehicle.model} · ${vehicle.plate}` : contract.insurer} · N° {contract.number}
           </div>
         </div>
       </div>
       <div className="cc-meta">
         <div className="m">
-          <div className="k">Formule</div>
-          <div className="val">{contract.coverageName}</div>
+          <div className="k">Catégorie</div>
+          <div className="val">{contract.tariff?.categoryLabel ?? "—"}</div>
         </div>
         <div className="m">
           <div className="k">Échéance</div>
           <div className="val">{formatDate(contract.endDate)}</div>
         </div>
         <div className="m">
-          <div className="k">Prime</div>
+          <div className="k">Prime TTC</div>
           <div className="val mono">{fcfa(contract.price)}</div>
         </div>
       </div>
@@ -64,12 +66,7 @@ export function ContractCard({
             <Icon.file size={16} /> Voir le contrat
           </button>
         )}
-        {onRenew && contract.status !== "active" && (
-          <button className="btn btn-accent btn-sm" onClick={onRenew}>
-            <Icon.refresh size={16} /> Renouveler
-          </button>
-        )}
-        {onRenew && contract.status === "active" && daysUntil(contract.endDate) <= 30 && (
+        {onRenew && canRenew && (
           <button className="btn btn-accent btn-sm" onClick={onRenew}>
             <Icon.refresh size={16} /> Renouveler
           </button>
@@ -80,25 +77,39 @@ export function ContractCard({
 }
 
 export function VehicleCard({ vehicle, onQuote, onRemove }: { vehicle: Vehicle; onQuote?: () => void; onRemove?: () => void }) {
+  const cat = categoryOf(vehicle);
+  const q = quote(vehicle, defaultMonths(vehicle));
+  const I = Icon[categoryIcon(vehicle.category)];
   return (
     <article className="card vehicle-card">
       <span className="veh-ic">
-        <Icon.car size={26} />
+        <I size={26} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="row-between">
           <strong>
             {vehicle.brand} {vehicle.model}
           </strong>
-          <span className="badge">{vehicle.year}</span>
+          <span className="badge badge-brand" title={cat?.label}>
+            {cat?.short ?? "—"}
+          </span>
         </div>
         <div className="soft" style={{ fontSize: ".88rem" }}>
-          {vehicle.plate} · {vehicle.power} CV · {vehicle.fuel} · {fcfa(vehicle.value)}
+          {[vehicle.plate, vehicle.year, vehicleCriterion(vehicle)].filter(Boolean).join(" · ")}
+        </div>
+        <div className="soft" style={{ fontSize: ".86rem", marginTop: 4 }}>
+          {q.ok ? (
+            <>
+              Tarif Amas · {q.durationLabel} : <strong className="mono brand-blue">{fcfa(q.price)}</strong>
+            </>
+          ) : (
+            "Tarif à compléter : " + q.message.charAt(0).toLowerCase() + q.message.slice(1)
+          )}
         </div>
         <div className="row gap-sm wrap" style={{ marginTop: 10 }}>
           {onQuote && (
             <button className="btn btn-soft btn-sm" onClick={onQuote}>
-              <Icon.bolt size={15} /> Devis
+              <Icon.shield size={15} /> Assurer
             </button>
           )}
           {onRemove && (
@@ -107,47 +118,6 @@ export function VehicleCard({ vehicle, onQuote, onRemove }: { vehicle: Vehicle; 
             </button>
           )}
         </div>
-      </div>
-    </article>
-  );
-}
-
-export function OfferCard({ offer, recommended, onChoose }: { offer: Offer; recommended?: boolean; onChoose: () => void }) {
-  return (
-    <article className={`card offer-card ${recommended ? "recommended" : ""}`}>
-      <span className="o-logo" style={{ background: offer.accent }}>
-        {initials(offer.insurer)}
-      </span>
-      <div style={{ minWidth: 0 }}>
-        <div className="row gap-sm wrap">
-          <span className="o-name">{offer.insurer}</span>
-          <Stars value={offer.rating} />
-          {recommended && (
-            <span className="badge badge-accent">
-              <Icon.sparkle size={13} /> Recommandé IA
-            </span>
-          )}
-        </div>
-        <div className="o-guar">
-          {offer.guarantees.slice(0, 4).map((g) => (
-            <span className="badge" key={g}>
-              {g}
-            </span>
-          ))}
-          {offer.guarantees.length > 4 && <span className="badge">+{offer.guarantees.length - 4}</span>}
-        </div>
-        <div className="soft" style={{ fontSize: ".82rem", marginTop: 8 }}>
-          Franchise {fcfa(offer.franchise)} · Indemnisation ~{offer.claimDays} j · Score IA {offer.aiScore}/100
-        </div>
-      </div>
-      <div className="o-price">
-        <div className="p mono">{fcfa(offer.price)}</div>
-        <div className="soft" style={{ fontSize: ".8rem" }}>
-          {offer.durationLabel}
-        </div>
-        <button className="btn btn-primary btn-sm" style={{ marginTop: 8 }} onClick={onChoose}>
-          Choisir
-        </button>
       </div>
     </article>
   );

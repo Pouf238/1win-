@@ -130,7 +130,8 @@ export default function AgentPage() {
       </div>
 
       <p className="soft center" style={{ fontSize: ".84rem" }}>
-        Le versement des commissions et le détail par contrat arrivent prochainement.
+        Commission : 10 % de la prime nette des contrats de vos clients (hors taxes et accessoires). Le versement et le détail par contrat arrivent
+        prochainement.
       </p>
     </div>
   );

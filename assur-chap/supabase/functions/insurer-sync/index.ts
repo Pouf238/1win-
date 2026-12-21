@@ -1,11 +1,12 @@
 // ============================================================================
 // Edge Function : insurer-sync (INTERNE)
-// Couche d'abstraction API-first pour connecter PLUSIEURS compagnies d'assurance.
-// Chaque compagnie expose (api_endpoint, api_config) ; on normalise les échanges :
-//   - create_policy : crée la police chez l'assureur, renvoie policy_ref
+// Transmet les contrats émis au système de gestion d'Amas Assurances, seul
+// assureur de la plateforme, s'il expose une API (api_endpoint, api_config de
+// la ligne « amas » d'insurance_companies) :
+//   - create_policy : enregistre la police, renvoie policy_ref
 //   - check_status  : interroge le statut d'une police
-// Si l'assureur n'a pas d'API configurée, on simule une réponse déterministe
-// (le contrat reste émis par Amas Assurances, synchronisé plus tard).
+// Sans API configurée, une référence locale est créée (le contrat est émis
+// quand même et pourra être synchronisé plus tard).
 //
 // Seul le serveur (webhook de paiement, tâches) peut l'appeler : avant, la clé
 // publique suffisait pour créer de fausses polices chez un assureur avec SA clé.

@@ -30,8 +30,8 @@
   }
   function nVehicle(r) {
     var fuel = String(r.fuel || "").toLowerCase();
-    return { id: r.id, userId: r.user_id, brand: r.brand, model: r.model, year: r.year,
-      plate: r.plate, vin: r.vin, power: r.fiscal_power, value: Number(r.value), usage: r.usage, createdAt: r.created_at,
+    return { id: r.id, userId: r.user_id, category: r.tariff_category || "vp", brand: r.brand, model: r.model, year: r.year,
+      plate: r.plate, vin: r.vin, power: r.fiscal_power, payloadKg: r.payload_kg, engineCc: r.engine_cc, createdAt: r.created_at,
       fuel: fuel === "diesel" ? "Diesel" : fuel === "hybride" ? "Hybride" : fuel.indexOf("lectri") > -1 ? "Électrique" : "Essence" };
   }
   function nContract(r, companies) {
@@ -41,6 +41,8 @@
       coverageId: r.coverage, coverageName: r.coverage_name, price: Number(r.premium),
       franchise: Number(r.franchise || 0), months: r.duration_months, startDate: r.start_date,
       endDate: r.end_date, status: r.status, verifyToken: r.verify_token, pdfUrl: r.pdf_url,
+      tariff: r.tariff_detail || null,
+      guarantees: global.PRICING ? global.PRICING.guarantees(r.tariff_detail && r.tariff_detail.rows) : null,
       createdAt: r.created_at };
   }
   function nClaim(r) {
@@ -139,7 +141,10 @@
         var r = demo.removeVehicle(id);
         return r && r.error ? Promise.reject(new Error(r.error)) : R();
       },
-      createContract: function (offer, vId, method) { return R(demo.createContract(offer, vId, method)); },
+      createContract: function (offer, vId, method) {
+        var c = demo.createContract(offer, vId, method);
+        return c && c.error ? Promise.reject(new Error(c.error)) : R(c);
+      },
       renewContract: function (id, method) { return R(demo.renewContract(id, method)); },
       addClaim: function (d) { return R(demo.addClaim(d)); },
 
@@ -173,10 +178,6 @@
         .eq("is_active", true);
       cache.companies = r.data || [];
       return cache.companies;
-    }
-    function slugToCompanyId(slug) {
-      var c = cache.companies.filter(function (x) { return x.slug === slug; })[0];
-      return c ? c.id : null;
     }
     async function reload(what) {
       var uid = cache.user ? cache.user.id : null;
@@ -222,12 +223,11 @@
     }
 
     // pipeline d'achat : initiation paiement -> webhook -> contrat (+PDF+notifs)
+    // Le serveur relit le tarif officiel Amas : seuls le véhicule et la durée sont envoyés
     async function purchase(params) {
-      await loadCompanies();
-      var companyId = slugToCompanyId(params.insurerId) || params.companyId;
       var init = await callFn("cinetpay-initiate", {
-        vehicleId: params.vehicleId, companyId: companyId, coverage: params.coverageId,
-        months: params.months, provider: params.payMethod || "cinetpay", phone: cache.user && cache.user.phone
+        vehicleId: params.vehicleId, months: params.months,
+        provider: params.payMethod || "cinetpay", phone: cache.user && cache.user.phone
       });
       if (init.error) throw new Error(init.error);
       if (!init.simulated) {
@@ -375,8 +375,9 @@
       // files : { recto: Blob, verso: Blob } — photos de la carte grise, rangées dans le stockage privé « documents/<id utilisateur>/… »
       async addVehicle(d, files) {
         var uid = cache.user.id, stamp = Date.now();
-        var row = { user_id: uid, brand: d.brand, model: d.model, year: d.year, plate: d.plate,
-          vin: d.vin, fiscal_power: d.power, fuel: String(d.fuel || "essence").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), value: d.value, usage: d.usage };
+        var row = { user_id: uid, tariff_category: d.category || "vp", brand: d.brand, model: d.model, year: d.year, plate: d.plate,
+          vin: d.vin, fiscal_power: d.power || null, payload_kg: d.payloadKg || null, engine_cc: d.engineCc || null,
+          fuel: String(d.fuel || "essence").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") };
         var sides = ["recto", "verso"];
         for (var i = 0; i < sides.length; i++) {
           var blob = files && files[sides[i]];
@@ -396,12 +397,12 @@
         cache.vehicles = cache.vehicles.filter(function (v) { return v.id !== id; });
       },
       async createContract(offer, vehicleId, method) {
-        return purchase({ insurerId: offer.insurerId, vehicleId: vehicleId, coverageId: offer.coverageId, months: offer.months, payMethod: method });
+        return purchase({ vehicleId: vehicleId, months: offer.months, payMethod: method });
       },
       async renewContract(id, method) {
         var c = cache.contracts.filter(function (x) { return x.id === id; })[0];
         if (!c) return null;
-        return purchase({ insurerId: c.insurerId, vehicleId: c.vehicleId, coverageId: c.coverageId, months: c.months, payMethod: method || "cinetpay" });
+        return purchase({ vehicleId: c.vehicleId, months: c.months, payMethod: method || "cinetpay" });
       },
       // Les photos sont envoyées dans le stockage privé « claims/<id utilisateur>/… »
       async addClaim(d) {
@@ -428,7 +429,7 @@
         var s = r.data || {};
         return { clients: s.clients || 0, contracts: s.contracts || 0, active: s.active || 0,
           expiring: s.expiring || 0, claims: s.claims || 0, revenueAll: Number(s.revenue_all || 0),
-          revenueMonth: Number(s.revenue_month || 0), revenueDay: Number(s.revenue_day || 0), conversion: 38 };
+          revenueMonth: Number(s.revenue_month || 0), revenueDay: Number(s.revenue_day || 0), conversion: Number(s.conversion || 0) };
       },
       async verifyContract(num, tok) {
         var r = await sb().rpc("verify_contract", { p_number: num, p_token: tok });
