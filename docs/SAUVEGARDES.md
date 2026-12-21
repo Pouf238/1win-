@@ -92,6 +92,10 @@ Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits
 Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
 - `pre-m5` (20:51 UTC) — avant la mise en ligne du design « Modèle 5 : Néon Couleurs + Emblème » sur tout le site : base `db-2026-12-16_205102.sql.gz` (196 Ko, 31 tables, 6 105 lignes, gzip vérifié, `67e982ad…`), fichiers clients `uploads-2026-12-16_205102.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (1 051 entrées, `601e559f…`), `code-sha256-avant.txt` (`eaaa6b2c…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-m5` (ou, sans rien restaurer, faire renvoyer `false` à `m5()` dans `_app/views/_m5.php` : le design « Atelier » revient pour tous).
 
+## 4 decies. Copie indépendante du 21 déc. 2026 (espace d'administration)
+Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
+- `pre-admin` (11:45 UTC) — avant la mise en ligne de l'espace d'administration réparé et redessiné : base `db-2026-12-21_114503.sql.gz` (221 Ko, 31 tables, 7 497 lignes, gzip vérifié, `4207f2c4…`), fichiers clients `uploads-2026-12-21_114503.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (1 063 entrées, `85c2fe2f…`), `code-sha256-avant.txt` (`1d67f858…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-admin`.
+
 ## 5. Bonnes pratiques à garder
 - Avant toute opération sensible : sauvegarde fraîche **nommée à part** (hors rotation) + contrôle d'intégrité + copie des empreintes.
 - Ne jamais supprimer une sauvegarde sans l'accord du propriétaire.

@@ -29,6 +29,12 @@
 - **Répondre aux clients** : l'e-mail public étant renseigné, les e-mails du site portent `Reply-To: contact@symoprint.com` ; les réponses arrivent dans la boîte `no-reply@` via l'alias. Le serveur SMTP accepte `contact@` comme expéditeur (test 2) ; l'envoi « en tant que » `contact@` **depuis le webmail** n'a pas été vérifié ici : à tester (sélecteur « De »).
 - DMARC est en `p=none` (surveillance seule) : à durcir (`quarantine`) après quelques semaines sans anomalie.
 
+## 4 bis. Constat du 21 déc. 2026 : envoi authentifié refusé depuis le 17 déc.
+- Journal PHP : `SMTP : réponse inattendue 535 (535 5.7.8 Authentication failed.)` puis `repli sur mail()`, chaque nuit à 03:23 UTC depuis le **17 déc. 2026** et le 18 déc. à 06:24, 06:31 et 06:32 UTC (avant : une seule coupure de connexion le 13 nov.).
+- Formule e-mail active (expire le 3 nov. 2027), boîte `no-reply@symoprint.com` active, envoi SMTP autorisé : c'est le **mot de passe** enregistré dans `smtp.pass` (`_app/config.local.php`) qui ne correspond plus à celui de la boîte (changé vers le 16-17 déc.).
+- Effet : les e-mails du site partent par `mail()` (repli), moins bien reçus (risque de courrier indésirable), y compris les devis envoyés aux clients.
+- À faire, avec l'accord du propriétaire et sans jamais écrire le mot de passe dans une conversation ni dans le dépôt : mettre le mot de passe actuel de la boîte dans `smtp.pass`, puis vérifier avec `_app/cli/mailtest.php`.
+
 ## 5. Outils (ligne de commande, serveur seulement, jamais accessibles par le web)
 - `php _app/cli/mailtest.php --to=adresse [--alias=adresse] [--once=marqueur]` — envoie un test par le chemin réel et, avec `--alias`, teste l'expéditeur alias. N'affiche jamais le mot de passe. `--once` empêche toute répétition.
 - `php _app/cli/inventory.php` — inventaire **en lecture seule** (comptes par catégorie, aucune donnée personnelle).
