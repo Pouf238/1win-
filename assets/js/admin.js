@@ -139,4 +139,10 @@
     d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && body.classList.contains('nav-open')) setOpen(false); });
     var here = $('a.on', drawer); if (here && drawer.scrollHeight > drawer.clientHeight) { var nv = $('.adm-nav-links', drawer) || drawer; nv.scrollTop = Math.max(0, here.offsetTop - nv.clientHeight / 2); }
   })();
+
+  // ----- mot de passe de la boîte d'envoi (Réglages) : case « Afficher ce que je tape » pour vérifier la saisie sur téléphone ; masqué de nouveau à l'envoi
+  $$('[data-show-pw]').forEach(function (c) { var i = d.getElementById(c.getAttribute('data-show-pw')); if (!i) return;
+    c.addEventListener('change', function () { i.type = c.checked ? 'text' : 'password'; });
+    if (i.form) i.form.addEventListener('submit', function () { i.type = 'password'; c.checked = false; });
+  });
 })();

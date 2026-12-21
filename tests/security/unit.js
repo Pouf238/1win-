@@ -2,11 +2,11 @@
 'use strict';
 const net = require('net'), http = require('http'), crypto = require('crypto'), fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
 const ROOT = process.env.APP_ROOT || path.resolve(__dirname, '../..'), TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'symo-unit-'));
-const smtp = { msgs: [], authFail: 0, envelopes: [] };
+const smtp = { msgs: [], authFail: 0, envelopes: [], checks: 0 };
 const sha1 = s => crypto.createHash('sha1').update(s).digest('hex').toUpperCase();
 const COMPROMISED = sha1('Compromised-Pass-1'), pwReq = [];
 const smtpSrv = net.createServer(sock => {
-  let st = 'cmd', user = '', cred = {}, from = '', to = '', data = '', buf = '';
+  let st = 'cmd', user = '', cred = {}, from = '', to = '', data = '', buf = '', mailed = false;
   const w = s => sock.write(s + '\r\n'); w('220 fake.smtp ESMTP');
   sock.on('data', chunk => { buf += chunk.toString('binary'); let i; while ((i = buf.indexOf('\r\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 2);
     if (st === 'data') { if (line === '.') { smtp.msgs.push({ user: cred.u, pass: cred.p, from, to, data }); data = ''; st = 'cmd'; w('250 OK queued'); } else data += (line.startsWith('..') ? line.slice(1) : line) + '\r\n'; continue; }
@@ -15,10 +15,10 @@ const smtpSrv = net.createServer(sock => {
     const c = line.toUpperCase();
     if (c.startsWith('EHLO')) { sock.write('250-fake.smtp\r\n250-AUTH LOGIN\r\n250 8BITMIME\r\n'); }
     else if (c === 'AUTH LOGIN') { st = 'u'; w('334 VXNlcm5hbWU6'); }
-    else if (c.startsWith('MAIL FROM:')) { if (!cred.u) { w('530 Authentication required'); } else { from = line.slice(10).replace(/[<>]/g, ''); smtp.envelopes.push(from); w('250 OK'); } }
+    else if (c.startsWith('MAIL FROM:')) { if (!cred.u) { w('530 Authentication required'); } else { from = line.slice(10).replace(/[<>]/g, ''); smtp.envelopes.push(from); mailed = true; w('250 OK'); } }
     else if (c.startsWith('RCPT TO:')) { to = line.slice(8).replace(/[<>]/g, ''); w('250 OK'); }
     else if (c === 'DATA') { st = 'data'; w('354 End data with <CR><LF>.<CR><LF>'); }
-    else if (c === 'QUIT') { w('221 Bye'); sock.end(); }
+    else if (c === 'QUIT') { if (cred.u && !mailed) smtp.checks++; w('221 Bye'); sock.end(); }
     else w('250 OK'); } });
   sock.on('error', () => {});
 });
@@ -36,6 +36,8 @@ const hibp = http.createServer((req, res) => { pwReq.push({ url: req.url, pad: r
     ['SMTP-01b', 'serveur : un seul message, authentifié, ligne « .… » et « MAIL FROM » injectée restées dans le corps (pas de 2ᵉ enveloppe)', !!m1 && m1.user === 'u-test' && m1.pass === 'p-secret-xyz' && m1.from === 'no-reply@test.local' && m1.to === 'client@example.com' && m1.data.includes('\r\n.ligne commencant par un point\r\n') && m1.data.includes('MAIL FROM:<evil@example.com>') && !smtp.envelopes.includes('evil@example.com')],
     ['SMTP-03b', 'serveur : mauvais mot de passe rejeté (535), aucun message accepté avec', smtp.authFail >= 1 && !smtp.msgs.some(m => m.pass === 'mauvais-mdp-secret-XYZ')],
     ['SMTP-04b', 'serveur : message complet (Date, Message-ID, To, Subject encodé), aucune injection d\'en-tête Bcc', !!m4 && /^Date: /m.test(hdr4) && /^Message-ID: <[a-f0-9]+@/m.test(hdr4) && /^To: client2@example.com/m.test(hdr4) && /^Subject: =\?UTF-8\?B\?/m.test(hdr4) && !/^Bcc:/mi.test(hdr4) && /multipart\/alternative/.test(hdr4)],
+    ['SMTP-05b', 'serveur : essai d\'identification sans aucun message (connexion authentifiée puis QUIT, sans MAIL FROM)', smtp.checks >= 1],
+    ['SMTP-07b', 'serveur : message parti avec le mot de passe saisi dans l\'admin ; rien n\'est parti avec le mot de passe périmé du fichier', smtp.msgs.some(m => m.to === 'client3@example.com' && m.pass === 'p-secret-xyz') && !smtp.msgs.some(m => m.to === 'client4@example.com')],
     ['PWNED-01b', 'service HIBP : seuls 5 caractères d\'empreinte envoyés, jamais le mot de passe ni l\'empreinte entière', pwReq.length >= 2 && pwReq.every(r => /^\/range\/[0-9A-F]{5}$/i.test(r.url)) && pwReq.some(r => r.pad === 'true')],
   ];
   let fails = 0; const show = (id, title, pass, note) => { if (!pass) fails++; console.log((pass ? '  ✓ ' : '  ✗ ') + id + ' ' + title + (pass || !note ? '' : '  → ' + note)); };

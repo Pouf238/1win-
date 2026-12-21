@@ -232,6 +232,32 @@ route('POST', '/admin/reglages', function () {
     $m = []; foreach (payment_methods(false) as $pm) { $k = $pm['key']; $pm['enabled'] = !empty($_POST['pm_on'][$k]) ? 1 : 0; $pm['label'] = trim($_POST['pm_label'][$k] ?? $pm['label']) ?: $pm['label']; $pm['instructions'] = trim($_POST['pm_ins'][$k] ?? $pm['instructions']); if ($pm['type'] === 'gateway') $pm['enabled'] = 0; $m[] = $pm; }
     Settings::set('payment_methods', $m); audit('settings_saved', '', ['keys' => count($_POST)], 'warn'); alert_mail('Réglages de la boutique modifiés', 'Coordonnées de paiement, livraison, TVA ou réglages généraux enregistrés.'); flash('ok', 'Réglages enregistrés.'); redirect('/admin/reglages');
 });
+// Envoi des e-mails : l'équipe tape le mot de passe de la boîte d'envoi (après l'avoir changé chez l'hébergeur). Il est d'abord ESSAYÉ auprès du serveur
+// (identification seule : aucun message envoyé) et n'est enregistré, chiffré, que s'il est accepté. Jamais affiché, jamais journalisé, jamais renvoyé dans une page.
+function smtp_why(int $code): string {
+    if (in_array($code, [530, 534, 535], true)) return 'Mot de passe refusé par la boîte e-mail.';
+    if ($code === 0) return 'Le serveur d\'envoi des e-mails ne répond pas pour le moment. Réessayez dans quelques minutes.';
+    if ($code >= 400 && $code < 500) return 'Le serveur d\'envoi refuse temporairement (code ' . $code . '). Réessayez dans quelques minutes.';
+    return 'Le serveur d\'envoi a répondu de façon inattendue (code ' . $code . ').';
+}
+route('POST', '/admin/reglages/email', function () {
+    $u = require_perm('settings'); $c = (array) cfg('smtp', []); $box = strtolower((string) ($c['user'] ?? ''));
+    if (cfg('mail_driver') !== 'smtp' || empty($c['host']) || $box === '') { flash('error', 'L\'envoi par une boîte e-mail n\'est pas configuré sur ce site.'); redirect('/admin/reglages'); }
+    if (post('action') === 'verifier') {   // simple vérification du réglage actuel : rien n'est modifié
+        rate_limit('smtp-check', 6, 900, (string) $u['id']); [$ok, $code] = Smtp::check(Mail::smtp()); Mail::note($ok, 'vérification');
+        audit('smtp_check', mask_email($box), ['ok' => $ok, 'reponse' => $code], $ok ? 'info' : 'warn');
+        flash($ok ? 'ok' : 'error', $ok ? 'La boîte e-mail accepte le mot de passe enregistré : les e-mails du site partent normalement.' : smtp_why($code) . (in_array($code, [530, 534, 535], true) ? ' Tapez ci-dessous le mot de passe actuel de la boîte.' : ''));
+        redirect('/admin/reglages');
+    }
+    require_reauth(); rate_limit('smtp-check', 6, 900, (string) $u['id']);
+    $pw = is_string($_POST['smtp_pass'] ?? null) ? $_POST['smtp_pass'] : '';   // tel quel : un mot de passe peut commencer ou finir par une espace
+    if ($pw === '' || strlen($pw) > 200 || preg_match('/[\x00-\x1F\x7F]/', $pw)) { flash('error', 'Tapez le mot de passe de la boîte e-mail, puis appuyez sur « Essayer et enregistrer ».'); redirect('/admin/reglages'); }
+    [$ok, $code] = Smtp::check(['pass' => $pw] + $c);
+    if (!$ok) { audit('smtp_pass_refused', mask_email($box), ['reponse' => $code], 'warn'); flash('error', smtp_why($code) . ' Rien n\'a été enregistré : vérifiez le mot de passe choisi dans Hostinger, puis réessayez.'); redirect('/admin/reglages'); }
+    Settings::set('smtp_pass_enc', enc(je(['u' => $box, 'p' => $pw, 'f' => Mail::fp((string) ($c['pass'] ?? '')), 'at' => now()]))); Mail::note(true, 'enregistrement');
+    audit('smtp_pass_set', mask_email($box), [], 'warn'); alert_mail('Mot de passe d\'envoi des e-mails modifié', 'Boîte ' . mask_email($box) . ' : nouveau mot de passe essayé, accepté par le serveur et enregistré depuis les Réglages.');
+    flash('ok', 'Mot de passe accepté par la boîte e-mail et enregistré. Les e-mails du site repartent normalement.'); redirect('/admin/reglages');
+});
 route('GET', '/admin/utilisateurs', function () { require_perm('users'); adm('users', ['rows' => DB::all("SELECT * FROM users WHERE role<>'customer' ORDER BY id")], 'Équipe et rôles', 'users'); });
 route('POST', '/admin/utilisateurs', function () {
     $me = require_perm('users'); require_reauth(); $em = strtolower(post('email')); $role = post('role'); $pw = (string) ($_POST['password'] ?? '');

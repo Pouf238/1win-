@@ -12,8 +12,8 @@ $mark = $once !== '' ? ROOT . '/_app/storage/logs/mailtest.' . $once . '.done' :
 if ($mark !== '' && is_file($mark)) { echo "Déjà exécuté ($once) : rien à faire.\n"; exit(0); }
 require ROOT . '/_app/bootstrap.php';
 $log = tempnam(sys_get_temp_dir(), 'mt'); ini_set('error_log', $log);
-$c = (array) cfg('smtp', []);
-echo 'Date : ' . date('c') . "\nPilote : " . cfg('mail_driver') . "\nSMTP : " . ($c['host'] ?? '—') . ':' . ($c['port'] ?? '—') . ' (' . ($c['secure'] ?? '—') . ') utilisateur=' . ($c['user'] ?? '—') . ' mot de passe=' . (!empty($c['pass']) ? 'défini' : 'ABSENT') . ' expéditeur=' . Mail::from() . "\n";
+$c = Mail::smtp($viaAdmin);   // réglages réellement utilisés (mot de passe éventuellement saisi dans Réglages → Envoi des e-mails)
+echo 'Date : ' . date('c') . "\nPilote : " . cfg('mail_driver') . "\nSMTP : " . ($c['host'] ?? '—') . ':' . ($c['port'] ?? '—') . ' (' . ($c['secure'] ?? '—') . ') utilisateur=' . ($c['user'] ?? '—') . ' mot de passe=' . (!empty($c['pass']) ? 'défini' . ($viaAdmin ? ' (saisi dans les Réglages de l\'admin)' : ' (fichier de configuration)') : 'ABSENT') . ' expéditeur=' . Mail::from() . "\n";
 $fails = static fn(): string => trim((string) @file_get_contents($GLOBALS['log']));
 
 // 1) chemin réel de la boutique

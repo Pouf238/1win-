@@ -5,6 +5,8 @@
 // Le test dépose une demande de devis comme un client, puis la chiffre comme l'équipe : total en direct (devise correcte), ajout et
 // retrait de ligne, marge, désignation oubliée (arrêt sur le champ avec un message, rien de perdu), enregistrement, envoi (annulé
 // puis confirmé), menu-tiroir du téléphone, aucune erreur JavaScript ni débordement horizontal.
+// Avec SMTP_DEMO_PASS et SYMO_CONFIG (instance reliée à un faux serveur SMTP local) : Réglages → « Envoi des e-mails du site » — vérification,
+// confirmation d'identité, mauvais puis bon mot de passe (jamais réaffiché), case « Afficher ce que je tape ».
 const { chromium, devices } = require('playwright');
 const crypto = require('crypto');
 const BASE = process.env.BASE || 'http://127.0.0.1:8300';
@@ -78,6 +80,31 @@ async function login(page, who) {   // un pas TOTP n'est accepté qu'une fois (a
       ok('téléphone : le logo Symo Print s\'affiche en haut du menu', logo > 60, `largeur=${logo}px`);
       await page.keyboard.press('Escape'); await page.waitForTimeout(450);
       ok('téléphone : le menu s\'ouvre en tiroir (focus sur « Fermer ») et se ferme avec Échap', open && !(await page.evaluate(() => document.body.classList.contains('nav-open'))));
+    }
+    // Réglages → « Envoi des e-mails du site » : seulement sur une instance reliée à une boîte d'envoi SIMULÉE (faux serveur SMTP local) :
+    //   SMTP_DEMO_PASS = mot de passe accepté par ce faux serveur ; SYMO_CONFIG = configuration de l'instance (pour repartir du mot de passe périmé du fichier).
+    if (process.env.SMTP_DEMO_PASS && process.env.SYMO_CONFIG) {
+      const GOOD = process.env.SMTP_DEMO_PASS, BAD = 'Pas-Le-Bon-Mdp-' + label.length;
+      require('child_process').execFileSync('php', [require('path').join(__dirname, '../security/helper.php'), 'setsetting', 'smtp_pass_enc', ''], { env: process.env });
+      await page.goto(BASE + '/admin/reglages');
+      const first = await page.evaluate(() => { const c = document.querySelector('#adm-main .card'); return c ? c.id : ''; });
+      ok(`${label} : Réglages — la carte « Envoi des e-mails du site » vient en premier`, first === 'email', first);
+      await Promise.all([page.waitForNavigation(), page.click('#email button[value=verifier]')]);
+      ok(`${label} : « Vérifier maintenant » → mot de passe périmé signalé en rouge`, /Mot de passe refusé par la boîte/.test(norm(await page.textContent('#email .mail-st'))) && (await page.$('#email .badge.b-bad')) !== null);
+      await Promise.all([page.waitForNavigation(), page.click('#email a[href^="/admin/confirmer"]')]);
+      await page.fill('input[name=password]', SPW); await Promise.all([page.waitForNavigation(), page.locator('#adm-main form button').first().click()]);
+      const f = page.locator('#f_smtp_pass');
+      ok(`${label} : après « Confirmer votre identité », retour aux Réglages avec le champ (masqué)`, /\/admin\/reglages/.test(page.url()) && (await f.count()) === 1 && (await f.getAttribute('type')) === 'password', page.url());
+      await f.fill(BAD); await page.check('[data-show-pw]');
+      ok(`${label} : « Afficher ce que je tape » montre la saisie`, (await f.getAttribute('type')) === 'text' && (await f.inputValue()) === BAD);
+      await Promise.all([page.waitForNavigation(), page.click('#email button[value=enregistrer]')]);
+      const h1 = await page.content();
+      ok(`${label} : mauvais mot de passe → refusé, rien d'enregistré, jamais réaffiché`, /Rien n.a été enregistré/.test(norm(await page.textContent('#adm-main'))) && !h1.includes(BAD) && (await page.inputValue('#f_smtp_pass')) === '' && (await page.getAttribute('#f_smtp_pass', 'type')) === 'password');
+      await page.fill('#f_smtp_pass', GOOD); await Promise.all([page.waitForNavigation(), page.click('#email button[value=enregistrer]')]);
+      const h2 = await page.content();
+      ok(`${label} : bon mot de passe → accepté, enregistré, état vert, jamais réaffiché`, /Mot de passe accepté par la boîte/.test(norm(await page.textContent('#adm-main'))) && (await page.$('#email .badge.b-ok')) !== null && !h2.includes(GOOD));
+      const [iw2, sw2] = await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]);
+      ok(`${label} : Réglages sans débordement horizontal`, sw2 <= iw2, `fenêtre=${iw2} contenu=${sw2}`);
     }
     ok(`${label} : aucune erreur JavaScript`, errs.length === 0, errs.join(' | ').slice(0, 200));
     await ctx.close();

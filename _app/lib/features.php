@@ -95,7 +95,7 @@ const FEATURE_ALWAYS = [
     '/admin/commandes', '/admin/commandes/{id}', '/admin/commandes/{id}/statut', '/admin/commandes/{id}/paiement', '/admin/commandes/{id}/note', '/admin/commandes/{id}/bat', '/admin/commandes/{id}/supprimer',
     '/admin/fichiers/{id}/statut', '/admin/devis', '/admin/devis/{id}', '/admin/devis/{id}/envoyer', '/admin/devis/{id}/statut', '/admin/devis/{id}/supprimer',
     '/admin/clients', '/admin/clients/{id}', '/admin/clients/{id}/actif', '/admin/clients/{id}/supprimer', '/admin/messages', '/admin/messages/{id}/traite',
-    '/admin/reglages', '/admin/utilisateurs', '/admin/utilisateurs/{id}', '/admin/securite', '/admin/securite/export', '/admin/fonctionnalites', '/admin/fonctionnalites/limites',
+    '/admin/reglages', '/admin/reglages/email', '/admin/utilisateurs', '/admin/utilisateurs/{id}', '/admin/securite', '/admin/securite/export', '/admin/fonctionnalites', '/admin/fonctionnalites/limites',
     '/admin/produits', '/admin/produits/bulk', '/admin/produits/nouveau', '/admin/produits/{id}', '/admin/produits/{id}/supprimer', '/admin/produits/{id}/dupliquer',
     '/admin/newsletter', '/admin/newsletter/export', '/admin/newsletter/{id}/supprimer', '/admin/statistiques', '/admin/statistiques/reglages', '/og/{kind}/{file}', '/go/whatsapp', '/indexnow-key.txt', '/llms.txt',
     '/admin/categories', '/admin/categories/nouveau', '/admin/categories/{id}', '/admin/categories/{id}/supprimer', '/admin/bannieres', '/admin/bannieres/nouveau', '/admin/bannieres/{id}', '/admin/bannieres/{id}/supprimer',

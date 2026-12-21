@@ -1,4 +1,33 @@
 <div class="top"><h1>Réglages de la boutique</h1></div>
+<?php
+// ---- Envoi des e-mails : état réel de la boîte d'envoi + saisie de son mot de passe (essayé avant d'être enregistré, jamais réaffiché)
+$sm = (array) cfg('smtp', []); $box = (string) ($sm['user'] ?? ''); $fmt = fn($d) => ($ts = strtotime((string) $d)) ? date('d/m/Y', $ts) . ' à ' . date('H:i', $ts) : '';
+if (cfg('mail_driver') === 'smtp' && !empty($sm['host']) && $box !== ''):
+    Mail::smtp($viaAdmin); $st = Settings::json('smtp_status', []); $code = (int) ($st['code'] ?? 0); $when = $fmt($st['at'] ?? '');
+    if (!$st) { $cls = 'b-info'; $txt = 'Pas encore vérifié'; $sub = 'Appuyez sur « Vérifier maintenant » pour le savoir.'; }
+    elseif (!empty($st['ok'])) { $cls = 'b-ok'; $txt = 'Les e-mails partent normalement'; $sub = (($st['how'] ?? '') === 'envoi' ? 'Dernier e-mail parti le ' : 'Vérifié le ') . $when . '.'; }
+    elseif (in_array($code, [530, 534, 535], true)) { $cls = 'b-bad'; $txt = 'Mot de passe refusé par la boîte'; $sub = 'Constaté le ' . $when . '. Changez le mot de passe de la boîte dans Hostinger, puis tapez-le ici.'; }
+    elseif ($code === 0) { $cls = 'b-warn'; $txt = 'Serveur d\'envoi injoignable'; $sub = 'Constaté le ' . $when . '. Réessayez « Vérifier maintenant » dans quelques minutes.'; }
+    else { $cls = 'b-warn'; $txt = 'Réponse inattendue du serveur (code ' . $code . ')'; $sub = 'Constaté le ' . $when . '.'; }
+    $fresh = ($_SESSION['reauth_at'] ?? 0) > time() - 540;   // confirmation d'identité encore valable (10 min, moins une minute de marge pour taper)
+?>
+<div class="card mail-card" id="email"><h2>Envoi des e-mails du site</h2>
+<p class="muted">Confirmations de commande, devis et alertes partent de la boîte <b class="mail-box"><?= e($box) ?></b>.</p>
+<p class="mail-st"><span class="badge <?= $cls ?>"><?= e($txt) ?></span><small class="muted"><?= e($sub) ?></small></p>
+<form method="post" action="/admin/reglages/email" class="mail-form"><?= csrf_field() ?>
+<?php if ($fresh): ?>
+<div class="field"><label for="f_smtp_pass">Nouveau mot de passe de la boîte</label><input id="f_smtp_pass" type="password" name="smtp_pass" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required><small>Le même que celui choisi dans Hostinger (rubrique E-mails). Le site l'essaie d'abord : il n'est enregistré que si la boîte l'accepte. Il n'est jamais affiché.</small></div>
+<label class="chk"><input type="checkbox" data-show-pw="f_smtp_pass"><span>Afficher ce que je tape</span></label>
+<div class="mail-acts"><button class="btn btn-a" name="action" value="enregistrer">Essayer et enregistrer</button><button class="btn" name="action" value="verifier" formnovalidate>Vérifier maintenant</button></div>
+<?php else: ?>
+<div class="mail-acts"><a class="btn<?= $cls === 'b-bad' ? ' btn-a' : '' ?>" href="/admin/confirmer?next=%2Fadmin%2Freglages">Taper un nouveau mot de passe</a><button class="btn" name="action" value="verifier">Vérifier maintenant</button></div>
+<small class="muted">Par sécurité, le site vous demandera d'abord le mot de passe de votre compte admin.</small>
+<?php endif; ?>
+<?php if ($viaAdmin): ?><small class="muted mail-src">Mot de passe en service : celui enregistré ici le <?= e($fmt(Mail::saved_at())) ?>.</small><?php endif; ?>
+</form></div>
+<?php else: ?>
+<div class="card mail-card" id="email"><h2>Envoi des e-mails du site</h2><p class="muted">L'envoi par une boîte e-mail n'est pas configuré sur ce site<?= cfg('mail_driver') === 'log' ? ' (copie de test : les e-mails sont seulement écrits dans un journal)' : '' ?>.</p></div>
+<?php endif; ?>
 <form method="post" action="/admin/reglages"><?= csrf_field() ?>
 <div class="card"><h2>Informations de l'entreprise</h2><div class="row2"><?= fld('text', 'shop_name', 'Nom', shop('shop_name')) ?><?= fld('text', 'tagline', 'Slogan', shop('tagline')) ?></div><div class="row3"><?= fld('text', 'phone', 'Téléphone', shop('phone')) ?><?= fld('text', 'phone2', 'WhatsApp (affiché)', shop('phone2')) ?><?= fld('text', 'whatsapp', 'WhatsApp (liens, chiffres seuls)', shop('whatsapp'), ['help' => 'Ex. 2250768544225']) ?></div>
 <div class="row2"><?= fld('email', 'email', 'E-mail public', shop('email')) ?><?= fld('email', 'notify_email', 'E-mail de notification (commandes, devis)', shop('notify_email'), ['help' => 'Reçoit les alertes. Indispensable pour être prévenu.']) ?></div><div class="row3"><?= fld('text', 'address', 'Adresse', shop('address')) ?><?= fld('text', 'city', 'Ville', shop('city')) ?><?= fld('text', 'country', 'Pays', shop('country')) ?></div><?= fld('textarea', 'hours', "Horaires d'ouverture (affichés sur le site)", shop('hours'), ['rows' => 2]) ?>

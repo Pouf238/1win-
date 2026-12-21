@@ -35,6 +35,30 @@ $t('SMTP-01', 'envoi authentifié vers le serveur SMTP (identifiants, expéditeu
 $t('SMTP-02', 'identifiants jamais envoyés en clair vers un serveur distant (refus immédiat)', function () { $t0 = microtime(true); $r = Smtp::send(['host' => '203.0.113.5', 'port' => 25, 'secure' => '', 'user' => 'u', 'pass' => 'p'], 'a@b.fr', 'c@d.fr', "Subject: x\r\n\r\ny"); return $r === false && microtime(true) - $t0 < 1 ? true : 'a tenté de se connecter'; });
 $t('SMTP-03', 'mot de passe SMTP erroné : échec propre et mot de passe absent des journaux', function () use ($smtp, $logf) { $bad = $smtp; $bad['pass'] = 'mauvais-mdp-secret-XYZ'; $r = Smtp::send($bad, 'a@b.fr', 'c@d.fr', "Subject: x\r\n\r\ny"); $log = is_file($logf) ? file_get_contents($logf) : ''; return $r === false && !str_contains($log, 'mauvais-mdp-secret-XYZ') && !str_contains($log, base64_encode('mauvais-mdp-secret-XYZ')) ? true : 'fuite ou succès'; });
 $t('SMTP-04', "Mail::send via le pilote smtp (message MIME complet, en-têtes assainis)", function () { Settings::set('shop_name', "Symo\r\nBcc: pirate@example.com Print"); return Mail::send('client2@example.com', 'Sujet accentué éè', '<p>Contenu</p>'); });
+// ---- SMTP : essai d'identification seul (Réglages → Envoi des e-mails) et mot de passe enregistré depuis l'administration
+$t('SMTP-05', "essai d'identification : bon mot de passe accepté (235), mauvais refusé (535), serveur injoignable ou boîte absente (0) ; mauvais mot de passe absent des journaux", function () use ($smtp, $logf) {
+    $a = Smtp::check($smtp); $b = Smtp::check(['pass' => 'mauvais-essai-secret-QRS'] + $smtp); $c = Smtp::check(['port' => 1] + $smtp); $d = Smtp::check(['user' => ''] + $smtp);
+    $log = is_file($logf) ? file_get_contents($logf) : ''; $leak = str_contains($log, 'mauvais-essai-secret-QRS') || str_contains($log, base64_encode('mauvais-essai-secret-QRS'));
+    return $a === [true, 235] && $b === [false, 535] && $c === [false, 0] && $d === [false, 0] && !$leak ? true : json_encode([$a, $b, $c, $d, $leak]); });
+$t('SMTP-06', "mot de passe saisi dans l'admin : utilisé pour la même boîte ; ignoré si le fichier a été corrigé depuis, si la boîte change ou si la valeur est altérée ; jamais stocké en clair", function () {
+    $orig = $GLOBALS['CFG']['smtp']; $GLOBALS['CFG']['smtp']['pass'] = 'ancien-perime'; $base = ['u' => 'u-test', 'p' => 'p-secret-xyz', 'f' => Mail::fp('ancien-perime'), 'at' => now()];
+    try {
+        $r = []; Settings::set('smtp_pass_enc', ''); $r['aucun'] = Mail::smtp($a0)['pass'] === 'ancien-perime' && $a0 === false;
+        Settings::set('smtp_pass_enc', enc(je($base))); $r['admin'] = Mail::smtp($a1)['pass'] === 'p-secret-xyz' && $a1 === true;
+        $GLOBALS['CFG']['smtp']['pass'] = 'corrige-dans-le-fichier'; $r['fichier'] = Mail::smtp($a2)['pass'] === 'corrige-dans-le-fichier' && $a2 === false; $GLOBALS['CFG']['smtp']['pass'] = 'ancien-perime';
+        $GLOBALS['CFG']['smtp']['user'] = 'autre-boite'; $r['boite'] = Mail::smtp()['pass'] === 'ancien-perime'; $GLOBALS['CFG']['smtp']['user'] = 'u-test';
+        $raw = base64_decode(enc(je($base))); $raw[strlen($raw) - 1] = chr(ord($raw[strlen($raw) - 1]) ^ 1); Settings::set('smtp_pass_enc', base64_encode($raw)); $r['altere'] = Mail::smtp()['pass'] === 'ancien-perime';
+        Settings::set('smtp_pass_enc', enc(je($base))); $v = (string) DB::val("SELECT svalue FROM settings WHERE skey='smtp_pass_enc'"); $r['chiffre'] = $v !== '' && !str_contains($v, 'p-secret-xyz') && !str_contains($v, base64_encode('p-secret-xyz'));
+        return !in_array(false, $r, true) ? true : json_encode($r);
+    } finally { $GLOBALS['CFG']['smtp'] = $orig; Settings::set('smtp_pass_enc', ''); } });
+$t('SMTP-07', "envoi réel avec le mot de passe saisi dans l'admin (fichier périmé) ; l'état affiché dans Réglages est noté (réussite, puis refus 535)", function () {
+    $orig = $GLOBALS['CFG']['smtp']; $GLOBALS['CFG']['smtp']['pass'] = 'ancien-perime';
+    try {
+        Settings::set('smtp_pass_enc', enc(je(['u' => 'u-test', 'p' => 'p-secret-xyz', 'f' => Mail::fp('ancien-perime'), 'at' => now()])));
+        $ok = Mail::send('client3@example.com', 'Via admin', '<p>mot de passe saisi dans les Réglages</p>'); $s1 = Settings::json('smtp_status');
+        Settings::set('smtp_pass_enc', ''); Mail::send('client4@example.com', 'Fichier perime', '<p>doit etre refuse</p>'); $s2 = Settings::json('smtp_status');
+        return $ok && !empty($s1['ok']) && ($s1['how'] ?? '') === 'envoi' && empty($s2['ok']) && (int) ($s2['code'] ?? 0) === 535 ? true : json_encode([$ok, $s1, $s2]);
+    } finally { $GLOBALS['CFG']['smtp'] = $orig; Settings::set('smtp_pass_enc', ''); } });
 // ---- mots de passe fuités (faux service HIBP fourni par unit.js)
 $t('PWNED-01', 'mot de passe fuité détecté (k-anonymat), sain accepté', fn() => pw_pwned('Compromised-Pass-1') === true && pw_pwned('Unique-Phrase-Jamais-Vue-2026-qZ') === false);
 $t('PWNED-02', 'politique : mot de passe fuité refusé avec message clair', function () { $m = pw_policy('Compromised-Pass-1', 'x@y.fr'); return is_string($m) && str_contains($m, 'fuites') ? true : 'non refusé : ' . json_encode($m); });
