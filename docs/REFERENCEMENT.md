@@ -80,7 +80,7 @@ Site (commit `7ce222b`, en ligne depuis 16:22 UTC) : titres « … à Abidjan, C
 Fiche Google, avec l'accord du propriétaire (« publie les deux ») : 5 annonces « Nouveautés » publiées le 13 déc. à 16:13 UTC, toutes acceptées (`LIVE`) : flyers (15 000 FCFA les 50), cartes de visite (7 500 FCFA les 50), bâches (15 250 FCFA), t-shirts (6 350 FCFA), stickers (3 000 FCFA les 10) ; image = carte d'aperçu du produit sur le site, bouton « En savoir plus » vers la fiche produit. Aucun avis inventé, aucune autre donnée de la fiche modifiée.
 Vidéo « Maison Filoré » (sacs en papier imprimés, 13 s, vrai travail de l'atelier) : l'outil relié à la fiche n'accepte que des photos ; le propriétaire ajoute la vidéo lui-même depuis Google Maps. Avec son accord (« Vas-y »), annonce publiée le 13 déc. à 19:18 UTC avec une image carrée tirée de la vidéo (sacs tenus à la main) et un bouton vers `/devis`, sans prix (modèle pas forcément identique aux « Sacs papier (kaba) » du catalogue) ; acceptée (`LIVE`).
 
-## Vitesse, lisibilité et page « Tous nos prix » (22 déc. 2026 — copie de test, PAS ENCORE EN LIGNE)
+## Vitesse, lisibilité et page « Tous nos prix » (22 déc. 2026 — EN LIGNE depuis 21:23 UTC, `16c8b4f`)
 Demande du propriétaire (vidéo TikTok « 10 niveaux » du référencement) : « que tout soit à 100 % ». Mesures Lighthouse avant/après sur une copie locale identique (même base, compression comme l'hébergeur ; en ligne, les chiffres passent par le proxy de l'outil et ne sont pas comparables).
 
 | Page | Téléphone avant (perf. / access.) | Téléphone après | Ordinateur avant | Ordinateur après |
@@ -112,3 +112,13 @@ Mesure sur téléphone simulé (connexion lente 1,6 Mb/s + 150 ms, processeur ×
 - **Fil d'Ariane structuré** (BreadcrumbList) ajouté là où un fil est affiché : catalogue, A à Z, devis, contact, aide, pages de contenu, crédits photos.
 - **Non fait, volontairement** : pages « Que choisir ? » séparées (les guides de choix sont déjà sur les rubriques : pas de contenu en double) ; durée de cache du HTML (réglage d'hébergeur risqué, sans effet sur la note).
 - **Guide remis au propriétaire** (PDF « Être trouvé sur Google », hors dépôt) : informations identiques partout, textes d'annuaires (Abidjan.net Pages Jaunes, Goafricaonline, AnnuaireCI), Search Console (balise à coller dans Réglages), Bing Webmaster Tools (import depuis Google), message WhatsApp avec le lien d'avis, rien de payant.
+
+**Mesures sur le site en ligne** (22 déc. 2026, juste après la mise en ligne ; vrai serveur et vrai réseau, d'où des notes un peu en dessous de la copie locale) :
+| Page | Téléphone (perf. / access.) | Ordinateur |
+|---|---|---|
+| Accueil | 82 à 96 selon l'essai / 100 | 96 / 100 |
+| Catalogue | 94 / 100 | 99 / 100 |
+| `/prix` | 95 / 100 | 100 / 100 |
+| `/c/cartes` | 96 / 100 | 99 / 100 |
+| `/p/roll-up` | 95 / 100 | 99 / 100 |
+Bonnes pratiques et référencement : 100 sur les 10 mesures. Accueil sur téléphone, 6 essais : 82, 94, 84, 96 (LCP 2,4 à 4,3 s), et 97, 97 avec GSAP bloqué. L'écart vient de l'artefact décrit plus haut : quand GSAP prépare l'effet de défilement du bandeau (`.n5-hero-txt`, `m5.js`), Chrome repeint le grand titre et le retient comme « plus grand élément » à cet instant, plus tardif en ligne qu'en local. Le titre, lui, s'affiche au même moment dans les deux cas (vers 2 s sur téléphone lent, mesuré sur la copie locale). **Piste (non faite, à proposer)** : ne créer l'effet de défilement du bandeau qu'au premier défilement de la page (Chrome arrête de mesurer le « plus grand élément » dès que l'on fait défiler), ce qui devrait ramener l'accueil vers 96–97 sur téléphone, sans rien changer à l'animation vue par le visiteur.

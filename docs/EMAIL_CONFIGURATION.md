@@ -35,6 +35,12 @@
 - Effet : les e-mails du site partent par `mail()` (repli), moins bien reçus (risque de courrier indésirable), y compris les devis envoyés aux clients.
 - À faire, avec l'accord du propriétaire et sans jamais écrire le mot de passe dans une conversation ni dans le dépôt : mettre le mot de passe actuel de la boîte dans `smtp.pass`, puis vérifier avec `_app/cli/mailtest.php`.
 
+## 4 ter. Case « Envoi des e-mails du site » dans les Réglages (EN LIGNE depuis le 22 déc. 2026, 21:23 UTC)
+- Montre l'état réel de l'envoi (« Vérifié », « Mot de passe refusé par la boîte », « Serveur d'envoi injoignable », « Pas encore vérifié ») et propose « Vérifier maintenant ».
+- **Pour remettre l'envoi en marche (propriétaire, 2 étapes)** : 1) dans Hostinger (hPanel → E-mails → boîte `no-reply@symoprint.com`), choisir un **nouveau** mot de passe pour la boîte ; 2) dans l'admin du site → Réglages → « Envoi des e-mails du site » → « Taper un nouveau mot de passe » → confirmer avec le mot de passe du compte admin → taper le mot de passe de la boîte → « Essayer et enregistrer ». Le site l'essaie auprès de la boîte avant de l'enregistrer (chiffré, jamais réaffiché ni écrit dans un journal), prévient l'équipe par e-mail, et limite à 6 essais par quart d'heure.
+- Le mot de passe enregistré par cette case ne remplace celui de `_app/config.local.php` que pour la même boîte et tant que ce fichier n'a pas été modifié depuis. Ne jamais écrire ce mot de passe dans une conversation ni dans le dépôt.
+- État au 22 déc. 2026 : refus 535 chaque nuit, l'envoi passe par `mail()` tant que l'étape ci-dessus n'est pas faite.
+
 ## 5. Outils (ligne de commande, serveur seulement, jamais accessibles par le web)
 - `php _app/cli/mailtest.php --to=adresse [--alias=adresse] [--once=marqueur]` — envoie un test par le chemin réel et, avec `--alias`, teste l'expéditeur alias. N'affiche jamais le mot de passe. `--once` empêche toute répétition.
 - `php _app/cli/inventory.php` — inventaire **en lecture seule** (comptes par catégorie, aucune donnée personnelle).

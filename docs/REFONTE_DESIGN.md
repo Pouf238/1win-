@@ -186,6 +186,7 @@ Fiches « sur devis » : le bandeau « Tarif indicatif » n'est plus affiché (a
 ## Espace d'administration : réparations et nouveau design (20 déc. 2026 — DÉPLOYÉ le 21 déc. 2026 à 11:50 UTC)
 > **Mise en ligne le 21 déc. 2026 à 11:50 UTC (autorisée par le propriétaire : « Oui »)** — version `490a28c`, 18 fichiers, sauvegarde `pre-admin`, données identiques, site jamais coupé. Détail dans `PROCEDURE_DEPLOIEMENT.md` (historique).
 Demande du propriétaire : un admin « beau, futuriste », et des fonctions qui marchent (surtout le chiffrage des devis).
+> **22 déc. 2026, 21:23 UTC** : case « Envoi des e-mails du site » ajoutée aux Réglages et mise en ligne (avec la vitesse et la page « Tous nos prix ») — voir `EMAIL_CONFIGURATION.md` (4 ter) et `PROCEDURE_DEPLOIEMENT.md` (historique).
 | Sujet | Détail |
 |---|---|
 | Design | `assets/css/admin.css` (chargée après `app.css`, seulement dans l'admin et ses pages de connexion) : couleurs exactes du logo (#107291, #EF963B), titres en Unbounded, menu sombre au motif de tapis de découpe, repère de rubrique en croix de repérage, chiffres clés à traits de coupe. Téléphone : barre du haut, menu en tiroir, raccourcis en bas avec pastilles « à traiter », tableaux en cartes. Mouvements coupés si « réduire les animations ». |
