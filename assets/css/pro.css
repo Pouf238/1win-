@@ -404,6 +404,7 @@ main h1{font-weight:700}
   .px-head>a{padding:8px 0;min-height:40px}
   .filters ul a{display:block;padding:10px 12px}
   .crumbs a{padding:6px 0;display:inline-block}
+  .crumbs{align-items:center}   /* liens agrandis pour le doigt : le texte reste aligné avec la page en cours et les « / » */
 }
 
 /* 8. Fiche produit sur téléphone : image moins haute, flèches et compteur visibles, miniatures bien espacées */
