@@ -92,6 +92,15 @@ Demande du propriétaire (vidéo TikTok « 10 niveaux » du référencement) : �
 | Nouvelle page `/prix` | — | 99 / 100 | — | 100 / 100 |
 Bonnes pratiques et référencement : 100 partout, avant comme après. Accueil sur téléphone : l'élément le plus grand reste le bandeau « Symo Print imprime votre logo… » (3,6 s → 2,7 s simulés) ; aller plus loin demanderait de retirer l'apparition animée du titre (design validé : non fait).
 
+Mesure sur téléphone simulé (connexion lente 1,6 Mb/s + 150 ms, processeur ×4, cache vide ; 5 à 6 essais par version, médianes) :
+| Accueil | Avant | Après |
+|---|---|---|
+| Premier affichage | 1,3 s | 1,3 s (identique) |
+| Grand titre visible | 2,0 s | 2,0 s (identique : il apparaît en fondu, animation CSS du design) |
+| Page entièrement chargée | 3,6 s | 1,3 s |
+| Données téléchargées (avec défilement) | 1,2 Mo | 0,5 Mo |
+À savoir : Chrome ne « voit » l'arrivée en fondu du grand titre qu'au moment où les animations au défilement (GSAP) se lancent ; c'est cet instant que Lighthouse retient comme « plus grand élément affiché », pas le moment où le titre devient visible. Essayé et écarté : charger GSAP dès le début (le premier affichage passait de 1,3 à 1,9 s, car ces scripts s'exécutaient avant) ; une feuille de style par fichier au lieu du fichier regroupé (aucune différence mesurable, et moins bon dans Lighthouse).
+
 - **Photos allégées** (`_app/lib/art.php`) : copies réduites `assets/img/produits/w480/` et `w768/` (WebP q80, jamais commitées : `.gitignore`), proposées au navigateur avec `srcset`/`sizes` ; l'original reste dans `src` (sélecteurs CSS inchangés). Faites par `php _app/cli/vignettes.php` (`--check` pour compter), lancé par `ops.sh post` après chaque mise en ligne, et à chaque photo envoyée dans l'administration (`make_thumbs`). Sans GD/WebP, le site sert les originaux comme avant. Local : 304 photos → 588 copies (16,7 Mo), photo d'accueil 1024 px → 480 px sur téléphone.
 - **Images visibles en premier** : chargées tout de suite (`eager`) et en priorité (`fetchpriority="high"`) — 1re photo des rubriques, photo principale des fiches, 1re photo de l'accueil ; les autres en différé.
 - **Styles regroupés** (`css_pack()`, `_app/lib/core.php`) : les 6 feuilles de style servies en un seul fichier `assets/css/pack-<empreinte>.css`, refait seul quand une feuille change (les 2 dernières versions de chaque regroupement sont gardées, les plus anciennes retirées). L'attribut `data-parts` garde la liste des feuilles (test M5-02). En cas d'échec d'écriture : feuilles servies une par une, comme avant.
