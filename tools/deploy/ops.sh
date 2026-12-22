@@ -40,11 +40,11 @@ apply)      # remplacement atomique (rename) fichier par fichier, dans l'ordre d
     mkdir -p "$(dirname "$f")"; chmod 644 "$ST/$f"; mv -f "$ST/$f" "$f" && n=$((n+1)) || { echo "ECHEC $f"; exit 1; }
   done < "$ST/apply-order.txt"
   echo "appliqué : $n fichier(s) à $(date -u +%H:%M:%S) UTC" ;;
-post)
-  echo "copies réduites des photos (téléphones) :"; $PHP _app/cli/vignettes.php 2>&1 | tail -2
+post)       # vérifications d'abord (rapport écrit au fil de l'eau), puis les copies réduites des photos, plus longues (relançables : seules les manquantes sont faites)
   echo "journal PHP :"; tail -n 5 _app/storage/logs/php.log 2>/dev/null | cut -c1-200
   echo "erreurs fatales/avertissements récents : $(grep -c -E 'Fatal|Parse error|Uncaught' _app/storage/logs/php.log 2>/dev/null)"
-  $PHP _app/cli/verify.php --compare 2>&1 | tail -14 ;;
+  $PHP _app/cli/verify.php --compare 2>&1 | tail -14
+  echo "copies réduites des photos (téléphones) :"; $PHP _app/cli/vignettes.php 2>&1 | tail -2 ;;
 rollback)   # retour arrière du CODE seulement : réécrit les anciens fichiers depuis la copie ; la base n'est pas touchée
   need_rel rollback
   [ -f "$IND/code-avant.tgz" ] || { echo "copie introuvable"; exit 1; }
