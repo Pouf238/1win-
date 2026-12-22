@@ -17,7 +17,7 @@ function save_product_image(array $f, string $slug): string {
     $w = imagesx($src); $h = imagesy($src); $r = min(1, 900 / max($w, $h)); $nw = max(1, (int) ($w * $r)); $nh = max(1, (int) ($h * $r));
     $dst = imagecreatetruecolor($nw, $nh); imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255)); imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
     $name = $slug . '-' . substr(bin2hex(random_bytes(3)), 0, 6); $dir = ROOT . '/assets/img/produits'; if (!is_dir($dir)) mkdir($dir, 0775, true);
-    imagewebp($dst, "$dir/$name.webp", 82); return $name;
+    imagewebp($dst, "$dir/$name.webp", 82); make_thumbs($name); return $name;   // + copies réduites pour les téléphones (photo_tag)
 }
 
 // ================================================================ PRODUITS

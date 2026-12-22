@@ -82,10 +82,68 @@ function product_render(array $p): string {
     return '';
 }
 /** Visuel d'un produit : photo principale, sinon première photo de la galerie, sinon maquette de marque du type de produit. */
-function product_img(array $p, string $cls = ''): string {
+function product_img(array $p, string $cls = '', array $o = []): string {
     $n = product_photo($p);
-    if ($n !== '') return '<img src="' . e(asset('img/produits/' . $n . '.webp')) . '" alt="' . e($p['name']) . '" loading="lazy" decoding="async" class="' . e($cls) . '">';
+    if ($n !== '') return photo_tag($n, (string) $p['name'], $o['sizes'] ?? PCARD_SIZES, ['cls' => $cls] + $o);
     return mock((string) ($p['icon'] ?? 'flyer'), (string) $p['name'], $cls);
+}
+
+// ---------------------------------------------------------------- photos allégées pour les petits écrans (22 déc. 2026)
+// Chaque photo assets/img/produits/<nom>.webp a des copies réduites w480/<nom>.webp et w768/<nom>.webp (même image, moins de pixels).
+// Le navigateur choisit la plus petite qui reste nette à l'écran (srcset + sizes) ; l'original n'est jamais modifié.
+// Copies fabriquées par _app/cli/vignettes.php, et automatiquement pour chaque photo envoyée dans l'administration.
+const THUMB_W = [480, 768];
+/** Largeur affichée d'une carte produit : 2 colonnes sur téléphone et tablette, ~290 px sur ordinateur. */
+const PCARD_SIZES = '(max-width: 1100px) 46vw, 290px';
+/** Largeur en pixels d'une photo assets/img/produits/<nom>.webp (0 si absente). */
+function photo_width(string $n): int {
+    static $c = []; if (!isset($c[$n])) { $s = @getimagesize(ROOT . '/assets/img/produits/' . $n . '.webp'); $c[$n] = $s ? (int) $s[0] : 0; }
+    return $c[$n];
+}
+/** Copies réduites existantes d'une photo (largeur => chemin sous assets/), de la plus petite à la plus grande. */
+function photo_thumbs(string $n): array {
+    $W = photo_width($n); $out = [];
+    foreach (THUMB_W as $w) if ($W > $w * 1.15 && is_file(ROOT . "/assets/img/produits/w$w/$n.webp")) $out[$w] = "img/produits/w$w/$n.webp";
+    return $out;
+}
+/** Adresse de la plus petite copie d'une photo (miniatures de galerie), sinon de l'original. */
+function photo_small(string $n): string { $t = photo_thumbs($n); return asset($t ? reset($t) : "img/produits/$n.webp"); }
+/** srcset d'une photo : ses copies réduites puis l'original ; '' sans copie (l'original est alors servi seul, comme avant). */
+function photo_srcset(string $n): string {
+    $t = photo_thumbs($n); if (!$t) return '';
+    $set = []; foreach ($t as $w => $f) $set[] = asset($f) . " {$w}w";
+    $set[] = asset("img/produits/$n.webp") . ' ' . photo_width($n) . 'w';
+    return implode(', ', $set);
+}
+/** Balise <img> d'une photo produit avec ses copies réduites. $sizes : largeur affichée selon l'écran.
+ *  $o : 'eager' (visible dès l'ouverture : pas de chargement différé), 'high' (image principale du haut de page : téléchargée en priorité dès qu'elle est à l'écran),
+ *       'cls' (classe CSS), 'w' et 'h' (dimensions, pour réserver la place). */
+function photo_tag(string $n, string $alt, string $sizes, array $o = []): string {
+    $ss = photo_srcset($n); $eager = !empty($o['eager']);
+    return '<img src="' . e(asset("img/produits/$n.webp")) . '"' . ($ss !== '' ? ' srcset="' . e($ss) . '" sizes="' . e(($eager ? '' : 'auto, ') . $sizes) . '"' : '')
+        . ' alt="' . e($alt) . '"' . (isset($o['w'], $o['h']) ? ' width="' . (int) $o['w'] . '" height="' . (int) $o['h'] . '"' : '')
+        . (!empty($o['high']) ? ' fetchpriority="high"' : '') . ($eager ? '' : ' loading="lazy"') . ' decoding="async"' . (($o['cls'] ?? '') !== '' ? ' class="' . e($o['cls']) . '"' : '') . '>';
+}
+/** Fabrique les copies réduites manquantes (ou plus anciennes que la photo) ; renvoie le nombre de fichiers écrits. L'original n'est jamais modifié. */
+function make_thumbs(string $n): int {
+    $src = ROOT . '/assets/img/produits/' . $n . '.webp';
+    if (!preg_match('/^[a-z0-9][a-z0-9._-]*$/i', $n) || !is_file($src) || !function_exists('imagewebp')) return 0;
+    $W = photo_width($n); $done = 0; $im = null;
+    foreach (THUMB_W as $w) {
+        if ($W <= $w * 1.15) continue;
+        $dst = ROOT . "/assets/img/produits/w$w/$n.webp";
+        if (is_file($dst) && filemtime($dst) >= filemtime($src)) continue;
+        $im ??= @imagecreatefromwebp($src); if (!$im) return $done;
+        $h = max(1, (int) round(imagesy($im) * $w / imagesx($im))); $t = imagecreatetruecolor($w, $h);
+        imagealphablending($t, false); imagesavealpha($t, true);
+        imagecopyresampled($t, $im, 0, 0, 0, 0, $w, $h, imagesx($im), imagesy($im));
+        if (!is_dir(dirname($dst))) @mkdir(dirname($dst), 0775, true);
+        $tmp = $dst . '.' . bin2hex(random_bytes(3)) . '.part';   // écrite à côté puis renommée : jamais de copie à moitié écrite en ligne
+        if (@imagewebp($t, $tmp, 80) && @rename($tmp, $dst)) $done++; else @unlink($tmp);
+        imagedestroy($t);
+    }
+    if ($im) imagedestroy($im);
+    return $done;
 }
 /** Produits à photo pour la vitrine animée de l'accueil : 3 à 5 produits actifs dont le fichier image existe (sinon la section est masquée). */
 function vitrine_products(int $max = 5): array {
@@ -155,8 +213,8 @@ const CAT_PHOTOS = [
 ];
 /** Produits « visuels par option » dont les photos portent le nom des visuels (pas de colonne image) : utile pour savoir à quel produit appartient une photo. */
 const VISUAL_OWNERS = ['depliants' => ['depliant-2v-portrait', 'depliant-2v-paysage', 'depliant-2v-carre', 'depliant-3v-roule', 'depliant-3v-accordeon', 'depliant-2v-paysage-ferme', 'depliant-2v-carre-ouvert', 'depliant-3v-roule-exterieur', 'depliant-3v-roule-ouvert']];
-function cat_photo(array $c, string $sizes = ''): string {
-    $n = cat_photo_name($c); if ($n !== '') return '<img src="' . e(asset("img/produits/$n.webp")) . '" alt="' . e('Photo : ' . (string) ($c['name'] ?? '')) . '" loading="lazy" decoding="async">';
+function cat_photo(array $c, string $sizes = '', array $o = []): string {
+    $n = cat_photo_name($c); if ($n !== '') return photo_tag($n, 'Photo : ' . (string) ($c['name'] ?? ''), $sizes !== '' ? $sizes : '(max-width: 1100px) 47vw, 230px', $o);
     return mock((string) ($c['icon'] ?? 'flyer'));
 }
 /** Nom du visuel d'une rubrique (photo choisie, sinon photo d'un de ses produits, sinon visuel 3D d'un de ses produits) ; '' si aucun. */

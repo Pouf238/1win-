@@ -162,7 +162,7 @@ function services_overview(): array {
             $x = Pricing::parse($p); $q = $x['qty'] ?? [];
             if (!price_on_request($p)) $from = $from > 0 ? min($from, (float) $p['price_from']) : (float) $p['price_from'];
             foreach ($x['delays'] ?? [] as $d) { $dd = (array) ($d['days'] ?? []); $a = (int) ($dd[0] ?? 0); $b = (int) ($dd[1] ?? $a); if ($a > 0) { $dmin = $dmin ? min($dmin, $a) : $a; $dmax = max($dmax, $b, $a); } }
-            $items[] = ['name' => $p['name'], 'slug' => $p['slug'], 'from' => price_on_request($p) ? 0 : (float) $p['price_from'], 'min' => (int) ($q['min'] ?? 0), 'unit' => trim((string) ($q['unit'] ?? '')), 'delays' => !empty($x['delays']) ? delays_label($x) : ''];
+            $items[] = ['name' => $p['name'], 'slug' => $p['slug'], 'from' => price_on_request($p) ? 0 : (float) $p['price_from'], 'min' => (int) ($q['min'] ?? 0), 'unit' => trim((string) ($q['unit'] ?? '')), 'delays' => !empty($x['delays']) ? delays_label($x) : '', 'dl' => (array) ($x['delays'] ?? [])];
         }
         $o[] = ['name' => $c['name'], 'slug' => $c['slug'], 'subs' => $subs, 'count' => count($prods), 'from' => $from, 'days' => $dmin ? [$dmin, $dmax] : null, 'items' => $items];
     }
@@ -228,6 +228,7 @@ function llms_txt(): string {
     $titles = ['a-propos' => 'À propos', 'nos-services' => 'Nos services', 'livraison' => 'Livraison', 'guide-fichiers' => 'Préparer son fichier'];
     $L[] = ''; $L[] = '## Pages utiles';
     foreach (DB::all("SELECT slug FROM pages WHERE active=1 AND slug IN ('a-propos', 'nos-services', 'livraison', 'guide-fichiers')") as $r) $L[] = '- [' . $titles[$r['slug']] . '](' . abs_url('/' . $r['slug']) . ')';
+    $L[] = '- [Tous nos prix (tableau par produit : prix de départ, quantité minimale, délai)](' . abs_url('/prix') . ')';
     $L[] = '- [Questions fréquentes](' . abs_url('/faq') . ')'; $L[] = '- [Contact](' . abs_url('/contact') . ')'; $L[] = '- [Tous les produits de A à Z](' . abs_url('/produits-a-z') . ')';
     return implode("\n", $L) . "\n";
 }
@@ -271,7 +272,7 @@ function breadcrumb_jsonld(array $crumbs): array {
 function indexnow_key(): string { return substr(hash_hmac('sha256', 'indexnow|symoprint', app_key()), 0, 32); }
 /** Adresses publiques du site (mêmes que le plan du site). */
 function public_urls(): array {
-    $u = ['/', '/catalogue', '/produits-a-z', '/contact', '/faq', '/a-propos', '/nos-services'];
+    $u = ['/', '/catalogue', '/prix', '/produits-a-z', '/contact', '/faq', '/a-propos', '/nos-services'];
     foreach (DB::all('SELECT slug FROM categories WHERE active=1 ORDER BY id') as $c) $u[] = '/c/' . $c['slug'];
     foreach (DB::all('SELECT slug FROM products WHERE active=1 ORDER BY id') as $p) $u[] = '/p/' . $p['slug'];
     return array_map('abs_url', $u);

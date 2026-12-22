@@ -39,7 +39,7 @@
     var at = $('.n5-atelier .n5-statement');
     if (at) {
       var w = SP.create(at, { type: 'words' });
-      G.fromTo(w.words, { opacity: .26 }, { opacity: 1, stagger: .12, ease: 'none', scrollTrigger: { trigger: at, start: 'top 80%', end: 'bottom 45%', scrub: true } });
+      G.fromTo(w.words, { opacity: .62 }, { opacity: 1, stagger: .12, ease: 'none', scrollTrigger: { trigger: at, start: 'top 80%', end: 'bottom 45%', scrub: true } });
     }
     ST.refresh();
   }
@@ -114,6 +114,6 @@
     rise('.n5-final .n5-lead, .n5-final .n5-cta', '.n5-final .n5-lead', { y: 24, stagger: .12 });
   }
 
-  /* filet de sécurité : après le chargement des images, on recalcule les positions */
-  window.addEventListener('load', function () { ST.refresh(); });
+  /* filet de sécurité : après le chargement des images, on recalcule les positions (ce fichier est chargé après l'affichage : js/m5-boot.js) */
+  if (d.readyState === 'complete') ST.refresh(); else window.addEventListener('load', function () { ST.refresh(); });
 })();

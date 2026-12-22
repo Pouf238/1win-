@@ -21,4 +21,9 @@ tools/spider/node_modules/
 tools/render3d/node_modules/
 tools/render3d/out/
 _app/storage/ipgeo/
+# copies réduites des photos produits : fabriquées sur place par _app/cli/vignettes.php (après chaque mise en ligne, et à chaque photo envoyée dans l'administration)
+assets/img/produits/w480/
+assets/img/produits/w768/
+# feuilles de style regroupées : refaites automatiquement par css_pack() (_app/lib/core.php)
+assets/css/pack-*.css
 _app/storage/og/

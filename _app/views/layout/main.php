@@ -20,12 +20,9 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <?php if (str_contains($ogimg, '/og/')): ?><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/jpeg"><?php endif; ?><meta name="twitter:card" content="summary_large_image">
 <?= site_icons() ?>
 <link rel="preload" href="/assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><?php if (m5()): ?><link rel="preload" href="/assets/fonts/unbounded-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><?php endif; ?>
-<link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
-<link rel="stylesheet" href="<?= e(asset('css/site.css')) ?>">
-<link rel="stylesheet" href="<?= e(asset('css/pro.css')) ?>">
-<link rel="stylesheet" href="<?= e(asset('css/futur.css')) ?>">
-<link rel="stylesheet" href="<?= e(asset('css/symo-print.css')) ?>">
-<?php if (m5()): /* modèle 5 « Néon Couleurs + Emblème » (public depuis le 16 déc. 2026, ?m5=0 = design « Atelier ») */ ?><link rel="stylesheet" href="<?= e(asset('css/m5.css')) ?>"><?php elseif (apercu()): ?><link rel="stylesheet" href="<?= e(asset('css/ink.css')) ?>"><?php endif; ?>
+<?php /* feuilles de style, dans cet ordre, regroupées en un seul fichier (css_pack) ; modèle 5 « Néon Couleurs + Emblème » public depuis le 16 déc. 2026, ?m5=0 = design « Atelier » */
+foreach (css_pack(array_merge(['app.css', 'site.css', 'pro.css', 'futur.css', 'symo-print.css'], m5() ? ['m5.css'] : (apercu() ? ['ink.css'] : []))) as [$href, $parts]): ?><link rel="stylesheet" href="<?= e($href) ?>" data-parts="<?= e(implode(' ', $parts)) ?>">
+<?php endforeach; ?>
 <?php foreach ($meta['jsonld'] as $j): ?><script type="application/ld+json"><?= jsafe($j) ?></script>
 <?php endforeach; ?>
 </head>
@@ -57,7 +54,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
     <?php if ($c['children']): ?><button class="tg" type="button" aria-expanded="false" aria-label="Sous-catégories de <?= e($c['name']) ?>" data-sub><?= ic('arrow') ?></button>
       <ul class="sub"><?php foreach ($c['children'] as $s): ?><li><a href="/c/<?= e($s['slug']) ?>"><?= e($s['name']) ?></a></li><?php endforeach; ?><li><a class="sub-all" href="/c/<?= e($c['slug']) ?>">Voir tout : <?= e($c['name']) ?></a></li></ul>
       <div class="mega"><h4><?= e($c['name']) ?></h4>
-      <div class="mg-cards"><?php foreach (array_slice($c['children'], 0, 4) as $s): ?><a class="mc" href="/c/<?= e($s['slug']) ?>"><span class="mi"><?= cat_photo(['icon' => ($s['icon'] ?: $c['icon'])] + $s) ?></span><b><?= e($s['name']) ?></b></a><?php endforeach; ?></div>
+      <div class="mg-cards"><?php foreach (array_slice($c['children'], 0, 4) as $s): ?><a class="mc" href="/c/<?= e($s['slug']) ?>"><span class="mi"><?= cat_photo(['icon' => ($s['icon'] ?: $c['icon'])] + $s, '(max-width: 1100px) 40vw, 180px') ?></span><b><?= e($s['name']) ?></b></a><?php endforeach; ?></div>
       <?php if (count($c['children']) > 4): ?><div class="mg-list"><?php foreach (array_slice($c['children'], 4) as $s): ?><a href="/c/<?= e($s['slug']) ?>"><?= e($s['name']) ?></a><?php endforeach; ?></div><?php endif; ?>
       <a class="all" href="/c/<?= e($c['slug']) ?>">Voir tout : <?= e($c['name']) ?> →</a></div><?php endif; ?></div>
   <?php endforeach; ?>
@@ -89,7 +86,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
     <?php if (shop('email')): ?><li><?= ic('mail') ?><a href="mailto:<?= e(shop('email')) ?>"><?= e(shop('email')) ?></a></li><?php endif; ?>
     <li><?= ic('pin') ?><span><?= e(shop('address')) ?><br><?= e(shop('city')) ?>, <?= e(shop('country')) ?></span></li>
     <?php if (shop('hours')): ?><li><?= ic('clock') ?><span><?= e(shop('hours')) ?></span></li><?php endif; ?></ul></div>
-  <div><h2>Catalogue</h2><ul><?php foreach ($tree as $c): ?><li><a href="/c/<?= e($c['slug']) ?>"><?= e($c['name']) ?></a></li><?php endforeach; ?><li><a href="/catalogue">Tous nos produits</a></li><li><a href="/produits-a-z">Produits de A à Z</a></li></ul></div>
+  <div><h2>Catalogue</h2><ul><?php foreach ($tree as $c): ?><li><a href="/c/<?= e($c['slug']) ?>"><?= e($c['name']) ?></a></li><?php endforeach; ?><li><a href="/catalogue">Tous nos produits</a></li><li><a href="/prix">Tous nos prix</a></li><li><a href="/produits-a-z">Produits de A à Z</a></li></ul></div>
   <div><h2>Informations</h2><ul><?php if (feature('quotes')): ?><li><a href="/devis">Demander un devis</a></li><?php endif; ?><?php if (feature('tracking.lookup')): ?><li><a href="/suivi">Suivre ma commande</a></li><?php endif; ?><li><a href="/nos-services">Nos services</a></li><li><a href="/guide-fichiers">Guide des fichiers</a></li><li><a href="/guide-papiers">Papiers et matériaux</a></li><li><a href="/faq">Aide et questions fréquentes</a></li><li><a href="/livraison">Livraison</a></li><li><a href="/remboursement">Remboursement</a></li><li><a href="/a-propos">À propos</a></li><li><a href="/contact">Contact</a></li></ul></div>
   <div class="fnews"><h2>Restez informé</h2><p>Nouveautés, promotions et conseils d'impression, directement dans votre boîte mail.</p>
     <form action="/newsletter" method="post"><?= csrf_field() ?><div class="hp" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div><label class="sr" for="nl">Votre e-mail</label><input id="nl" type="email" name="email" placeholder="Votre adresse e-mail" required><button class="btn btn-a" type="submit" aria-label="S'inscrire à la newsletter"><?= ic('arrow') ?></button></form>
@@ -102,7 +99,7 @@ $tree = nav_tree(); $cartN = Cart::count(); $u = user(); $favN = count(user_favs
 <script src="<?= e(asset('js/site.js')) ?>" defer></script>
 <script src="<?= e(asset('js/futur.js')) ?>" defer></script>
 <?php if (!empty($meta['scripts'])) foreach ($meta['scripts'] as $s): ?><script src="<?= e(asset($s)) ?>" defer></script><?php endforeach; ?>
-<?php if (m5() && !empty($GLOBALS['m5_home'])): /* modèle 5 : animations de l'accueil seulement */ ?><script src="<?= e(asset('vendor/gsap/gsap.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/ScrollTrigger.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/SplitText.min.js')) ?>" defer></script><script src="<?= e(asset('js/m5.js')) ?>" defer></script><?php endif; ?>
+<?php if (m5() && !empty($GLOBALS['m5_home'])): /* modèle 5 : animations de l'accueil seulement, chargées après l'affichage (js/m5-boot.js) */ ?><script src="<?= e(asset('js/m5-boot.js')) ?>" defer data-load="<?= e(implode(' ', [asset('vendor/gsap/gsap.min.js'), asset('vendor/gsap/ScrollTrigger.min.js'), asset('vendor/gsap/SplitText.min.js'), asset('js/m5.js')])) ?>"></script><?php endif; ?>
 <?php if (apercu() && !empty($GLOBALS['ik_home'])): /* animations : accueil seulement */ ?><script src="<?= e(asset('vendor/gsap/gsap.min.js')) ?>" defer></script><script src="<?= e(asset('vendor/gsap/ScrollTrigger.min.js')) ?>" defer></script><script src="<?= e(asset('js/ink.js')) ?>" defer></script><?php endif; ?>
 </body>
 </html>

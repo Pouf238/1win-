@@ -79,3 +79,26 @@ Site (commit `7ce222b`, en ligne depuis 16:22 UTC) : titres « … à Abidjan, C
 
 Fiche Google, avec l'accord du propriétaire (« publie les deux ») : 5 annonces « Nouveautés » publiées le 13 déc. à 16:13 UTC, toutes acceptées (`LIVE`) : flyers (15 000 FCFA les 50), cartes de visite (7 500 FCFA les 50), bâches (15 250 FCFA), t-shirts (6 350 FCFA), stickers (3 000 FCFA les 10) ; image = carte d'aperçu du produit sur le site, bouton « En savoir plus » vers la fiche produit. Aucun avis inventé, aucune autre donnée de la fiche modifiée.
 Vidéo « Maison Filoré » (sacs en papier imprimés, 13 s, vrai travail de l'atelier) : l'outil relié à la fiche n'accepte que des photos ; le propriétaire ajoute la vidéo lui-même depuis Google Maps. Avec son accord (« Vas-y »), annonce publiée le 13 déc. à 19:18 UTC avec une image carrée tirée de la vidéo (sacs tenus à la main) et un bouton vers `/devis`, sans prix (modèle pas forcément identique aux « Sacs papier (kaba) » du catalogue) ; acceptée (`LIVE`).
+
+## Vitesse, lisibilité et page « Tous nos prix » (22 déc. 2026 — copie de test, PAS ENCORE EN LIGNE)
+Demande du propriétaire (vidéo TikTok « 10 niveaux » du référencement) : « que tout soit à 100 % ». Mesures Lighthouse avant/après sur une copie locale identique (même base, compression comme l'hébergeur ; en ligne, les chiffres passent par le proxy de l'outil et ne sont pas comparables).
+
+| Page | Téléphone avant (perf. / access.) | Téléphone après | Ordinateur avant | Ordinateur après |
+|---|---|---|---|---|
+| Accueil | 89 / 96 | 96 / 100 | 100 / 96 | 100 / 100 |
+| Catalogue | 91 / 96 | 98 / 100 | 94 / 93 | 100 / 100 |
+| Rubrique `/c/cartes` | 98 / 95 | 99 / 100 | 98 / 91 (décalage 0,095) | 100 / 100 (décalage 0) |
+| Fiche `/p/roll-up` | 96 / 97 | 99 / 100 | 100 / 94 | 100 / 100 |
+| Nouvelle page `/prix` | — | 99 / 100 | — | 100 / 100 |
+Bonnes pratiques et référencement : 100 partout, avant comme après. Accueil sur téléphone : l'élément le plus grand reste le bandeau « Symo Print imprime votre logo… » (3,6 s → 2,7 s simulés) ; aller plus loin demanderait de retirer l'apparition animée du titre (design validé : non fait).
+
+- **Photos allégées** (`_app/lib/art.php`) : copies réduites `assets/img/produits/w480/` et `w768/` (WebP q80, jamais commitées : `.gitignore`), proposées au navigateur avec `srcset`/`sizes` ; l'original reste dans `src` (sélecteurs CSS inchangés). Faites par `php _app/cli/vignettes.php` (`--check` pour compter), lancé par `ops.sh post` après chaque mise en ligne, et à chaque photo envoyée dans l'administration (`make_thumbs`). Sans GD/WebP, le site sert les originaux comme avant. Local : 304 photos → 588 copies (16,7 Mo), photo d'accueil 1024 px → 480 px sur téléphone.
+- **Images visibles en premier** : chargées tout de suite (`eager`) et en priorité (`fetchpriority="high"`) — 1re photo des rubriques, photo principale des fiches, 1re photo de l'accueil ; les autres en différé.
+- **Styles regroupés** (`css_pack()`, `_app/lib/core.php`) : les 6 feuilles de style servies en un seul fichier `assets/css/pack-<empreinte>.css`, refait seul quand une feuille change (les 2 dernières versions de chaque regroupement sont gardées, les plus anciennes retirées). L'attribut `data-parts` garde la liste des feuilles (test M5-02). En cas d'échec d'écriture : feuilles servies une par une, comme avant.
+- **Animations de l'accueil chargées après l'affichage** (`assets/js/m5-boot.js`) : GSAP, ScrollTrigger, SplitText et `m5.js` arrivent une fois la page affichée ; le haut de page s'anime en CSS.
+- **Polices** : déclaration « latin-ext » avant « latin » (le « œ » de « vœux » faisait télécharger 85 Ko de trop sur chaque page).
+- **Lisibilité** (contrastes ≥ 4,5:1) : pied de page, bouton WhatsApp (texte foncé sur vert), légendes et liens de l'accueil, apparition mot à mot du texte « atelier » (départ à 62 % au lieu de 26 %), liens soulignés dans les textes ; titres des filtres en `h2` (ordre des titres) et liste « prix maximum » nommée.
+- **Page `/prix` « Tous nos prix »** (`_app/views/shop/prices.php`) : les 122 produits par famille, prix de départ (ou « Sur devis »), quantité minimale, délai standard et options plus rapides, tout lu en direct dans le catalogue (`services_overview()`) ; liens depuis le pied de page et le catalogue ; plan du site (0,8), `llms.txt`, IndexNow.
+- **Fil d'Ariane structuré** (BreadcrumbList) ajouté là où un fil est affiché : catalogue, A à Z, devis, contact, aide, pages de contenu, crédits photos.
+- **Non fait, volontairement** : pages « Que choisir ? » séparées (les guides de choix sont déjà sur les rubriques : pas de contenu en double) ; durée de cache du HTML (réglage d'hébergeur risqué, sans effet sur la note).
+- **Guide remis au propriétaire** (PDF « Être trouvé sur Google », hors dépôt) : informations identiques partout, textes d'annuaires (Abidjan.net Pages Jaunes, Goafricaonline, AnnuaireCI), Search Console (balise à coller dans Réglages), Bing Webmaster Tools (import depuis Google), message WhatsApp avec le lien d'avis, rien de payant.

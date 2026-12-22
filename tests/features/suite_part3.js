@@ -162,7 +162,7 @@ module.exports = async function (X) {
     const alts = fams.map(c => (c.match(/<img[^>]*alt="([^"]*)"/) || [])[1] || '');
     const grid = (b.match(/<ul class="n5-grid"[\s\S]*?<\/ul>/) || [''])[0];
     const plinks = [...grid.matchAll(/href="(\/p\/[a-z0-9-]+)"/g)].map(m => m[1]);
-    const real = (grid.match(/produits\/reel-[a-z0-9-]+\.webp/g) || []).length;
+    const real = (grid.match(/ src="[^"]*produits\/reel-[a-z0-9-]+\.webp/g) || []).length;   // photo affichée (src) ; le srcset répète l'original à côté des copies réduites
     const st = []; for (const l of flinks.concat(plinks)) st.push((await new Client().r('GET', l)).status);
     const pass = h.status === 200 && /<body class="[^"]*\bm5\b/.test(b) && /<h1[^>]*>[\s\S]*Votre imprimerie à Abidjan[\s\S]*<\/h1>/.test(b) && fams.length >= 5 && flinks.length === fams.length && alts.every(a => a.length > 8)
       && plinks.length >= 6 && real === plinks.length && st.every(x => x === 200) && (b.match(/<ol class="n5-tl"[\s\S]*?<\/ol>/) || [''])[0].split('<li').length - 1 === 4

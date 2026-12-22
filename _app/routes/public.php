@@ -31,7 +31,16 @@ route('GET', '/', function () {
 route('GET', '/catalogue', function () {
     $sort = get('sort'); [$w, $p] = filter_sql(); [$rows, $total, $pg, $pages] = product_list($w, $p, $sort, (int) get('page', 1), 16);
     page('shop/list', ['title' => 'Tous nos produits', 'intro' => "Découvrez tout le catalogue Symo Print : impression commerciale, grand format, autocollants, objets publicitaires et communication événementielle.", 'crumbs' => [['Catalogue', '']], 'tiles' => nav_tree(), 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => null, 'base' => '/catalogue'],
-        ['title' => "Tous nos produits d'impression à Abidjan, Côte d'Ivoire", 'desc' => "Tout le catalogue d'impression Symo Print à Abidjan : flyers, cartes de visite, bâches, roll-up, t-shirts, objets publicitaires. Prix en FCFA."]);
+        ['title' => "Tous nos produits d'impression à Abidjan, Côte d'Ivoire", 'desc' => "Tout le catalogue d'impression Symo Print à Abidjan : flyers, cartes de visite, bâches, roll-up, t-shirts, objets publicitaires. Prix en FCFA.", 'jsonld' => [breadcrumb_jsonld([['Catalogue', '']])]]);
+});
+
+route('GET', '/prix', function () {
+    // tous les prix de départ sur une seule page, lus en direct dans le catalogue (rien de recopié à la main : la page suit chaque changement de prix)
+    $svc = services_overview(); $n = array_sum(array_column($svc, 'count')); $upd = (string) DB::val('SELECT MAX(updated_at) FROM products WHERE active=1');
+    $crumbs = [['Catalogue', '/catalogue'], ['Tous nos prix', '']];
+    page('shop/prices', compact('svc', 'n', 'upd', 'crumbs'), ['title' => "Prix d'impression à Abidjan : tous nos tarifs en FCFA",
+        'desc' => "Les prix de départ en FCFA de nos $n produits d'impression à Abidjan, avec la quantité minimale et le délai de fabrication : cartes de visite, flyers, bâches, roll-up, t-shirts…",
+        'jsonld' => [breadcrumb_jsonld($crumbs)]]);
 });
 
 route('GET', '/produits-a-z', function () {
@@ -41,7 +50,7 @@ route('GET', '/produits-a-z', function () {
     foreach (DB::all('SELECT name, slug FROM categories WHERE active=1') as $r) $items[] = ['name' => $r['name'], 'url' => '/c/' . $r['slug'], 'cat' => true];
     usort($items, fn($a, $b) => strcoll(mb_strtolower(strtr($a['name'], ['É' => 'E', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'â' => 'a', 'î' => 'i', 'ô' => 'o', 'û' => 'u', 'ç' => 'c'])), mb_strtolower(strtr($b['name'], ['É' => 'E', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'â' => 'a', 'î' => 'i', 'ô' => 'o', 'û' => 'u', 'ç' => 'c']))));
     $groups = []; foreach ($items as $it) $groups[az_letter($it['name'])][] = $it; ksort($groups);
-    page('shop/az', compact('groups'), ['title' => 'Tous nos produits de A à Z', 'desc' => "La liste complète des produits et rubriques Symo Print, classés par ordre alphabétique."]);
+    page('shop/az', compact('groups'), ['title' => 'Tous nos produits de A à Z', 'desc' => "La liste complète des produits et rubriques Symo Print, classés par ordre alphabétique.", 'jsonld' => [breadcrumb_jsonld([['Catalogue', '/catalogue'], ['De A à Z', '']])]]);
 });
 
 route('GET', '/c/{slug}', function ($a) {
@@ -143,20 +152,20 @@ route('POST', '/newsletter', function () {
 foreach (['a-propos', 'nos-services', 'guide-fichiers', 'guide-papiers', 'cgv', 'livraison', 'remboursement', 'confidentialite', 'mentions-legales'] as $slug) {
     route('GET', "/$slug", function () use ($slug) {
         $pg = DB::row('SELECT * FROM pages WHERE slug=? AND active=1', [$slug]); if (!$pg) abort(404);
-        page('shop/page', ['pg' => $pg], ['title' => $pg['title'], 'desc' => $pg['seo_desc'], 'jsonld' => in_array($slug, ['a-propos', 'nos-services'], true) ? [business_jsonld()] : []]);   // pages qui présentent l'entreprise : même fiche que l'accueil
+        page('shop/page', ['pg' => $pg], ['title' => $pg['title'], 'desc' => $pg['seo_desc'], 'jsonld' => [...(in_array($slug, ['a-propos', 'nos-services'], true) ? [business_jsonld()] : []), breadcrumb_jsonld([[$pg['title'], '']])]]);   // pages qui présentent l'entreprise : même fiche que l'accueil ; fil d'Ariane identique à celui affiché
     });
 }
 route('GET', '/credits-photos', function () {
-    page('shop/credits', ['credits' => photo_meta()], ['title' => 'Crédits photos', 'desc' => "Crédits et licences des photographies d'illustration utilisées sur le site.", 'body' => 'credits']);
+    page('shop/credits', ['credits' => photo_meta()], ['title' => 'Crédits photos', 'desc' => "Crédits et licences des photographies d'illustration utilisées sur le site.", 'body' => 'credits', 'jsonld' => [breadcrumb_jsonld([['Crédits photos', '']])]]);
 });
 
 route('GET', '/faq', function () {
     $faqs = DB::all('SELECT * FROM faqs WHERE active=1 ORDER BY sort, id');
-    $ld = [['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => strip_tags($f['answer'])]], $faqs)]];
+    $ld = [['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => strip_tags($f['answer'])]], $faqs)], breadcrumb_jsonld([['Aide', '']])];
     $themes = []; foreach ($faqs as $f) $themes[help_theme((string) $f['question'])][] = $f;
     page('shop/faq', compact('faqs', 'themes'), ['scripts' => ['js/help.js'], 'title' => 'Aide et questions fréquentes', 'desc' => 'Réponses aux questions fréquentes : commande, paiement, fichiers, délais, livraison, devis.', 'jsonld' => $ld]);
 });
-route('GET', '/contact', fn() => page('shop/contact', [], ['title' => 'Contact', 'desc' => 'Contactez Symo Print à Abidjan : WhatsApp, téléphone, adresse. Réponse rapide.', 'jsonld' => [business_jsonld()]]));
+route('GET', '/contact', fn() => page('shop/contact', [], ['title' => 'Contact', 'desc' => 'Contactez Symo Print à Abidjan : WhatsApp, téléphone, adresse. Réponse rapide.', 'jsonld' => [business_jsonld(), breadcrumb_jsonld([['Contact', '']])]]));
 route('POST', '/contact', function () {
     $ts = (int) post('ts'); $ok = empty($_POST['website']) && time() - intdiv($ts, 1000) >= 3;
     if (!$ok) { flash('error', 'Formulaire envoyé trop vite. Réessayez.'); redirect('/contact'); }
@@ -193,7 +202,7 @@ route('GET', '/llms.txt', function () {   // présentation en texte simple pour 
 });
 route('GET', '/indexnow-key.txt', function () { header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: public, max-age=86400'); echo indexnow_key(); exit; });   // fichier de clé IndexNow (public par nature)
 route('GET', '/sitemap.xml', function () {
-    header('Content-Type: application/xml; charset=utf-8'); $u = [['/', '1.0'], ['/catalogue', '0.9'], ['/produits-a-z', '0.6'], ['/devis', '0.8'], ['/contact', '0.5'], ['/faq', '0.5'], ['/a-propos', '0.4'], ['/nos-services', '0.6']];
+    header('Content-Type: application/xml; charset=utf-8'); $u = [['/', '1.0'], ['/catalogue', '0.9'], ['/prix', '0.8'], ['/produits-a-z', '0.6'], ['/devis', '0.8'], ['/contact', '0.5'], ['/faq', '0.5'], ['/a-propos', '0.4'], ['/nos-services', '0.6']];
     foreach (DB::all("SELECT slug FROM pages WHERE active=1 AND slug IN ('livraison', 'guide-fichiers', 'guide-papiers')") as $pg) $u[] = ['/' . $pg['slug'], '0.4'];   // pages utiles aux acheteurs (absentes avant le 13 déc. 2026)
     foreach (DB::all('SELECT slug FROM categories WHERE active=1') as $c) $u[] = ['/c/' . $c['slug'], '0.8'];
     foreach (DB::all('SELECT * FROM products WHERE active=1') as $p) { $pn = product_photo($p); $d = substr((string) ($p['updated_at'] ?: $p['created_at']), 0, 10); $u[] = ['/p/' . $p['slug'], '0.7', preg_match('/^\d{4}-\d\d-\d\d$/', $d) ? $d : '', $pn !== '' ? [abs_url('assets/img/produits/' . $pn . '.webp'), $p['name']] : null]; }

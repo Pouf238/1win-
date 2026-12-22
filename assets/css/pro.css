@@ -457,8 +457,38 @@ main h1{font-weight:700}
 .az-g li{break-inside:avoid;padding:6px 0;font-size:15px}
 .az-g li a{color:var(--pxink)}.az-g li a:hover{color:var(--p);text-decoration:underline}
 .az-g small{font-size:11px;color:var(--pxmut);text-transform:uppercase;letter-spacing:.04em;margin-left:4px}
-.az-foot{padding:24px 0;color:var(--pxmut)}
-.az-link{margin:22px 0 0}.az-link a{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--p)}.az-link .ic{width:18px;height:18px}
+.az-foot{padding:24px 0;color:var(--pxmut)}.az-foot a{font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em}
+.az-link{margin:22px 0 0;display:flex;flex-wrap:wrap;gap:4px 26px}.az-link a{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--p)}.az-link .ic{width:18px;height:18px}
+/* page « Tous nos prix » (/prix) : sommaire des familles, note, un tableau par famille ; sur téléphone, 2 colonnes (produit + prix), le reste sous le nom */
+.prices{padding-block:24px 10px}
+.pr-idx{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.pr-idx a{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:8px 16px;border:1px solid var(--pxline);border-radius:999px;background:#fff;font-weight:600;font-size:14.5px;color:var(--pxink)}
+.pr-idx a:hover{border-color:var(--p);color:var(--p)}
+.pr-idx small{font-size:12.5px;font-weight:700;color:var(--pxmut)}
+.pr-note{display:flex;gap:12px;align-items:flex-start;max-width:920px;margin:0 0 6px;padding:14px 18px;border-radius:14px;background:var(--sand);color:var(--pxink);font-size:14.5px;line-height:1.55}
+.pr-note .ic{flex:0 0 20px;width:20px;height:20px;margin-top:1px;color:var(--p)}
+.pr-g{padding:30px 0 6px;scroll-margin-top:150px}
+.pr-gh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:0 0 10px}
+.pr-gh h2{margin:0;font-size:clamp(21px,2vw,27px);line-height:1.2}
+.pr-gh h2 a{color:var(--pxink)}.pr-gh h2 a:hover{color:var(--p)}
+.pr-gh p{margin:0;color:var(--pxmut);font-size:14.5px}
+.pr-t{width:100%;border-collapse:collapse;font-size:15px;line-height:1.45}
+.pr-t th,.pr-t td{padding:12px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--pxline)}
+.pr-t thead th{padding-block:10px;font-size:13.5px;font-weight:700;color:var(--pxmut);border-bottom:2px solid var(--pxline);white-space:nowrap}
+.pr-t thead .pr-p{width:16%}.pr-t thead .pr-q{width:17%}.pr-t thead .pr-d{width:30%}
+.pr-t tbody th{font-weight:600}
+.pr-t tbody th a{color:var(--pxink);text-decoration:underline;text-decoration-color:rgba(16,114,145,.3);text-decoration-thickness:1px;text-underline-offset:.22em}.pr-t tbody th a:hover{color:var(--p);text-decoration-color:currentColor}
+.pr-t tbody tr:hover{background:#f7f9f9}
+.pr-t td.pr-p{font-weight:700;white-space:nowrap;color:var(--pxink)}
+.pr-dv{font-weight:600;color:var(--pxmut)}
+.pr-t small{display:block;margin-top:3px;font-size:13px;color:var(--pxmut)}
+.pr-m{display:none}
+@media (max-width:700px){
+  .pr-t .pr-q,.pr-t .pr-d{display:none}
+  .pr-t th,.pr-t td{padding:12px 6px}.pr-t th:first-child{padding-left:0}.pr-t td.pr-p,.pr-t thead .pr-p{padding-right:0;text-align:right;width:auto}
+  .pr-m{display:block;margin-top:4px;font-size:13px;font-weight:400;color:var(--pxmut);line-height:1.4}
+  .pr-idx a{min-height:44px;padding:8px 14px}
+}
 @media (max-width:1200px){.az-idx{top:0;position:static}}
 @media (max-width:680px){.az-g{grid-template-columns:1fr;padding:18px 0}.az-g ul{columns:1}.az-g li{padding:9px 0}.az-idx{justify-content:flex-start}.az-idx a,.az-idx span{min-width:38px;height:40px}}
 
@@ -507,7 +537,7 @@ main h1{font-weight:700}
 .cg-paper .btn{align-self:flex-start}
 .cg .faq{max-width:860px}
 .cg-more{margin:12px 0 0}.cg-more a{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--p)}.cg-more .ic{width:16px;height:16px}
-.filters h4 a{color:inherit}.filters h4 a:hover{color:var(--p)}
+.filters h4 a,.filters h2.fh a{color:inherit}.filters h4 a:hover,.filters h2.fh a:hover{color:var(--p)}
 .filters ul a.on{background:var(--sand);color:var(--p);font-weight:600}
 
 /* --- fiche produit : titre + outils (partager, imprimer, favoris), accès rapide --- */

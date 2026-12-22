@@ -20,6 +20,7 @@ Procédure utilisée pour les déploiements du 3 et du 5 novembre 2026 (lots B �
    - `apply` : `mv -f` atomique fichier par fichier, dans l'ordre ; refuse si `check` échoue,
    - `post` : journal PHP, erreurs fatales, `verify.php --compare` (données identiques).
 7. **Surveillance** pendant et après : `tools/deploy/probe_prod.sh <sortie> <n>` (GET seulement), `tools/deploy/snap.sh https://symoprint.com <sortie>` avant/après (codes HTTP, tailles, en-têtes de sécurité, chemins qui doivent rester 403), puis tests visuels des pages clés.
+7 bis. **Fichiers refaits automatiquement** (depuis le 22 déc. 2026) : copies réduites des photos `assets/img/produits/w480/` et `w768/` (`ops.sh post` lance `_app/cli/vignettes.php`) et styles regroupés `assets/css/pack-*.css` (créés à la 1re visite après un changement de style). Ils ne sont pas dans le dépôt : `ops.sh manifest` et la copie `code-avant.tgz` les ignorent ; un retour arrière les laisse en place, inutilisés.
 8. **Retour arrière** (code seulement, < 1 min, base non touchée) : `REL=<nom> sh ~/domains/symoprint.com/public_html/_app/storage/deploy-stage/ops.sh rollback` (réécrit les anciens fichiers depuis `code-avant.tgz` ; les fichiers nouveaux restent, inertes).
 9. **Consigner** : mettre à jour l'en-tête de `docs/REFONTE_DESIGN.md` (« DÉPLOYÉE le … », commit) et `docs/SAUVEGARDES.md` (nouvelle sous-section de copie indépendante), commiter, pousser.
 

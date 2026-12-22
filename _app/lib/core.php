@@ -7,6 +7,32 @@ function e($v): string { return htmlspecialchars((string) $v, ENT_QUOTES | ENT_S
 function url(string $p = ''): string { return '/' . ltrim($p, '/'); }
 function abs_url(string $p = ''): string { return rtrim(cfg('app_url'), '/') . '/' . ltrim($p, '/'); }
 function asset(string $p): string { $f = ROOT . '/assets/' . $p; return '/assets/' . $p . (is_file($f) ? '?v=' . filemtime($f) : ''); }
+/** Feuilles de style d'une page regroupées en UN fichier assets/css/pack-<empreinte>.css (une seule demande au serveur avant l'affichage,
+ *  au lieu de six). Même contenu, même ordre. L'empreinte suit les noms, dates et tailles des feuilles : le fichier est refait tout seul
+ *  dès que l'une d'elles change. Si l'écriture échoue, les feuilles sont servies une par une, comme avant.
+ *  Renvoie [[adresse, feuilles incluses], …]. */
+function css_pack(array $files): array {
+    $one = fn() => array_map(fn($f) => [asset('css/' . $f), ['css/' . $f]], $files); $sig = '';
+    foreach ($files as $f) { $p = ROOT . '/assets/css/' . $f; if (!is_file($p)) return $one(); $sig .= $f . ':' . filemtime($p) . ':' . filesize($p) . '|'; }
+    $name = 'pack-' . substr(hash('sha256', $sig), 0, 12) . '.css'; $dst = ROOT . '/assets/css/' . $name; $parts = array_map(fn($f) => 'css/' . $f, $files);
+    if (is_file($dst)) return [['/assets/css/' . $name, $parts]];
+    $head = '/* ' . implode(' + ', $files) . " (fichier fait automatiquement : modifier les feuilles d'origine) */\n"; $css = $head;
+    foreach ($files as $f) { $c = @file_get_contents(ROOT . '/assets/css/' . $f); if ($c === false) return $one(); $css .= $c . "\n"; }
+    $tmp = $dst . '.' . bin2hex(random_bytes(4)) . '.part';   // écrit à côté puis renommé : jamais de fichier à moitié écrit en ligne
+    if (@file_put_contents($tmp, $css) === strlen($css) && @rename($tmp, $dst)) { css_pack_prune($dst, $head); return [['/assets/css/' . $name, $parts]]; }
+    @unlink($tmp); return $one();
+}
+/** Après un changement de style : des anciennes versions du même regroupement (même première ligne), on garde la plus récente
+ *  (pages ouvertes juste avant le changement) et on retire les autres ; restes d'écriture interrompue de plus d'une heure retirés aussi. */
+function css_pack_prune(string $keep, string $head): void {
+    $old = []; $dir = dirname($keep);
+    foreach (glob($dir . '/pack-*.css') ?: [] as $f) {
+        if ($f === $keep || !($h = @fopen($f, 'r'))) continue; $l = (string) fgets($h, 600); fclose($h);
+        if ($l === $head) $old[$f] = (int) @filemtime($f);
+    }
+    arsort($old); foreach (array_slice(array_keys($old), 1) as $f) @unlink($f);
+    foreach (glob($dir . '/pack-*.part') ?: [] as $f) if ((int) @filemtime($f) < time() - 3600) @unlink($f);
+}
 /** Fichier posé à la racine du site (favicon.ico, site.webmanifest) avec numéro de version. */
 function root_asset(string $p): string { $f = ROOT . '/' . $p; return '/' . $p . (is_file($f) ? '?v=' . filemtime($f) : ''); }
 /** Balises d'icône du site (onglet, favoris, écran d'accueil du téléphone) : le « S » de la marque. */

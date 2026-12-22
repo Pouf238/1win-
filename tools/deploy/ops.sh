@@ -10,14 +10,14 @@ ST="$SITE/_app/storage/deploy-stage"
 REL="${2:-${REL:-}}"; IND="$BK/independantes/${REL:-sans-nom}"; need_rel() { [ -n "$REL" ] || { echo "REL manquant : ops.sh $1 <nom-de-la-version>"; exit 2; }; }
 cd "$SITE" || exit 1
 case "$1" in
-manifest)   # empreintes (12 premiers caractères SHA-256) des fichiers du site, hors stockage
-  find _app assets tools index.php .htaccess -type f -not -path '_app/storage/*' | sort | xargs sha256sum | cut -c1-12,65- ;;
+manifest)   # empreintes (12 premiers caractères SHA-256) des fichiers du site, hors stockage et hors fichiers refaits automatiquement (copies réduites des photos, styles regroupés)
+  find _app assets tools index.php .htaccess -type f -not -path '_app/storage/*' -not -path 'assets/img/produits/w480/*' -not -path 'assets/img/produits/w768/*' -not -name 'pack-*.css' | sort | xargs sha256sum | cut -c1-12,65- ;;
 backup)
   need_rel backup; umask 077; mkdir -p "$IND"; chmod 700 "$BK" "$BK/independantes" "$IND" 2>/dev/null
   $PHP _app/cli/backup.php --uploads || { echo "ECHEC sauvegarde"; exit 1; }
   D=$(ls -t "$BK"/db-*.sql.gz | head -1); U=$(ls -t "$BK"/uploads-*.zip | head -1)
   cp -p "$D" "$IND/"; cp -p "$U" "$IND/"
-  tar czf "$IND/code-avant.tgz" -C "$SITE" --exclude='./_app/storage' . || { echo "ECHEC tar code"; exit 1; }
+  tar czf "$IND/code-avant.tgz" -C "$SITE" --exclude='./_app/storage' --exclude='./assets/img/produits/w480' --exclude='./assets/img/produits/w768' --exclude='./assets/css/pack-*.css' . || { echo "ECHEC tar code"; exit 1; }
   cp -p "$SITE/.htaccess" "$IND/htaccess-avant"; chmod 600 "$IND"/* 2>/dev/null
   find _app assets tools index.php .htaccess -type f -not -path '_app/storage/*' | sort | xargs sha256sum > "$IND/code-sha256-avant.txt"
   ( cd "$IND" && sha256sum db-*.sql.gz uploads-*.zip code-avant.tgz code-sha256-avant.txt htaccess-avant > SHA256SUMS && chmod 400 SHA256SUMS )
@@ -41,6 +41,7 @@ apply)      # remplacement atomique (rename) fichier par fichier, dans l'ordre d
   done < "$ST/apply-order.txt"
   echo "appliqué : $n fichier(s) à $(date -u +%H:%M:%S) UTC" ;;
 post)
+  echo "copies réduites des photos (téléphones) :"; $PHP _app/cli/vignettes.php 2>&1 | tail -2
   echo "journal PHP :"; tail -n 5 _app/storage/logs/php.log 2>/dev/null | cut -c1-200
   echo "erreurs fatales/avertissements récents : $(grep -c -E 'Fatal|Parse error|Uncaught' _app/storage/logs/php.log 2>/dev/null)"
   $PHP _app/cli/verify.php --compare 2>&1 | tail -14 ;;

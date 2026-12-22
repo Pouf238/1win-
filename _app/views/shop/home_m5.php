@@ -8,7 +8,7 @@
 $GLOBALS['m5_home'] = true;   // le gabarit (rendu après la page) charge GSAP et m5.js, et laisse les armoiries de fin de page remplacer le bandeau de contact
 $quotes = feature('quotes');
 $wa = wa_go('Bonjour Symo Print, j\'ai un projet d\'impression.');
-$photo = fn(string $n, string $alt, bool $eager = false) => '<img src="' . e(asset("img/produits/$n.webp")) . '" alt="' . e($alt) . '" width="600" height="600"' . ($eager ? ' fetchpriority="high"' : ' loading="lazy"') . ' decoding="async">';
+$photo = fn(string $n, string $alt, string $sizes, bool $high = false) => photo_tag($n, $alt, $sizes, ['w' => 600, 'h' => 600, 'high' => $high]);   // copies réduites selon l'écran (photo_tag)
 $bySlugs = function (array $slugs): array {   // produits actifs dans l'ordre demandé, avec leur photo
     $rows = DB::all('SELECT * FROM products WHERE active=1 AND slug IN (' . DB::in($slugs) . ')', $slugs); $out = [];
     foreach ($rows as $p) if (($n = product_photo($p)) !== '') $out[array_search($p['slug'], $slugs, true)] = ['p' => $p, 'img' => $n];
@@ -67,7 +67,7 @@ $tel = preg_replace('/\s+/', '', (string) shop('phone'));
       </ul>
     </div>
     <?php if ($prints): ?><div class="n5-prints">
-      <?php foreach ($prints as $k => $x): ?><figure class="n5-print n5-print-<?= $k + 1 ?>"><?= $photo($x['img'], $x['p']['name'] . ' : exemple de support imprimé', $k === 1) ?></figure><?php endforeach; ?>
+      <?php foreach ($prints as $k => $x): ?><figure class="n5-print n5-print-<?= $k + 1 ?>"><?= $photo($x['img'], $x['p']['name'] . ' : exemple de support imprimé', '(max-width: 680px) 52vw, 290px', $k === 0) ?></figure><?php endforeach; ?>
     </div><?php endif; ?>
   </div>
   <div class="n5-seal-pos"><?= m5_seal('n5-sc-hero') ?></div>
@@ -94,7 +94,7 @@ $tel = preg_replace('/\s+/', '', (string) shop('phone'));
           </dl>
           <a class="n5-lnk" href="/c/<?= e($f['slug']) ?>">Voir les produits<span class="sr"> : <?= e($f['name']) ?></span><?= ic('arrow') ?></a>
         </div>
-        <span class="n5-fam-ph"><?php if ($f['img'] !== ''): ?><?= $photo($f['img'], 'Photo : ' . $f['name']) ?><?php endif; ?></span>
+        <span class="n5-fam-ph"><?php if ($f['img'] !== ''): ?><?= $photo($f['img'], 'Photo : ' . $f['name'], '(max-width: 1020px) 78vw, 430px') ?><?php endif; ?></span>
       </li>
       <?php endforeach; ?>
     </ul>
@@ -113,7 +113,7 @@ $tel = preg_replace('/\s+/', '', (string) shop('phone'));
     <ul class="n5-grid">
       <?php foreach ($tiles as $p): $q = $forQty($p); ?>
       <li><a class="n5-card" href="/p/<?= e($p['slug']) ?>">
-        <span class="n5-card-ph"><?= $photo(product_photo($p), $p['name']) ?></span>
+        <span class="n5-card-ph"><?= $photo(product_photo($p), $p['name'], '(max-width: 1020px) 45vw, 380px') ?></span>
         <span class="n5-card-tx"><span class="n5-card-h"><?= e($p['name']) ?></span><span class="n5-tag"><?= e($price($p)) ?><?php if ($q !== ''): ?> <small><?= e($q) ?></small><?php endif; ?></span></span>
       </a></li>
       <?php endforeach; ?>
@@ -143,7 +143,7 @@ $tel = preg_replace('/\s+/', '', (string) shop('phone'));
     <h2 id="n5-at-h" class="n5-statement">Un atelier d'impression, pas un simple revendeur.</h2>
     <div class="n5-at-grid">
       <?php if ($work): ?><figure class="n5-at-frame">
-        <div class="n5-at-photos"><?php foreach ($work as $x): ?><span><?= $photo($x['img'], $x['p']['name'] . ' : exemple de support imprimé') ?></span><?php endforeach; ?></div>
+        <div class="n5-at-photos"><?php foreach ($work as $x): ?><span><?= $photo($x['img'], $x['p']['name'] . ' : exemple de support imprimé', '(max-width: 760px) 93vw, 390px') ?></span><?php endforeach; ?></div>
         <figcaption>Exemples de supports que nous imprimons</figcaption>
       </figure><?php endif; ?>
       <ul class="n5-at-list">

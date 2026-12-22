@@ -4,7 +4,7 @@
 <?php else: ?>
 <div>
 <?php foreach ($items as $it): $p = $it['product']; $q = $it['quote']; ?>
-  <article class="cart-line"><div class="th"><?= $p ? product_img($p) : '' ?></div>
+  <article class="cart-line"><div class="th"><?= $p ? product_img($p, '', ['sizes' => '120px']) : '' ?></div>
     <div><?php if (!$p || !$q): ?><h3>Produit indisponible</h3><p class="muted">Ce produit n'est plus proposé.</p>
       <?php else: ?><h3><a href="/p/<?= e($p['slug']) ?>"><?= e($p['name']) ?></a></h3>
       <ul><?php foreach ($q['summary'] as [$l, $v]): ?><li><b><?= e($l) ?> :</b> <?= e($v) ?></li><?php endforeach; ?></ul>

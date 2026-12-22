@@ -9,10 +9,11 @@
   /* ---------- galerie : miniatures, image principale en fondu ---------- */
   var thumbs = gal ? [].slice.call(gal.querySelectorAll('.thumbs button')) : [], cur = 0, timer = null;
   thumbs.forEach(function (b, i) { if (b.classList.contains('on')) cur = i; });
-  function info(b) { return { src: b.getAttribute('data-img'), title: b.getAttribute('data-title') || '', mock: b.getAttribute('data-mock') === '1' }; }
+  function info(b) { return { src: b.getAttribute('data-img'), srcset: b.getAttribute('data-srcset') || '', title: b.getAttribute('data-title') || '', mock: b.getAttribute('data-mock') === '1' }; }
   function swap(b) {
     var img = d.getElementById('gimg'); if (!img) return; var it = info(b); if (img.getAttribute('src') === it.src) return;
-    var apply = function () { img.src = it.src; img.alt = it.title; img.classList.toggle('mock', it.mock); img.classList.remove('out'); };
+    /* copies réduites (téléphones) de la nouvelle photo : srcset remplacé avec l'adresse */
+    var apply = function () { if (it.srcset) img.srcset = it.srcset; else img.removeAttribute('srcset'); img.src = it.src; img.alt = it.title; img.classList.toggle('mock', it.mock); img.classList.remove('out'); };
     clearTimeout(timer); if (reduce) { apply(); return; } img.classList.add('out'); timer = setTimeout(apply, 150);
   }
   var count = null, swipedAt = 0;
