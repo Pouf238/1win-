@@ -100,6 +100,10 @@ Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits
 Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
 - `pre-vitesse` (21:17 UTC) — avant la mise en ligne de la vitesse, de la page « Tous nos prix » et de la case « Envoi des e-mails du site » : base `db-2026-12-22_211702.sql.gz` (234 Ko, 31 tables, 8 071 lignes, gzip vérifié, `f7c016a6…`), fichiers clients `uploads-2026-12-22_211702.zip` (10 fichiers, zip vérifié, `60818605…`), `code-avant.tgz` (1 064 entrées, `6b4c2db8…`), `code-sha256-avant.txt` (`95bdb4b0…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-vitesse`.
 
+## 4 duodecies. Copie indépendante du 25 déc. 2026 (revue du site, fiche interactive, vraies photos)
+Même emplacement `~/domains/symoprint.com/backups/independantes/<nom>/` (droits 700/600, `SHA256SUMS` en lecture seule) :
+- `pre-revue` (09:37 UTC) — avant la mise en ligne de la revue du site, de la fiche article interactive et des vraies photos de 78 articles : base `db-2026-12-25_093703.sql.gz` (242 Ko, 31 tables, 8 416 lignes, gzip vérifié, `eea52104…`), fichiers clients `uploads-2026-12-25_093703.zip` (19 fichiers, zip vérifié, `b27b0495…`), `code-avant.tgz` (1 067 entrées, `e7738762…`), `code-sha256-avant.txt` (`9190c423…`), `htaccess-avant` (`675fc8bf…`). Retour arrière du code : `ops.sh rollback pre-revue`.
+
 ## 5. Bonnes pratiques à garder
 - Avant toute opération sensible : sauvegarde fraîche **nommée à part** (hors rotation) + contrôle d'intégrité + copie des empreintes.
 - Ne jamais supprimer une sauvegarde sans l'accord du propriétaire.
