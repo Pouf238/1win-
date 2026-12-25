@@ -1,5 +1,5 @@
 -- ============================================================================
--- Amas Assurances — Migration 0007 : espace Agent / Courtier (RPC sécurisée)
+-- Amas Assurances — Migration 0007 : espace Agent (RPC sécurisée)
 -- Un agent voit le portefeuille de ses filleuls (clients parrainés), ses ventes
 -- et ses commissions, sans exposer les contrats via RLS.
 -- ============================================================================

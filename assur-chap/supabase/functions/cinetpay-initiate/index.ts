@@ -6,10 +6,14 @@
 // et la durée ; le montant est lu ici dans la grille officielle Amas (tranche
 // choisie d'après la carte grise enregistrée), jamais repris du navigateur.
 // Entrées vérifiées une à une ; 10 paiements lancés max. par 10 min et par compte.
+// Un véhicule ne porte jamais deux contrats sur la même période : le paiement
+// d'un renouvellement n'est proposé que dans les 60 jours qui précèdent
+// l'échéance, et le nouveau contrat prend effet le lendemain de celle-ci.
 // ============================================================================
 import { json, withCors } from "../_shared/cors.ts";
 import { fetchT, readJson } from "../_shared/http.ts";
 import { isUuid } from "../_shared/auth.ts";
+import { RENEW_WINDOW, addDays, frDate, today as todayYmd } from "../_shared/dates.ts";
 import { rateLimit } from "../_shared/ratelimit.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
 import { COVERAGE, INSURER, quote as tariffQuote, snapshot } from "../_shared/pricing.ts";
@@ -46,6 +50,26 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
     .eq("user_id", user.id)
     .maybeSingle();
   if (!vehicle) return json({ error: "Véhicule introuvable" }, 404);
+
+  // Garantie en cours : la base donne l'échéance la plus lointaine et la date
+  // d'effet du prochain contrat (migration 0014).
+  const { data: coverRows, error: coverErr } = await sb.rpc("next_contract_start", { p_vehicle: vehicleId });
+  if (coverErr) {
+    console.error("cinetpay-initiate: date d'effet (migration 0014 appliquée ?)", coverErr.message);
+    return json({ error: "La souscription est momentanément indisponible. Réessayez plus tard." }, 503);
+  }
+  const cover = (Array.isArray(coverRows) ? coverRows[0] : coverRows) as
+    | { start_date?: string | null; covered_until?: string | null }
+    | null;
+  const today = todayYmd();
+  const startDate = typeof cover?.start_date === "string" ? cover.start_date : today;
+  const coveredUntil = typeof cover?.covered_until === "string" ? cover.covered_until : null;
+  if (coveredUntil && coveredUntil > addDays(today, RENEW_WINDOW)) {
+    return json({
+      error: `Ce véhicule est déjà assuré jusqu'au ${frDate(coveredUntil)}. Le renouvellement s'ouvre ${RENEW_WINDOW} jours avant l'échéance.`,
+      code: "deja_assure", covered_until: coveredUntil,
+    }, 409);
+  }
 
   // Tarif autoritaire : tranche et durée lues dans la grille officielle Amas
   const q = tariffQuote(vehicle, months);
@@ -110,7 +134,7 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
 
   if (!apiKey || !siteId) {
     return json({
-      simulated: true, payment_id: payment.id, transaction_id: txId, amount, tariff,
+      simulated: true, payment_id: payment.id, transaction_id: txId, amount, tariff, start_date: startDate,
       message: "Paiement en mode simulation (clés CinetPay non configurées).",
     });
   }
@@ -141,5 +165,5 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
   }
 
   await sb.from("payments").update({ raw_payload: { ...meta, init: out } }).eq("id", payment.id);
-  return json({ payment_id: payment.id, transaction_id: txId, amount, tariff, payment_url: url });
+  return json({ payment_id: payment.id, transaction_id: txId, amount, tariff, start_date: startDate, payment_url: url });
 }));

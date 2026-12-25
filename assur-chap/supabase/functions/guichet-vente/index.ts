@@ -1,6 +1,6 @@
 // ============================================================================
 // Edge Function : guichet-vente
-// Vente d'un contrat au guichet du cabinet (ou reprise d'un contrat existant),
+// Vente d'un contrat au guichet de l'agence (ou reprise d'un contrat existant),
 // par un membre actif de l'équipe. C'est le SEUL chemin d'écriture de l'équipe
 // vers contracts et payments : un agent n'a aucun droit d'écriture directe.
 //
@@ -19,6 +19,8 @@
 //     base à chaque appel ; le véhicule doit appartenir au client ;
 //   - la date de fin n'est jamais calculée ici : la base la calcule (dernier
 //     jour inclus, borné à la fin du mois) ;
+//   - un véhicule ne porte jamais deux contrats sur la même période : contrôle
+//     ici pour un message clair, et de nouveau par la base (migration 0014) ;
 //   - si le contrat ne peut pas être créé, le paiement est supprimé : pas
 //     d'encaissement sans contrat ;
 //   - tout est journalisé par la base (audit_log), au nom du vendeur.
@@ -27,6 +29,7 @@
 import { json, withCors } from "../_shared/cors.ts";
 import { fetchT, readJson } from "../_shared/http.ts";
 import { inScope, internalHeaders, isUuid, staffOf } from "../_shared/auth.ts";
+import { RENEW_WINDOW, addDays, addMonths, frDate, isOverlap, lastDay, parseDay, today as todayYmd } from "../_shared/dates.ts";
 import { rateLimit } from "../_shared/ratelimit.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
 import { COVERAGE, INSURER, quote as tariffQuote, snapshot } from "../_shared/pricing.ts";
@@ -41,30 +44,9 @@ const METHODS: Record<string, { label: string; ref: boolean }> = {
   cheque: { label: "Chèque", ref: true },
   virement: { label: "Virement", ref: true },
 };
-/** Le renouvellement s'ouvre N jours avant l'échéance du contrat en cours. */
-const RENEW_WINDOW = 60;
 const MAX_PREMIUM = 5_000_000;
-const DAY = 86_400_000;
 
 const fail = (status: number, code: string, error: string) => json({ error, code }, status);
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (day: string, n: number) => ymd(new Date(Date.parse(day + "T00:00:00Z") + n * DAY));
-const frDate = (day: string) => day.split("-").reverse().join("/");
-
-/** « AAAA-MM-JJ » réel (refuse le 30 février), sinon null. */
-function parseDay(v: unknown): string | null {
-  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-  const d = new Date(v + "T00:00:00Z");
-  return Number.isNaN(d.getTime()) || ymd(d) !== v ? null : v;
-}
-
-/** Même jour N mois plus tard ou plus tôt, borné au dernier jour du mois (jamais de débordement). */
-function addMonths(day: string, n: number): string {
-  const [y, m, d] = day.split("-").map(Number);
-  const first = new Date(Date.UTC(y, m - 1 + n, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  return ymd(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, last))));
-}
 
 /** Texte sur une ligne ; null si absent ; false si ce n'est pas du texte. */
 function line(v: unknown): string | null | false {
@@ -94,7 +76,7 @@ Deno.serve(withCors("guichet-vente", async (req) => {
   const user = await getUser(req.headers.get("Authorization"));
   if (!user) return fail(401, "non_authentifie", "Non authentifié");
   const staff = await staffOf(user.id);
-  if (!staff) return fail(403, "reserve_equipe", "Accès réservé à l'équipe du cabinet");
+  if (!staff) return fail(403, "reserve_equipe", "Accès réservé à l'équipe");
 
   const body = await readJson(req, 10_000);
   if (body instanceof Response) return body;
@@ -176,7 +158,7 @@ Deno.serve(withCors("guichet-vente", async (req) => {
     .from("insurance_plans").select("id, name").eq("company_id", company.id).eq("code", COVERAGE.code).maybeSingle();
 
   // ------------------------------------------------ dates et renouvellement
-  const today = ymd(new Date());
+  const today = todayYmd();
   const { data: history, error: historyErr } = await sb
     .from("contracts")
     .select("id, start_date, end_date, status")
@@ -229,6 +211,15 @@ Deno.serve(withCors("guichet-vente", async (req) => {
     }
     if (startDate < addMonths(today, -13)) return fail(400, "date_trop_ancienne", "Date d'effet trop ancienne (plus de 13 mois).");
     premium = premiumInput ?? q.price;
+  }
+
+  // Jamais deux contrats sur la même période pour un véhicule (la base refait ce contrôle)
+  const endDate = lastDay(startDate, months);
+  const clash = contracts.find((c) => c.start_date <= endDate && c.end_date >= startDate);
+  if (clash) {
+    return fail(409, "chevauchement",
+      `Ce véhicule a déjà un contrat du ${frDate(clash.start_date)} au ${frDate(clash.end_date)} : `
+      + `la période du ${frDate(startDate)} au ${frDate(endDate)} le chevauche.`);
   }
 
   // Anti double-clic (et deux guichets en même temps) : une seule écriture par
@@ -295,6 +286,8 @@ Deno.serve(withCors("guichet-vente", async (req) => {
       }
     }
     await unlock();
+    // Refus de la base : un autre contrat vient d'être enregistré sur la même période
+    if (isOverlap(contractErr)) return fail(409, "chevauchement", `${contractErr?.message} Rien n'a été enregistré.`);
     return fail(500, "contrat_echec", "Enregistrement du contrat impossible. Rien n'a été enregistré : recommencez.");
   }
 

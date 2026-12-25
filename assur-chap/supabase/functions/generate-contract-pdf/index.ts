@@ -6,10 +6,12 @@
 // Appelants autorisés :
 //   - le webhook de paiement, la vente au guichet et les tâches serveur (appel interne) ;
 //   - le titulaire du contrat, seulement si le PDF manque encore ;
-//   - l'équipe active du cabinet, pour les clients de sa portée (régénération).
+//   - l'équipe active, pour les clients de sa portée (régénération).
 // L'assuré est le nom de la fiche client (un client du guichet n'a pas de
-// compte en ligne). Un contrat « repris » d'un autre intermédiaire n'a pas
-// d'attestation Amas : c'est celle de la compagnie qui fait foi.
+// compte en ligne). Un contrat « repris » (souscrit ailleurs, suivi ici pour
+// son échéance) n'a pas d'attestation Amas.
+// Assureur imprimé : Amas Assurances (nom de l'agence). Le nom de la compagnie
+// partenaire n'apparaît que si l'agence l'a activé dans ses paramètres.
 // Avant : n'importe qui muni de la clé publique pouvait viser n'importe quel
 // contrat, et le lien de vérification partait chez un service tiers de QR code.
 // ============================================================================
@@ -135,17 +137,19 @@ Deno.serve(withCors("generate-contract-pdf", async (req) => {
     if (limited) return limited;
   }
   if (c.channel === "reprise") {
-    return json({ error: "Contrat repris d'un autre intermédiaire : son attestation est celle délivrée par la compagnie." }, 409);
+    return json({ error: "Ce contrat a été souscrit ailleurs : son attestation est celle remise à la souscription." }, 409);
   }
   if (!folder) return json({ error: "Contrat sans titulaire" }, 409);
 
   const [{ data: v }, { data: ic }, { data: settings }] = await Promise.all([
     sb.from("vehicles").select("brand, model, year, plate, vin, fiscal_power, fuel, payload_kg, engine_cc").eq("id", c.vehicle_id).maybeSingle(),
     sb.from("insurance_companies").select("name").eq("id", c.company_id).maybeSingle(),
-    sb.from("app_settings").select("company_name").eq("id", true).maybeSingle(),
+    sb.from("app_settings").select("agency, company_name, company_on_docs").eq("id", true).maybeSingle(),
   ]);
-  // Compagnie qui porte le risque (paramètre du cabinet), sinon l'assureur du contrat
-  const insurer = String(settings?.company_name ?? "").trim() || ic?.name || INSURER.name;
+  // Même règle que la vérification publique (verify_contract, migration 0014)
+  const agencyName = String((settings?.agency as { name?: unknown } | null)?.name ?? "").trim();
+  const partner = settings?.company_on_docs === true ? String(settings?.company_name ?? "").trim() : "";
+  const insurer = partner || agencyName || ic?.name || INSURER.name;
   const insured = { name: cl?.full_name ?? u?.full_name ?? "", phone: cl?.phone ?? u?.phone ?? "-" };
 
   // Page de vérification : /verify sur le site Next.js (VERIFY_URL pour la changer)

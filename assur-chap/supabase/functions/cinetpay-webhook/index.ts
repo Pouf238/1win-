@@ -13,12 +13,15 @@
 //     viennent de l'API de vérification CinetPay ;
 //   - passage en "success" atomique + index unique : pas de double contrat ;
 //   - un statut « en cours » ne marque plus le paiement en échec ;
+//   - renouvellement : le contrat payé prend effet le lendemain de l'échéance
+//     du contrat en cours (jamais deux contrats sur la même période) ;
 //   - mode simulation : ALLOW_SIMULATED_PAYMENTS=true ET clés CinetPay absentes
 //     ET appel du titulaire du paiement (développement uniquement).
 // ============================================================================
 import { json, withCors } from "../_shared/cors.ts";
 import { fetchT } from "../_shared/http.ts";
 import { internalHeaders } from "../_shared/auth.ts";
+import { isOverlap, today as todayYmd } from "../_shared/dates.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
 import { COVERAGE } from "../_shared/pricing.ts";
 
@@ -144,18 +147,37 @@ Deno.serve(withCors("cinetpay-webhook", async (req) => {
   // Dernier jour de garantie inclus, borné à la fin du mois : effet le 05/01
   // pour 1 mois -> 04/02 ; effet le 31/01 pour 1 mois -> 27/02 (28/02 les années
   // bissextiles). Un calcul JS par setMonth débordait sur mars.
-  const { data: contract, error: contractErr } = await sb
-    .from("contracts")
-    .insert({
-      user_id: payment.user_id, client_id: payment.client_id ?? null, vehicle_id: meta.vehicleId, company_id: meta.companyId,
-      plan_id: plan?.id ?? null, quote_id: payment.quote_id, coverage,
-      coverage_name: plan?.name ?? COVERAGE.name, premium: payment.amount,
-      franchise: Number(meta.franchise) || 0, tariff_detail: tariff,
-      duration_months: months, start_date: new Date().toISOString().slice(0, 10),
-      status: "active", channel: "en_ligne", insurer_policy_ref: policyRef,
-    })
-    .select("id, contract_number")
-    .single();
+  //
+  // Date d'effet : aujourd'hui, ou le lendemain de l'échéance si le véhicule est
+  // encore couvert (renouvellement). Un contrat payé est toujours émis : si un
+  // autre contrat vient d'être enregistré pour ce véhicule (guichet, second
+  // paiement), la date est recalculée et le contrat prend la suite.
+  let contract: { id: string; contract_number: string } | null = null;
+  let contractErr: { code?: string; message?: string } | null = null;
+  for (let attempt = 0; attempt < 3 && !contract; attempt++) {
+    const { data: nextRows, error: nextErr } = await sb.rpc("next_contract_start", { p_vehicle: meta.vehicleId });
+    if (nextErr) console.error("cinetpay-webhook: date d'effet (migration 0014 appliquée ?)", nextErr.message);
+    const next = (Array.isArray(nextRows) ? nextRows[0] : nextRows) as
+      | { start_date?: string | null; renewed_from?: string | null }
+      | null;
+    const res = await sb
+      .from("contracts")
+      .insert({
+        user_id: payment.user_id, client_id: payment.client_id ?? null, vehicle_id: meta.vehicleId, company_id: meta.companyId,
+        plan_id: plan?.id ?? null, quote_id: payment.quote_id, coverage,
+        coverage_name: plan?.name ?? COVERAGE.name, premium: payment.amount,
+        franchise: Number(meta.franchise) || 0, tariff_detail: tariff,
+        duration_months: months, start_date: typeof next?.start_date === "string" ? next.start_date : todayYmd(),
+        renewed_from: typeof next?.renewed_from === "string" ? next.renewed_from : null,
+        status: "active", channel: "en_ligne", insurer_policy_ref: policyRef,
+      })
+      .select("id, contract_number")
+      .single();
+    contract = (res.data as { id: string; contract_number: string } | null) ?? null;
+    contractErr = res.error;
+    // On retente seulement pour un chevauchement ou un numéro de contrat déjà pris
+    if (!(isOverlap(contractErr) || (contractErr?.code === "23505" && /contract_number/.test(contractErr.message ?? "")))) break;
+  }
 
   if (contractErr || !contract) {
     // Contrat déjà émis pour ce devis (notification rejouée en parallèle)

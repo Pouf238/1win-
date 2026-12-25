@@ -21,12 +21,19 @@
   }
 
   // ----------------------------------------------------------- normaliseurs
+  // Préférences d'envoi : les colonnes users.notify_* font foi (le serveur les
+  // relit avant chaque WhatsApp ou e-mail). Les préférences rangées autrefois
+  // dans le compte ne servent que si la colonne n'existe pas encore.
+  function nPrefs(r, meta) {
+    var old = (meta && meta.prefs) || {};
+    function pick(col, key) { return typeof r[col] === "boolean" ? r[col] : old[key] !== false; }
+    return { whatsapp: pick("notify_whatsapp", "whatsapp"), email: pick("notify_email", "email"),
+      news: pick("notify_news", "news"), autoRenew: pick("notify_renewal", "autoRenew") };
+  }
   function nUser(r, meta) {
     if (!r) return null;
-    meta = meta || {};
     return { id: r.id, name: r.full_name, email: r.email, phone: r.phone, role: r.role,
-      referralCode: r.referral_code, createdAt: r.created_at,
-      prefs: Object.assign({ whatsapp: true, email: true, autoRenew: true }, meta.prefs || {}) };
+      referralCode: r.referral_code, createdAt: r.created_at, prefs: nPrefs(r, meta) };
   }
   function nVehicle(r) {
     var fuel = String(r.fuel || "").toLowerCase();
@@ -385,8 +392,12 @@
       },
       async updatePrefs(p) {
         var prefs = Object.assign({}, cache.user.prefs || {}, p || {});
-        var r = await sb().auth.updateUser({ data: { prefs: prefs } });
-        if (r.error) throw new Error(r.error.message);
+        // Enregistrées là où le serveur les lit : un refus est respecté dès l'envoi suivant
+        var r = await sb().from("users").update({
+          notify_whatsapp: prefs.whatsapp !== false, notify_email: prefs.email !== false,
+          notify_news: prefs.news !== false, notify_renewal: prefs.autoRenew !== false
+        }).eq("id", cache.user.id).select("id").single();
+        if (r.error) throw new Error("Vos préférences n'ont pas pu être enregistrées. Réessayez.");
         cache.user.prefs = prefs;
         return prefs;
       },

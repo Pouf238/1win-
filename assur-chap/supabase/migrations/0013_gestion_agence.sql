@@ -1,13 +1,13 @@
 -- ============================================================================
--- Amas Assurances — Migration 0013 : gestion du cabinet de courtage
+-- Amas Assurances — Migration 0013 : gestion de l'agence
 -- ============================================================================
---  Amas Assurances est un cabinet de courtage : en plus de la souscription en
+--  Amas Assurances distribue les contrats d'une compagnie partenaire : en plus de la souscription en
 --  ligne, l'équipe (gérant, agents) tient un portefeuille de clients, vend au
 --  guichet, relance les échéances, encaisse les primes et les reverse à la
 --  compagnie. Rôles : admin = Gérant, agent = Agent, client = client en ligne.
 --
 --   1) Comptes : désactivation (is_active), is_admin() et is_staff()
---   2) Paramètres du cabinet (app_settings, une seule ligne)
+--   2) Paramètres de l'agence (app_settings, une seule ligne)
 --   3) Journal d'audit (audit_log) : écrit par le serveur, jamais modifiable
 --   4) Clients (clients) : fiche du portefeuille, liée ou non à un compte en ligne
 --   5) Reversements à la compagnie (remittances)
@@ -42,7 +42,7 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.users where id = auth.uid() and role = 'admin' and is_active);
 $$;
 
--- Équipe du cabinet : agent ou gérant, compte actif
+-- Équipe de l'agence : agent ou gérant, compte actif
 create or replace function public.is_staff()
 returns boolean
 language sql stable security definer set search_path = public as $$
@@ -51,7 +51,7 @@ $$;
 
 -- Colonnes protégées du profil. Serveur (migrations, SQL editor, service_role)
 -- sans restriction ; un gérant connecté ne peut ni se retirer ses propres droits
--- ni laisser le cabinet sans gérant actif ; tous les autres ne touchent ni au
+-- ni laisser l'agence sans gérant actif ; tous les autres ne touchent ni au
 -- rôle, ni à l'activation, ni à l'e-mail, ni au parrainage.
 create or replace function public.protect_user_privileged_columns()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -118,11 +118,11 @@ begin
 end $$;
 
 -- ------------------------------------------------------------- 2) paramètres
--- Une seule ligne (id = true) : coordonnées du cabinet, compagnie qui porte le
+-- Une seule ligne (id = true) : coordonnées de l'agence, compagnie qui porte le
 -- risque, taux de commission, délais, modèles de messages, portée des agents.
 create table if not exists public.app_settings (
   id              boolean primary key default true check (id),
-  agency          jsonb not null default '{"name":"Amas Assurances","tagline":"Courtage en assurances","phone":"","whatsapp":"","email":"","address":"","rccm":"","ncc":"","agrement":""}'::jsonb,
+  agency          jsonb not null default '{"name":"Amas Assurances","tagline":"Assurance automobile","phone":"","whatsapp":"","email":"","address":"","rccm":"","ncc":"","agrement":""}'::jsonb,
   company_name    text not null default '',
   commission_rate numeric(5,4) not null default 0.10,
   remit_days      int not null default 30,
@@ -145,10 +145,10 @@ create table if not exists public.app_settings (
     and lock_minutes between 1 and 240
   )
 );
-comment on table public.app_settings is 'Paramètres du cabinet (une seule ligne). Lecture : équipe. Modification : gérant.';
-comment on column public.app_settings.agency is 'Cabinet : name, tagline, phone, whatsapp, email, address, rccm, ncc, agrement';
-comment on column public.app_settings.company_name is 'Compagnie d''assurance qui porte le risque (affichée sur les documents). Vide : nom du cabinet.';
-comment on column public.app_settings.commission_rate is 'Commission du cabinet, sur la prime nette (0 à 0,5)';
+comment on table public.app_settings is 'Paramètres de l''agence (une seule ligne). Lecture : équipe. Modification : gérant.';
+comment on column public.app_settings.agency is 'Agence : name, tagline, phone, whatsapp, email, address, rccm, ncc, agrement';
+comment on column public.app_settings.company_name is 'Compagnie d''assurance qui porte le risque (affichée sur les documents). Vide : nom de l''agence.';
+comment on column public.app_settings.commission_rate is 'Commission de l''agence, sur la prime nette (0 à 0,5)';
 comment on column public.app_settings.remit_days is 'Délai de reversement des primes à la compagnie, en jours';
 comment on column public.app_settings.reminder_days is 'Relances avant l''échéance, en jours (ex. 30, 15, 7, 3, 1)';
 comment on column public.app_settings.templates is 'Modèles de messages personnalisés (before, today, after, sms, devis, merci). Vide : modèles par défaut de l''application.';
@@ -207,7 +207,7 @@ create table if not exists public.audit_log (
 create index if not exists idx_audit_at on public.audit_log (at desc);
 create index if not exists idx_audit_entity on public.audit_log (entity, entity_id);
 create index if not exists idx_audit_actor on public.audit_log (actor, at desc);
-comment on table public.audit_log is 'Journal d''activité du cabinet. Lecture : gérant. Aucune écriture par l''API.';
+comment on table public.audit_log is 'Journal d''activité de l''agence. Lecture : gérant. Aucune écriture par l''API.';
 comment on column public.audit_log.actor is 'Compte à l''origine de l''action (null : serveur, paiement en ligne, tâche planifiée)';
 comment on column public.audit_log.actor_name is 'Nom du compte au moment de l''action (conservé même si le compte est supprimé)';
 
@@ -246,7 +246,7 @@ create trigger audit_log_no_truncate before truncate on public.audit_log
   for each statement execute function public.audit_log_immutable();
 
 -- ---------------------------------------------------------------- 4) clients
--- La fiche client du cabinet. Elle existe avec ou sans compte en ligne :
+-- La fiche client de l'agence. Elle existe avec ou sans compte en ligne :
 --   · client du guichet : user_id nul, créée par un agent (origin = 'agence')
 --   · client en ligne   : créée automatiquement à l'inscription (origin = 'en_ligne')
 --   · portefeuille repris : importée par le gérant (origin = 'import')
@@ -310,7 +310,7 @@ create table if not exists public.clients (
 create index if not exists idx_clients_phone on public.clients (phone);
 create index if not exists idx_clients_agent on public.clients (agent_id);
 create index if not exists idx_clients_name on public.clients (lower(full_name));
-comment on table public.clients is 'Portefeuille du cabinet : une fiche par client, avec ou sans compte en ligne';
+comment on table public.clients is 'Portefeuille de l''agence : une fiche par client, avec ou sans compte en ligne';
 comment on column public.clients.user_id is 'Compte en ligne du client (null : client du guichet)';
 comment on column public.clients.kind is 'particulier | entreprise';
 comment on column public.clients.full_name is 'Nom affiché, calculé : « NOM Prénoms » ou raison sociale';
@@ -318,7 +318,7 @@ comment on column public.clients.phone is 'Téléphone principal : 10 chiffres n
 comment on column public.clients.agent_id is 'Gestionnaire du client (agent ou gérant)';
 comment on column public.clients.no_reminder is 'Le client ne souhaite pas être relancé';
 comment on column public.clients.origin is 'agence | en_ligne | import';
-comment on column public.clients.notes is 'Notes internes du cabinet (jamais montrées au client)';
+comment on column public.clients.notes is 'Notes internes de l''agence (jamais montrées au client)';
 
 -- Nettoyage, nom affiché, téléphones normalisés et droits par rôle
 create or replace function public.clients_before_write()
@@ -550,7 +550,7 @@ create trigger users_client_file after insert on public.users
   for each row execute function public.users_after_insert_client();
 
 -- ------------------------------------------------------------ 5) reversements
--- Primes encaissées par le cabinet et reversées à la compagnie, commission
+-- Primes encaissées par l'agence et reversées à la compagnie, commission
 -- déduite. Créé uniquement par create_remittance() (gérant).
 create table if not exists public.remittances (
   id              uuid primary key default gen_random_uuid(),
@@ -576,7 +576,7 @@ create table if not exists public.remittances (
 create index if not exists idx_remittances_paid on public.remittances (paid_at desc);
 comment on table public.remittances is 'Reversements des primes à la compagnie. Lecture : gérant.';
 comment on column public.remittances.premiums is 'Total des primes TTC des contrats reversés';
-comment on column public.remittances.commission is 'Commission du cabinet (somme des commissions par contrat, sur la prime nette)';
+comment on column public.remittances.commission is 'Commission de l''agence (somme des commissions par contrat, sur la prime nette)';
 comment on column public.remittances.amount is 'Montant reversé à la compagnie : primes TTC moins commission';
 comment on column public.remittances.commission_rate is 'Taux de commission appliqué le jour du reversement';
 comment on column public.remittances.method is 'virement | cheque | especes | mobile';
@@ -656,7 +656,7 @@ begin
 end $$;
 
 -- Suppression d'un compte en ligne : avant, elle effaçait en cascade les
--- véhicules, contrats, paiements et sinistres du client. Un courtier doit
+-- véhicules, contrats, paiements et sinistres du client. L'agence doit
 -- conserver ses dossiers : le compte disparaît, la fiche et l'historique
 -- restent (user_id passe à null). Même règle pour le devis d'origine.
 do $$
@@ -1079,8 +1079,8 @@ end $$;
 
 -- Vérification publique : valable seulement si le contrat est actif, que la
 -- date du jour est dans la période de garantie (un renouvellement vendu
--- d'avance n'est pas encore valable) et qu'il a été émis par le cabinet (un
--- contrat « repris » d'un autre intermédiaire n'est pas attesté ici).
+-- d'avance n'est pas encore valable) et qu'il a été émis par l'agence (un
+-- contrat « repris », souscrit ailleurs, n'est pas attesté ici).
 -- L'assuré est le nom de la fiche client (figé dès qu'un contrat existe).
 create or replace function public.verify_contract(p_number text, p_token text)
 returns table (
@@ -1150,7 +1150,7 @@ create table if not exists public.client_interactions (
 create index if not exists idx_interactions_client on public.client_interactions (client_id, created_at desc);
 create index if not exists idx_interactions_contract on public.client_interactions (contract_id);
 create index if not exists idx_interactions_followup on public.client_interactions (follow_up_at) where done_at is null;
-comment on table public.client_interactions is 'Relances, notes et contacts du cabinet avec un client';
+comment on table public.client_interactions is 'Relances, notes et contacts de l''agence avec un client';
 comment on column public.client_interactions.kind is 'relance | note | devis | appel_entrant | visite';
 comment on column public.client_interactions.channel is 'whatsapp | sms | appel | email | agence';
 comment on column public.client_interactions.outcome is 'envoye | joint | injoignable | promesse | refus | renouvele | rappeler | autre';
@@ -1355,7 +1355,7 @@ create policy "own_client_files_read" on storage.objects for select to authentic
 -- Erreurs : 42501 = droit insuffisant, P0001 = demande refusée (message à
 -- afficher tel quel).
 
--- Fiche du client en ligne connecté, sans les données internes du cabinet
+-- Fiche du client en ligne connecté, sans les données internes de l'agence
 -- (notes, gestionnaire, origine, consigne « ne pas relancer »).
 create or replace function public.my_client_file()
 returns jsonb
@@ -1419,7 +1419,7 @@ begin
   end if;
   select * into u from public.users where id = uid;
   if not found or u.role not in ('agent', 'admin') then
-    raise exception 'Accès réservé à l''équipe du cabinet' using errcode = '42501';
+    raise exception 'Accès réservé à l''équipe' using errcode = '42501';
   end if;
   if v_action not in ('connexion', 'deconnexion', 'export', 'impression', 'verrouillage') then
     raise exception 'Événement inconnu' using errcode = 'P0001';
@@ -1450,7 +1450,7 @@ declare
   v_reason text := public.clean_line(p_reason);
 begin
   if not public.is_staff() then
-    raise exception 'Accès réservé à l''équipe du cabinet' using errcode = '42501';
+    raise exception 'Accès réservé à l''équipe' using errcode = '42501';
   end if;
   select * into k from public.contracts where id = p_contract for update;
   if not found or not public.can_access_client(k.client_id) then
@@ -1519,7 +1519,7 @@ declare
   v_attestation text := public.clean_line(p_attestation);
 begin
   if not public.is_staff() then
-    raise exception 'Accès réservé à l''équipe du cabinet' using errcode = '42501';
+    raise exception 'Accès réservé à l''équipe' using errcode = '42501';
   end if;
   select * into k from public.contracts where id = p_contract for update;
   if not found or not public.can_access_client(k.client_id) then
@@ -1546,7 +1546,7 @@ declare
   i public.client_interactions%rowtype;
 begin
   if not public.is_staff() then
-    raise exception 'Accès réservé à l''équipe du cabinet' using errcode = '42501';
+    raise exception 'Accès réservé à l''équipe' using errcode = '42501';
   end if;
   select * into i from public.client_interactions where id = p_interaction for update;
   if not found or not public.can_access_client(i.client_id) then
@@ -1943,7 +1943,7 @@ drop trigger if exists audit_row on public.remittances;
 create trigger audit_row after insert or update or delete on public.remittances
   for each row execute function public.audit_remittances();
 
--- Paramètres du cabinet
+-- Paramètres de l'agence
 create or replace function public.audit_settings()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare

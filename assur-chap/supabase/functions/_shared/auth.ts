@@ -44,7 +44,7 @@ export async function isAdmin(userId: string): Promise<boolean> {
   return data?.role === "admin" && data?.is_active === true;
 }
 
-/** Membre actif de l'équipe du cabinet et sa portée sur le portefeuille. */
+/** Membre actif de l'équipe et sa portée sur le portefeuille. */
 export type Staff = {
   id: string;
   name: string;
