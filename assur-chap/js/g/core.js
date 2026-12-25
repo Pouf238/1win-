@@ -381,7 +381,11 @@
       if (!/^(https:\/\/wa\.me\/\d|tel:\+?\d|sms:\+?\d|mailto:[^\s]+@)/.test(url)) { UI.toast("Numéro ou adresse non renseigné.", "info"); return; }
       UI.openExternal(url, { title: el.getAttribute("data-title") || "Ouvrir", display: el.getAttribute("data-display") || undefined });
     },
-    print: function () { GDB.log("impression", { objet: document.title.split(" — ")[0] }); global.print(); },
+    print: function () {
+      // Dans une fenêtre d'aperçu intégrée, le navigateur refuse l'impression : on le dit au lieu de rester muet
+      if (UI.framed && UI.framed()) return UI.toast("L'impression n'est pas possible dans cet aperçu. Utilisez « Exporter », ou ouvrez le site dans votre navigateur.", "info");
+      GDB.log("impression", { objet: document.title.split(" — ")[0] }); global.print();
+    },
     logout: function () {
       UI.confirm({ title: "Quitter l'application ?", body: "<p>Vous devrez vous reconnecter pour revenir.</p>", okLabel: "Se déconnecter" }).then(function (ok) {
         if (!ok) return;
