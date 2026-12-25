@@ -386,8 +386,8 @@
       DB.requestPasswordReset(email).then(function (res) {
         busy(btn, false);
         if (res && res.error) { UI.toast(res.error, "error"); return form.email.focus(); }
-        if (res && res.demo) return viewMailSent("Consultez votre boîte de réception",
-          '<p class="muted">Démonstration : aucun e-mail n\'est envoyé. Sur le site en production, un lien arrive dans votre boîte pour choisir un nouveau mot de passe.</p>');
+        if (res && res.demo) return viewMailSent("Mode démonstration",
+          '<p class="muted">Ici, aucun e-mail n\'est envoyé. Sur le site en ligne, vous recevez un lien par e-mail pour choisir un nouveau mot de passe.</p>');
         viewMailSent("Consultez votre boîte de réception",
           '<p class="muted">Si un compte correspond à <b>' + esc(email) + '</b>, un e-mail contenant un lien vient de lui être envoyé. Le lien est valable une heure et ne sert qu\'une fois.</p>' +
           '<p class="muted" style="font-size:.86rem">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables, ou vérifiez l\'adresse saisie.</p>');

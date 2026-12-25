@@ -478,8 +478,8 @@
       if (input) input.focus();
     }
     function sentStep(email, r) {
-      step.innerHTML = '<span class="g-sent">' + icon("mail", 26) + "</span><h2>Consultez votre boîte de réception</h2>" +
-        (r.demo ? '<p class="sub">Démonstration : aucun e-mail n\'est envoyé. En production, un lien arrive dans votre boîte pour choisir un nouveau mot de passe.</p>'
+      step.innerHTML = '<span class="g-sent">' + icon("mail", 26) + "</span><h2>" + (r.demo ? "Mode démonstration" : "Consultez votre boîte de réception") + "</h2>" +
+        (r.demo ? '<p class="sub">Ici, aucun e-mail n\'est envoyé. Sur le site en ligne, vous recevez un lien par e-mail pour choisir un nouveau mot de passe.</p>'
           : '<p class="sub">Si un compte de l\'équipe correspond à <b>' + esc(email) + "</b>, un e-mail contenant un lien vient de lui être envoyé. Le lien est valable une heure et ne sert qu'une fois.</p>" +
             '<p class="g-small g-soft">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables, ou demandez à votre gérant de vérifier l\'adresse de votre compte.</p>') +
         '<button type="button" class="btn btn-primary btn-block btn-lg" data-back style="margin-top:20px">Retour à la connexion</button>';
