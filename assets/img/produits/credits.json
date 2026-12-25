@@ -1,0 +1,746 @@
+{
+ "agendas-personnalises": [
+  {
+   "f": "reel-agendas-personnalises",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-journal-over-a-white-table-8489918/",
+   "logo": true
+  },
+  {
+   "f": "reel-agendas-personnalises-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/planner-and-pens-on-table-with-laptop-4559555/",
+   "logo": true
+  },
+  {
+   "f": "reel-agendas-personnalises-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-leather-covered-planner-7059616/",
+   "logo": false
+  },
+  {
+   "f": "reel-agendas-personnalises-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/black-leather-journal-besides-a-laptop-6123035/",
+   "logo": false
+  }
+ ],
+ "autocollants-planches": [
+  {
+   "f": "reel-autocollants-planches",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/sheets-with-stickers-16605271/",
+   "logo": false
+  },
+  {
+   "f": "reel-autocollants-planches-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/assorted-stickers-and-a-planner-6192124/",
+   "logo": false
+  },
+  {
+   "f": "reel-autocollants-planches-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/assorted-stickers-collection-2783837/",
+   "logo": false
+  }
+ ],
+ "baches-echafaudage": [
+  {
+   "f": "reel-baches-echafaudage",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/tarpaulin-covering-scaffolding-11692850/",
+   "logo": true
+  },
+  {
+   "f": "reel-baches-echafaudage-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/building-covered-with-sheet-and-prepared-for-restoration-5911590/",
+   "logo": true
+  },
+  {
+   "f": "reel-baches-echafaudage-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/view-of-building-facade-under-construction-works-5511097/",
+   "logo": false
+  },
+  {
+   "f": "reel-baches-echafaudage-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/scaffolded-building-under-construction-outdoors-31865990/",
+   "logo": false
+  }
+ ],
+ "barres-chocolatees-fourreau": [
+  {
+   "f": "reel-barres-chocolatees-fourreau",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/handcrafted-pistachio-chocolate-bars-on-wooden-surface-31306673/",
+   "logo": false
+  },
+  {
+   "f": "reel-barres-chocolatees-fourreau-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-photo-of-chocolates-10823180/",
+   "logo": false
+  },
+  {
+   "f": "reel-barres-chocolatees-fourreau-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/chocolate-wrapped-in-aluminum-foil-on-a-ceramic-cup-8605226/",
+   "logo": false
+  },
+  {
+   "f": "reel-barres-chocolatees-fourreau-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-photo-of-chocolate-bars-6167345/",
+   "logo": false
+  }
+ ],
+ "boites-carton-personnalisees": [
+  {
+   "f": "reel-boites-carton-personnalisees",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/brown-cardboard-box-on-white-table-9594423/",
+   "logo": true
+  },
+  {
+   "f": "reel-boites-carton-personnalisees-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/brown-cardboard-box-on-white-surface-8015467/",
+   "logo": true
+  },
+  {
+   "f": "reel-boites-carton-personnalisees-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/fashion-closed-clothing-box-9594416/",
+   "logo": true
+  },
+  {
+   "f": "reel-boites-carton-personnalisees-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/stacked-white-cardboard-boxes-10938208/",
+   "logo": false
+  }
+ ],
+ "bonbons-gelifies-sachet": [
+  {
+   "f": "reel-bonbons-gelifies-sachet",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-shot-of-yellow-and-red-gummy-bears-5469204/",
+   "logo": false
+  },
+  {
+   "f": "reel-bonbons-gelifies-sachet-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-shot-of-yellow-and-red-gummy-bears-5469198/",
+   "logo": false
+  },
+  {
+   "f": "reel-bonbons-gelifies-sachet-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/multicolored-decor-lot-1193742/",
+   "logo": false
+  },
+  {
+   "f": "reel-bonbons-gelifies-sachet-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/colorful-gummy-bears-on-pink-surface-5469218/",
+   "logo": false
+  }
+ ],
+ "bonbons-papillotes": [
+  {
+   "f": "reel-bonbons-papillotes",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/multicolored-candies-443419/",
+   "logo": false
+  },
+  {
+   "f": "reel-bonbons-papillotes-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/fruit-candies-1906435/",
+   "logo": false
+  },
+  {
+   "f": "reel-bonbons-papillotes-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/colorful-sweet-treats-4016820/",
+   "logo": false
+  }
+ ],
+ "bouteilles-isothermes": [
+  {
+   "f": "reel-bouteilles-isothermes",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/red-stainless-steel-water-bottle-with-wooden-cap-41592202/",
+   "logo": true
+  },
+  {
+   "f": "reel-bouteilles-isothermes-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/stainless-steel-vacuum-flask-beside-beside-the-yellow-lemon-fruit-7880031/",
+   "logo": true
+  },
+  {
+   "f": "reel-bouteilles-isothermes-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/person-twisting-the-lid-of-insulated-stainless-steel-water-bottle-7879909/",
+   "logo": false
+  },
+  {
+   "f": "reel-bouteilles-isothermes-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/insulated-stainless-steel-water-bottle-beside-a-lemon-fruit-7879832/",
+   "logo": true
+  }
+ ],
+ "calendrier-boite-stylos": [
+  {
+   "f": "reel-calendrier-boite-stylos",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/2025-desk-calendar-with-coffee-and-sticky-notes-29509454/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendrier-boite-stylos-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/2025-desk-calendar-with-coffee-and-succulent-29509456/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendrier-boite-stylos-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/drawing-pin-on-calendar-11333728/",
+   "logo": false
+  }
+ ],
+ "calendrier-triplex-curseur": [
+  {
+   "f": "reel-calendrier-triplex-curseur",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/minimalist-april-desk-calendar-photo-29509491/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendrier-triplex-curseur-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/minimalist-february-calendar-close-up-29509482/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendrier-triplex-curseur-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-of-desk-calendar-for-july-29509507/",
+   "logo": false
+  }
+ ],
+ "calendriers-bancaires": [
+  {
+   "f": "reel-calendriers-bancaires",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/2026-desk-calendar-display-close-up-view-29509534/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-bancaires-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/2026-desktop-calendar-displayed-in-portuguese-29509535/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-bancaires-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/2027-april-calendar-page-close-up-on-orange-background-41550566/",
+   "logo": false
+  }
+ ],
+ "calendriers-de-bureau": [
+  {
+   "f": "reel-calendriers-de-bureau",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/laptop-and-calendar-on-wooden-table-4985336/",
+   "logo": true
+  },
+  {
+   "f": "reel-calendriers-de-bureau-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/2025-desk-calendar-with-coffee-and-succulent-29509456/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-de-bureau-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/calendar-coffee-and-chocolates-on-a-white-table-5408808/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-de-bureau-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-shot-of-a-calendar-9036980/",
+   "logo": false
+  }
+ ],
+ "calendriers-muraux": [
+  {
+   "f": "reel-calendriers-muraux",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/calendar-on-wall-11706725/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-muraux-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/2020-calendar-hanging-on-wall-4063550/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-muraux-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/paper-calendar-with-months-and-days-in-sunbeam-7059605/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-muraux-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/calendar-dates-paper-schedule-273153/",
+   "logo": false
+  }
+ ],
+ "calendriers-sous-main": [
+  {
+   "f": "reel-calendriers-sous-main",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-black-and-white-calendar-with-a-pen-on-top-28353121/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-sous-main-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-black-notebook-with-a-pen-on-top-28353120/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-sous-main-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-black-notebook-with-a-pen-on-top-28353118/",
+   "logo": false
+  },
+  {
+   "f": "reel-calendriers-sous-main-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/november-calendar-on-gray-wooden-surface-5635111/",
+   "logo": false
+  }
+ ],
+ "carnets-blocs": [
+  {
+   "f": "reel-carnets-blocs",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/blank-notebook-on-a-wooden-desk-8250997/",
+   "logo": true
+  },
+  {
+   "f": "reel-carnets-blocs-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/spiral-notebooks-272980/",
+   "logo": false
+  },
+  {
+   "f": "reel-carnets-blocs-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/blank-stationery-on-wooden-surface-4195410/",
+   "logo": true
+  },
+  {
+   "f": "reel-carnets-blocs-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/flatlay-photo-of-black-spiral-book-near-brown-pencil-and-white-smartphone-354102/",
+   "logo": true
+  }
+ ],
+ "cartes-visite-triplex": [
+  {
+   "f": "reel-cartes-visite-triplex",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/stacks-of-blank-white-visiting-cards-on-table-4466176/",
+   "logo": true
+  },
+  {
+   "f": "reel-cartes-visite-triplex-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/blank-mockup-business-cards-and-yellow-flower-on-desk-4466175/",
+   "logo": true
+  },
+  {
+   "f": "reel-cartes-visite-triplex-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/blank-business-cards-on-table-6373880/",
+   "logo": true
+  },
+  {
+   "f": "reel-cartes-visite-triplex-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/set-of-white-blank-business-cards-on-wooden-table-4466104/",
+   "logo": true
+  }
+ ],
+ "cookies-en-sachet": [
+  {
+   "f": "reel-cookies-en-sachet",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-photo-of-gingerbread-cookies-in-plastic-pack-contained-in-a-box-5702698/",
+   "logo": false
+  },
+  {
+   "f": "reel-cookies-en-sachet-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/assorted-cookies-in-a-bakery-box-40864558/",
+   "logo": true
+  },
+  {
+   "f": "reel-cookies-en-sachet-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/box-with-variety-of-cookies-17517693/",
+   "logo": false
+  },
+  {
+   "f": "reel-cookies-en-sachet-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/boxes-with-cookies-17517611/",
+   "logo": false
+  }
+ ],
+ "enveloppes": [
+  {
+   "f": "reel-enveloppes",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/papers-and-envelopes-on-black-table-8903625/",
+   "logo": true
+  },
+  {
+   "f": "reel-enveloppes-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/envelopes-with-wax-seals-on-wooden-table-36824937/",
+   "logo": false
+  },
+  {
+   "f": "reel-enveloppes-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/envelopes-with-flower-and-leaves-on-table-4556795/",
+   "logo": false
+  },
+  {
+   "f": "reel-enveloppes-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-of-woman-hand-holding-envelopes-4968675/",
+   "logo": false
+  }
+ ],
+ "factures-autocopiantes": [
+  {
+   "f": "reel-factures-autocopiantes",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-shot-of-a-person-holding-a-clipboard-7651555/",
+   "logo": false
+  },
+  {
+   "f": "reel-factures-autocopiantes-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-person-pointing-at-an-invoice-on-a-clipboard-7688187/",
+   "logo": false
+  },
+  {
+   "f": "reel-factures-autocopiantes-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-photo-of-a-document-with-pens-on-top-7821566/",
+   "logo": false
+  },
+  {
+   "f": "reel-factures-autocopiantes-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-person-writing-on-a-paper-7054511/",
+   "logo": false
+  }
+ ],
+ "guirlandes-fanions": [
+  {
+   "f": "reel-guirlandes-fanions",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/hanging-streamer-under-the-clear-blue-sky-8250739/",
+   "logo": false
+  },
+  {
+   "f": "reel-guirlandes-fanions-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/decorative-colorful-prayer-flags-over-street-20181356/",
+   "logo": false
+  },
+  {
+   "f": "reel-guirlandes-fanions-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/orange-yellow-and-red-flaglets-under-blue-white-sky-during-daytime-105901/",
+   "logo": false
+  },
+  {
+   "f": "reel-guirlandes-fanions-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/colorful-decorative-flags-on-a-rope-18414823/",
+   "logo": false
+  }
+ ],
+ "invitations": [
+  {
+   "f": "reel-invitations",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-piece-of-paper-in-a-brown-envelope-7958169/",
+   "logo": true
+  },
+  {
+   "f": "reel-invitations-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/welcome-card-on-top-of-cards-7430711/",
+   "logo": false
+  },
+  {
+   "f": "reel-invitations-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/elegant-calligraphy-on-wedding-stationery-41106179/",
+   "logo": false
+  },
+  {
+   "f": "reel-invitations-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/handmade-envelopes-and-greeting-cards-flat-laid-against-a-white-background-11503476/",
+   "logo": false
+  }
+ ],
+ "mugs-ceramique": [
+  {
+   "f": "reel-mugs-ceramique",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-white-ceramic-mug-on-a-white-surface-11075707/",
+   "logo": true
+  },
+  {
+   "f": "reel-mugs-ceramique-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/white-ceramic-mug-on-white-table-6312237/",
+   "logo": true
+  },
+  {
+   "f": "reel-mugs-ceramique-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/white-ceramic-mug-on-table-4065905/",
+   "logo": true
+  },
+  {
+   "f": "reel-mugs-ceramique-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/white-ceramic-mug-on-white-table-6800937/",
+   "logo": true
+  }
+ ],
+ "panneaux-rigides": [
+  {
+   "f": "reel-panneaux-rigides",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/crop-woman-showing-blank-banner-7319274/",
+   "logo": true
+  },
+  {
+   "f": "reel-panneaux-rigides-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/marketing-man-person-creative-6786893/",
+   "logo": true
+  },
+  {
+   "f": "reel-panneaux-rigides-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/open-sign-of-a-store-19418844/",
+   "logo": false
+  },
+  {
+   "f": "reel-panneaux-rigides-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-of-a-signage-12100414/",
+   "logo": false
+  }
+ ],
+ "papier-en-tete": [
+  {
+   "f": "reel-papier-en-tete",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-blank-bond-paper-on-a-white-surface-8534050/",
+   "logo": true
+  },
+  {
+   "f": "reel-papier-en-tete-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/mockup-of-white-clipboard-with-blank-paper-4226805/",
+   "logo": true
+  },
+  {
+   "f": "reel-papier-en-tete-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/paper-sheets-on-gray-background-5420974/",
+   "logo": true
+  },
+  {
+   "f": "reel-papier-en-tete-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-photo-of-a-bondpaper-9869063/",
+   "logo": true
+  }
+ ],
+ "parapluies": [
+  {
+   "f": "reel-parapluies",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/multicolored-umbrella-1146851/",
+   "logo": false
+  },
+  {
+   "f": "reel-parapluies-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/assorted-colors-umbrella-1451040/",
+   "logo": false
+  },
+  {
+   "f": "reel-parapluies-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/colorful-umbrellas-2264024/",
+   "logo": false
+  },
+  {
+   "f": "reel-parapluies-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/colorful-umbrellas-decorating-street-of-old-city-3835453/",
+   "logo": false
+  }
+ ],
+ "posters-grand-format": [
+  {
+   "f": "reel-posters-grand-format",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/blank-billboard-in-urban-street-setting-36519146/",
+   "logo": true
+  },
+  {
+   "f": "reel-posters-grand-format-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/person-holding-white-printer-paper-4065188/",
+   "logo": true
+  },
+  {
+   "f": "reel-posters-grand-format-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/wooden-wall-with-empty-paper-6373755/",
+   "logo": true
+  },
+  {
+   "f": "reel-posters-grand-format-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/rolled-up-posters-3747314/",
+   "logo": false
+  }
+ ],
+ "sacs-papier-kaba": [
+  {
+   "f": "reel-sacs-papier-kaba",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/paper-shopping-bag-25533235/",
+   "logo": true
+  },
+  {
+   "f": "reel-sacs-papier-kaba-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/two-paper-tote-bags-1666067/",
+   "logo": true
+  },
+  {
+   "f": "reel-sacs-papier-kaba-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-person-holding-paper-bags-4440795/",
+   "logo": true
+  },
+  {
+   "f": "reel-sacs-papier-kaba-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/red-paper-shopping-bags-on-floor-7319324/",
+   "logo": true
+  }
+ ],
+ "tampons": [
+  {
+   "f": "reel-tampons",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/a-person-s-hand-using-a-stamp-6358840/",
+   "logo": true
+  },
+  {
+   "f": "reel-tampons-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/close-up-shot-of-rubber-stamps-6445417/",
+   "logo": false
+  },
+  {
+   "f": "reel-tampons-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/original-word-stamped-on-paper-9017611/",
+   "logo": false
+  },
+  {
+   "f": "reel-tampons-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/colorful-letter-stamp-set-3567697/",
+   "logo": false
+  }
+ ],
+ "tote-bags": [
+  {
+   "f": "reel-tote-bags",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/plain-tote-bag-9869067/",
+   "logo": true
+  },
+  {
+   "f": "reel-tote-bags-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/bearded-man-in-black-clothing-holding-a-white-shopping-bag-6786904/",
+   "logo": true
+  },
+  {
+   "f": "reel-tote-bags-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/black-tote-bag-1214212/",
+   "logo": true
+  }
+ ],
+ "tshirts-personnalises": [
+  {
+   "f": "reel-tshirts-personnalises",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/white-t-shirt-on-white-surface-12039633/",
+   "logo": true
+  },
+  {
+   "f": "reel-tshirts-personnalises-2",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/white-t-shirt-hanging-on-a-rack-11671964/",
+   "logo": true
+  },
+  {
+   "f": "reel-tshirts-personnalises-3",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/white-t-shirt-hanging-on-a-hanger-18257675/",
+   "logo": true
+  },
+  {
+   "f": "reel-tshirts-personnalises-4",
+   "source": "Pexels",
+   "page": "https://www.pexels.com/photo/t-shirt-with-tag-hanging-on-counter-7319172/",
+   "logo": false
+  }
+ ]
+}

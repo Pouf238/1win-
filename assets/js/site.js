@@ -33,3 +33,20 @@
   car.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { car.scrollBy({ left: (e.key === 'ArrowRight' ? 1 : -1) * 280, behavior: reduce ? 'auto' : 'smooth' }); e.preventDefault(); } });
   window.addEventListener('resize', upd); upd();
 })();
+
+/* Cartes d'articles → fiche (25 déc. 2026) : la photo de la carte touchée se déplace jusqu'à sa place dans la fiche qui s'ouvre
+   (transition entre deux pages des navigateurs récents ; sans elle, la page s'ouvre comme avant). Aucune autre navigation n'est animée.
+   La grande photo de la fiche porte le même nom (#gimg, dans plus.css) : le navigateur relie les deux images tout seul. */
+(function () {
+  'use strict';
+  var pic = null, NAME = 'photo-article';
+  function big(v) { var g = document.getElementById('gimg'); if (g) g.style.viewTransitionName = v; }
+  function clear() { if (pic) { pic.style.viewTransitionName = ''; pic = null; } big(''); }
+  document.addEventListener('click', function (e) {
+    clear(); if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest ? e.target.closest('a[href^="/p/"]') : null, card = a ? a.closest('.pcard') : null, im = card ? card.querySelector('.pic img') : null;
+    if (im) { big('none'); pic = im; im.style.viewTransitionName = NAME; }   // un seul élément porte le nom : la carte touchée (pas la grande photo de la fiche qu'on quitte)
+  }, true);
+  window.addEventListener('pageswap', function (e) { if (e.viewTransition && !pic) e.viewTransition.skipTransition(); });   // on quitte la page sans avoir touché une carte : pas d'effet
+  window.addEventListener('pageshow', clear);
+})();

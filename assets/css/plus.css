@@ -132,3 +132,106 @@ b+.ob{margin-left:8px}
 
 /* ---- 16. Petits liens plus faciles à toucher : la zone sensible s'agrandit, la mise en page ne bouge pas */
 .sp-note a,.footer .legal a{padding-block:10px}
+
+/* ---- 17. Fiche produit : visionneuse plein écran avec zoom (25 déc. 2026).
+        La photo s'ouvre depuis sa place dans la page ; deux doigts, double appui ou molette pour agrandir. Script : assets/js/product.js */
+.vz{position:fixed;top:0;right:0;bottom:0;left:0;z-index:400;display:flex;flex-direction:column;color:#fff;opacity:0;transition:opacity .26s;-webkit-user-select:none;user-select:none;overscroll-behavior:contain;-webkit-tap-highlight-color:transparent}
+.vz::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1;background:#061F26;opacity:var(--vz-o,1)}
+.vz.in{opacity:1}
+/* la page est bloquée par <html> seulement : bloquée aussi sur <body> (ancienne règle), l'en-tête fixe se décrochait pendant l'ouverture */
+html.lb-lock body{overflow:visible}
+.vz{touch-action:none}.vz-th{touch-action:pan-x}
+.vz-top{display:flex;align-items:center;gap:12px;flex:none;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 8px 18px}
+.vz-t{flex:1;min-width:0;margin:0;font:600 15px/1.3 Inter,system-ui,sans-serif;letter-spacing:0;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vz-c{flex:none;font-size:13px;color:rgba(255,255,255,.78);font-variant-numeric:tabular-nums}
+.vz-x,.vz-n,.vz-b{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:18px;line-height:1;cursor:pointer;transition:background .2s}
+.vz-x:hover,.vz-n:hover,.vz-b:hover{background:rgba(255,255,255,.28)}
+.vz button:focus-visible{outline:3px solid #EF963B;outline-offset:2px}
+.vz-w{position:relative;flex:1;min-height:0}
+.vz-s{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden;touch-action:none;cursor:zoom-in}
+.vz.zoomed .vz-s{cursor:grab}
+.vz-m{position:absolute;transform-origin:50% 50%;will-change:transform}
+.vz-m.mv{transition:transform .36s cubic-bezier(.2,.8,.2,1),opacity .22s}
+.vz-i{display:block;width:100%;height:100%;border-radius:4px;background:#fff;pointer-events:none;-webkit-user-drag:none}
+.vz-i.mock{background:#F5F3EE}
+.vz-n{position:absolute;top:50%;margin-top:-22px;padding-bottom:3px;font-size:28px}
+.vz-prev{left:14px}.vz-next{right:14px}
+.vz-ft{flex:none;padding:8px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+.vz-h{margin:0 0 8px;text-align:center;font-size:13px;color:rgba(255,255,255,.82);transition:opacity .4s}
+.vz-h.off{opacity:0}
+.vz-row{display:flex;align-items:center;justify-content:center;gap:10px}
+.vz-th{display:flex;gap:8px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:3px}
+.vz-th::-webkit-scrollbar{display:none}
+.vz-tb{flex:none;width:54px;height:54px;padding:0;border:2px solid transparent;border-radius:8px;background:#fff;overflow:hidden;cursor:pointer;opacity:.55;transition:opacity .2s,border-color .2s}
+.vz-tb img{display:block;width:100%;height:100%;object-fit:cover}
+.vz-tb img.mock{object-fit:contain}
+.vz-tb.on{opacity:1;border-color:#EF963B}
+.vz-b{padding-bottom:2px;font-size:24px}
+.vz-b:disabled{opacity:.35;cursor:default}
+@media (hover:none){.vz-b,.vz-n{display:none}}   /* écran tactile : on agrandit avec les doigts, on change de photo en glissant ou avec les miniatures */
+@media (prefers-reduced-motion:reduce){.vz,.vz-m.mv,.vz-h{transition:none}}
+
+/* ---- 18. Fiche produit : « Voir mon logo sur cet article » (25 déc. 2026). Le logo du client est dessiné sur la photo dans son navigateur. Script : assets/js/essai.js */
+/* le canvas se pose exactement comme la photo « reel- » qu'il remplace (futur.css) : sans marge, sans fusion avec le fond */
+.gallery .main .gz .try-cv{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;padding:0;object-fit:contain}
+.gallery .main.try-on .gz img{opacity:0}
+.gallery .main.try-on::before{content:"Aperçu avec VOTRE logo";border-left-color:#EF963B}
+.try-hd{position:absolute;z-index:4;border-radius:10px;touch-action:none;cursor:grab;border:2px dashed transparent;transition:border-color .25s,background-color .25s}
+.try-hd:hover,.try-hd.on,.try-hd.tip{border-color:#fff;background-color:rgba(16,114,145,.12);box-shadow:0 0 0 1px rgba(10,39,48,.5)}
+.try-hd.on{cursor:grabbing}
+.try-hd.tip::after{content:"Déplacez votre logo";position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;padding:7px 11px;border-radius:99px;background:#0A2730;color:#fff;font:600 12px/1 Inter,system-ui,sans-serif}
+.gallery .main.try-run .try-hd{display:none}
+.tryon{margin-top:12px;padding:14px 16px;border:1px solid var(--pxline,#E1DDD4);border-radius:14px;background:#fff}
+.try-f{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;clip-path:inset(50%)}
+.try-a{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.try-go{flex:none;cursor:pointer}
+.try-f:focus-visible~.try-a .try-go{outline:3px solid var(--p);outline-offset:3px}
+.try-h{flex:1 1 230px;margin:0;font-size:14px;line-height:1.45;color:var(--mut,#5B6C72)}
+.try-ok{margin:0 0 10px;font-size:14.5px;font-weight:600;color:var(--p9,#0E3D47)}
+.try-r{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.try-r label{flex:none;font-size:14px;font-weight:600}
+.try-r input{flex:1;min-width:0;height:30px;accent-color:#107291}
+.try-c,.try-x{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.try-chip{min-height:38px;padding:8px 13px;border:1px solid var(--pxline,#E1DDD4);border-radius:99px;background:#fff;color:var(--pxink,#1E2B2F);font:600 13.5px/1 Inter,system-ui,sans-serif;cursor:pointer}
+.try-chip[aria-pressed=true]{border-color:#0E3D47;background:#0E3D47;color:#fff}
+.try-chip:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+.try-x .btn{cursor:pointer}
+.try-n{margin:0;font-size:13px;line-height:1.45;color:var(--mut,#5B6C72)}
+.try-msg{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#FFF4E6;color:#5C3D0B;font-size:14px;line-height:1.45}
+.try-mini{display:flex;align-items:center;gap:12px;margin-top:12px;padding:10px;border:1px solid var(--pxline,#E1DDD4);border-radius:12px;background:#fff}
+.try-mini img{flex:none;width:96px;height:96px;border-radius:8px;object-fit:cover;background:var(--sand,#F5F3EE)}
+.try-mini div{display:grid;gap:4px;justify-items:start}
+.try-mini strong{font-size:15px;line-height:1.3}
+.try-mini span{font-size:13px;color:var(--mut,#5B6C72)}
+@media print{.tryon,.try-hd,.try-mini{display:none!important}}
+
+/* ---- 19. Cartes d'articles : la carte réagit sous le doigt, et sa photo va se placer dans la fiche qui s'ouvre
+        (navigateurs récents ; ailleurs, la page s'ouvre comme avant). Script : assets/js/site.js */
+.pcard .pic{-webkit-tap-highlight-color:transparent}
+@media (hover:none){.pcard{transition:transform .18s ease,border-color .2s,box-shadow .2s}.pcard:active{transform:scale(.982)}}
+@media (prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  #gimg{view-transition-name:photo-article}
+  ::view-transition-group(photo-article){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+  ::view-transition-old(root),::view-transition-new(root){animation-duration:.24s}
+}
+
+/* ---- 20. Fiche produit sur téléphone : la photo vient juste sous le titre. On voit l'article dès l'ouverture, et la photo de la carte touchée
+        arrive directement à sa place. L'ordre de lecture du code ne change pas (titre, texte, photo). */
+@media (max-width:700px){
+  .pp>.pp-a{display:flex;flex-direction:column}
+  .pp>.pp-a>*{order:3}
+  .pp>.pp-a>.pp-top{order:1}
+  .pp>.pp-a>.gallery{order:2;margin-top:4px}
+  /* ces blocs sont écrits avant la photo mais affichés après : le navigateur ne doit pas s'en servir de repère quand la page change de hauteur
+     (sinon, sur Android, la photo sautait vers le haut au moment où le bloc « Voir mon logo » s'agrandit) */
+  .pp>.pp-a>p.muted,.pp>.pp-a>.pp-facts,.pp>.pp-a>.pp-note,.pp>.pp-a>.pp-chips{overflow-anchor:none}
+}
+
+/* ---- 21. Photos d'illustration : mention sous la galerie de la fiche, liste sur la page « Crédits photos » */
+.ph-note{margin:8px 2px 0;font-size:12.5px;line-height:1.45;color:var(--mut,#5B6B70)}
+.ph-note a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.cr-h{margin:44px 0 10px;font-size:clamp(20px,2.2vw,26px)}
+.cr-list{margin:18px 0 0;padding:0;list-style:none;columns:2 320px;column-gap:40px;font-size:14.5px;line-height:1.5}
+.cr-list li{break-inside:avoid;padding:5px 0;border-bottom:1px solid var(--pxline,#E1DDD4)}
+.cr-list a{text-underline-offset:2px}

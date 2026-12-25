@@ -332,11 +332,38 @@ module.exports = async function (X) {
       "foreach (['cartes', 'brochures-catalogues', 'roll-up-kakemono', 'stickers', 'etiquettes', 'vinyles'] as $k) if (isset(CAT_PHOTOS[$k])) $bad[] = \"$k : photo imposée sans produit photographié\"; echo implode(' | ', $bad);";
     let bad = ''; try { bad = require('child_process').execFileSync('php', ['-r', php], { encoding: 'utf8' }).trim(); } catch (e) { bad = 'erreur ' + String(e.stderr || e.message).slice(0, 160); }
     fh('setfeatures', '{"catalog.gallery":true}');
-    const pg = (await new Client().r('GET', '/p/cookies-en-sachet')).body; const backOk = /data-img="\/assets\/img\/produits\/cookie-sachet-dos\.webp/.test(pg) && (pg.match(/<div class="thumbs"[\s\S]*?<\/div>/) || [''])[0].split('data-img=').length - 1 >= 4;
+    // Galerie d'une fiche (règle du 25 déc. 2026) : un article qui a reçu un jeu de vraies photos ne montre plus les anciennes images de studio ;
+    // un article qui n'en a pas encore garde toutes ses images (dont le dos du sachet, perdu une fois par erreur).
+    const php2 = "define('ROOT', '" + ROOT.replace(/\\/g, '/') + "'); require ROOT . '/_app/bootstrap.php'; $a = ''; $b = ''; foreach (DB::all('SELECT * FROM products WHERE active=1 ORDER BY id') as $p) { $g = array_values(array_filter(jd($p['gallery'])));" +
+      " if ($a === '' && product_stock($p)) $a = $p['slug']; if ($b === '' && !product_stock($p) && product_real($p) !== '' && $g) $b = $p['slug'] . '|' . basename((string) $g[0]); } echo $a . ' ' . $b;";
+    let pick = ''; try { pick = require('child_process').execFileSync('php', ['-r', php2], { encoding: 'utf8' }).trim(); } catch (e) { pick = ''; }
+    const [neuf, ancien] = pick.split(' '); const thumbsOf = b => ((b.match(/<div class="thumbs"[\s\S]*?<\/div>/) || [''])[0].match(/data-img="[^"]+"/g) || []).map(x => x.slice(10, -1).replace(/\?.*$/, ''));
+    const tn = neuf ? thumbsOf((await new Client().r('GET', '/p/' + neuf)).body) : []; const neufOk = !!neuf && tn.length >= 3 && tn.every(u => new RegExp('/produits/(reel-' + neuf + '(-\\d+)?|[a-z0-9-]+-[0-9a-f]{6})\\.webp$').test(u));
+    const ancienOk = !ancien || thumbsOf((await new Client().r('GET', '/p/' + ancien.split('|')[0])).body).some(u => u.endsWith('/produits/' + ancien.split('|')[1] + '.webp'));
+    const backOk = neufOk && ancienOk;
     const home = (await new Client().r('GET', '/?apercu=0')).body; const find = home.slice(home.indexOf('class="px-find"'), home.indexOf('</ul>', home.indexOf('class="px-find"')));
     const cartes = (find.match(/<a href="\/c\/cartes">[\s\S]*?<\/a>/) || [''])[0]; const noCal = cartes !== '' && !/calendrier/.test(cartes);
     fh('setfeatures', '{}');
-    return { pass: scripts && bad === '' && backOk && noCal, note: `scripts=${scripts} incohérences=${bad || 'aucune'} dos=${backOk} cartes-sans-calendrier=${noCal}` };
+    return { pass: scripts && bad === '' && backOk && noCal, note: `scripts=${scripts} incohérences=${bad || 'aucune'} galerie(nouvelles photos=${neuf}:${neufOk} anciennes=${ancien || 'aucune'}:${ancienOk}) cartes-sans-calendrier=${noCal}` };
+  });
+  await t('D-15', 'fiche interactive : photo qui s\'ouvre en grand avec zoom (doigts, molette, clavier), « Voir mon logo sur cet article » seulement là où une zone de logo existe, données de zones cohérentes avec les fichiers, et l\'essai ne transmet rien (aucun appel réseau dans le script)', async () => {
+    fh('setfeatures', '{"catalog.gallery":true}');
+    const php = "define('ROOT', '" + ROOT.replace(/\\/g, '/') + "'); require ROOT . '/_app/bootstrap.php'; $a = ''; $b = ''; foreach (DB::all('SELECT * FROM products WHERE active=1 ORDER BY id') as $p) { $r = product_real($p); $z = $r !== '' && isset(logo_zones()[$r]);" +
+      " if ($a === '' && $z) $a = $p['slug']; if ($b === '' && !$z && !array_intersect_key(logo_zones(), array_flip(array_merge([$r], product_real_more($p))))) $b = $p['slug']; } echo $a . ' ' . $b;";
+    let pick = ''; try { pick = require('child_process').execFileSync('php', ['-r', php], { encoding: 'utf8' }).trim(); } catch (e) { pick = ''; }
+    const [avec, sans] = pick.split(' '); const A = avec ? (await new Client().r('GET', '/p/' + avec)).body : '', B = sans ? (await new Client().r('GET', '/p/' + sans)).body : '';
+    let zones = null; try { zones = JSON.parse((A.match(/<script type="application\/json" id="pzones">([\s\S]*?)<\/script>/) || [])[1]); } catch (e) { zones = null; }
+    const imgs = (A.match(/data-img="[^"]+"/g) || []).map(x => x.slice(10, -1).replace(/&amp;/g, '&')); const file = u => path.join(ROOT, u.replace(/\?.*$/, '').replace(/^\//, ''));
+    const zOk = !!zones && Object.keys(zones).length > 0 && Object.entries(zones).every(([src, v]) => imgs.includes(src) && fs.existsSync(file(src)) && fs.existsSync(file(v.nu)) && /\/produits\/nu\//.test(v.nu) && Array.isArray(v.z) && v.z.length > 0 && v.z.every(q => Array.isArray(q.q) && q.q.length === 4 && q.q.every(pt => pt.length === 2 && pt.every(n => n > -40 && n < 140)) && ['mult', 'norm'].includes(q.m)));
+    const bloc = /data-tryon hidden/.test(A) && /id="tryfile"[^>]*accept="image\/png,image\/jpeg,image\/webp,image\/svg\+xml"/.test(A) && /Voir mon logo sur cet article/.test(A) && /Rien n(&#039;|')est envoyé/.test(A) && /bon à tirer/.test(A) && /js\/essai\.js/.test(A);
+    const rien = !!sans && !/data-tryon/.test(B) && !/js\/essai\.js/.test(B) && !/id="pzones"/.test(B) && /data-zoom/.test(B) && /js\/product\.js/.test(B);
+    const es = fs.readFileSync(path.join(ROOT, 'assets/js/essai.js'), 'utf8'), pj = fs.readFileSync(path.join(ROOT, 'assets/js/product.js'), 'utf8'), cf = fs.readFileSync(path.join(ROOT, 'assets/js/configurator.js'), 'utf8');
+    const local = !/fetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\.submit\s*\(|FormData/.test(es) && /sessionStorage/.test(es) && !/localStorage|document\.cookie/.test(es);
+    const vis = /vz-s/.test(pj) && /pointerdown/.test(pj) && /'wheel'/.test(pj) && /ArrowRight/.test(pj) && /sp:photo/.test(pj) && /sp:fichier/.test(cf) && /sp:joindre/.test(cf) && /sp:fichier/.test(es);
+    const all = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/img/produits/zones.json'), 'utf8')), cr = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/img/produits/credits.json'), 'utf8')), dir = path.join(ROOT, 'assets/img/produits');
+    const manque = Object.keys(all).filter(n => !fs.existsSync(path.join(dir, n + '.webp')) || !fs.existsSync(path.join(dir, 'nu', n + '.webp'))).concat(Object.values(cr).flat().filter(x => !fs.existsSync(path.join(dir, x.f + '.webp')) || !/^https:\/\/www\.pexels\.com\/photo\//.test(x.page || '')).map(x => x.f));
+    fh('setfeatures', '{}');
+    return { pass: !!avec && zOk && bloc && rien && local && vis && manque.length === 0, note: `avec zone=${avec} zones=${zOk} bloc=${bloc} sans zone=${sans}:${rien} rien-envoyé=${local} visionneuse=${vis} fichiers manquants=${manque.length ? manque.slice(0, 4).join(',') : 'aucun'}` };
   });
   await t('D-14', 'lot « défi » : page « Tous nos produits de A à Z » (index cliquable, chaque produit actif listé, liens valides), centre d\'aide (recherche, thèmes, guides, contact, données FAQ structurées), guides de catégorie calculés par le vrai moteur de prix, outils de fiche (partager, imprimer, vus récemment), bandeau d\'annonce absent tant qu\'aucun texte n\'est saisi', async () => {
     fh('setfeatures', '{}'); const c = new Client();

@@ -125,10 +125,13 @@ route('GET', '/p/{slug}', function ($a) {
     if (price_on_request($p)) array_shift($ld);   // produit sur devis : pas de fiche « Product » sans prix (Google la signalerait comme incomplète dans la Search Console)
     $faq = product_faq($p, $x); $ld[] = faq_jsonld($faq);   // questions affichées sur la fiche (mêmes textes)
     $gal = array_values(array_filter(array_merge([$p['image']], feature('catalog.gallery') ? jd($p['gallery']) : [])));
-    if (($real = product_real($p)) !== '') $gal = array_values(array_unique(array_merge([$real], feature('catalog.gallery') ? product_real_more($p) : [], $gal)));   // nouvelles photos du propriétaire en premier (la 1re, puis -2, -3…) ; les anciennes photos restent ensuite dans la galerie (demandes du 30 nov. et du 16 déc. 2026)
+    if (product_stock($p)) $gal = array_values(array_filter($gal, fn($n) => (bool) preg_match('/-[0-9a-f]{6}$/', basename((string) $n))));   // 25 déc. 2026 : l'article a un jeu de vraies photos → ses anciennes images de studio (fond beige) ne sont plus montrées ; une photo ajoutée dans l'administration (nom terminé par 6 caractères) reste
+    $stock = product_stock($p);
+    if (($real = product_real($p)) !== '') $gal = array_values(array_unique($stock ? array_merge($gal, [$real], feature('catalog.gallery') ? product_real_more($p) : []) : array_merge([$real], feature('catalog.gallery') ? product_real_more($p) : [], $gal)));   // nouvelles photos du propriétaire en premier (la 1re, puis -2, -3…) ; les anciennes photos restent ensuite dans la galerie (demandes du 30 nov. et du 16 déc. 2026)
     if (!$gal && !isset(PRODUCT_VISUALS[$p['slug']]) && ($r3d = product_render($p)) !== '') $gal = [$r3d];   // produit sans photo : visuel 3D de présentation
     $seen = recent_products((int) $p['id']); recent_seen((int) $p['id']);
-    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq'), ['title' => $p['seo_title'] ?: product_title($p), 'desc' => product_meta_desc($p), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'wa_msg' => 'Bonjour Symo Print, j\'ai une question sur : ' . $p['name'] . ' (' . abs_url('/p/' . $p['slug']) . ').', 'mobbar' => feature('customization') && !price_on_request($p), 'scripts' => feature('customization') ? ['js/product.js', 'js/configurator.js'] : ['js/product.js'], 'body' => feature('customization') ? 'has-mob' : '', ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
+    $tryon = product_tryon($gal);   // essai « Voir mon logo sur cet article » (photos qui ont une zone de logo)
+    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq', 'tryon', 'stock'), ['title' => $p['seo_title'] ?: product_title($p), 'desc' => product_meta_desc($p), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'wa_msg' => 'Bonjour Symo Print, j\'ai une question sur : ' . $p['name'] . ' (' . abs_url('/p/' . $p['slug']) . ').', 'mobbar' => feature('customization') && !price_on_request($p), 'scripts' => array_merge(['js/product.js'], $tryon ? ['js/essai.js'] : [], feature('customization') ? ['js/configurator.js'] : []), 'body' => feature('customization') ? 'has-mob' : '', ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
 });
 
 // ---------------- API : prix (calcul serveur), fichiers, favoris
@@ -185,7 +188,10 @@ foreach (['a-propos', 'nos-services', 'guide-fichiers', 'guide-papiers', 'cgv', 
     });
 }
 route('GET', '/credits-photos', function () {
-    page('shop/credits', ['credits' => photo_meta()], ['title' => 'Crédits photos', 'desc' => "Crédits et licences des photographies d'illustration utilisées sur le site.", 'body' => 'credits', 'jsonld' => [breadcrumb_jsonld([['Crédits photos', '']])]]);
+    $stock = [];   // photos d'illustration des articles (assets/img/produits/credits.json), dans l'ordre alphabétique des articles actifs
+    foreach (stock_photos() as $slug => $set) if ($set && ($pr = DB::row('SELECT slug,name FROM products WHERE slug=? AND active=1', [$slug]))) $stock[] = ['slug' => $pr['slug'], 'name' => $pr['name'], 'photos' => array_values(array_filter((array) $set, fn($x) => !empty($x['page'])))];
+    usort($stock, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+    page('shop/credits', ['credits' => photo_meta(), 'stock' => $stock], ['title' => 'Crédits photos', 'desc' => "Crédits et licences des photographies d'illustration utilisées sur le site.", 'body' => 'credits', 'jsonld' => [breadcrumb_jsonld([['Crédits photos', '']])]]);
 });
 
 route('GET', '/faq', function () {

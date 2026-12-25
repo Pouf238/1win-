@@ -52,10 +52,11 @@
   function addRow(f) {
     var li = document.createElement('li'); li.innerHTML = '<span class="n"></span><span class="bar-p"><i></i></span><button class="x" type="button" aria-label="Retirer">✕</button>'; li.querySelector('.n').textContent = f.name + ' (' + (f.size / 1048576 < 1 ? Math.max(1, Math.round(f.size / 1024)) + ' Ko' : (f.size / 1048576).toFixed(1).replace('.', ',') + ' Mo') + ')'; list.appendChild(li); return li;
   }
-  function upload(f) {
+  function upload(f, from) {
     var ext = (f.name.split('.').pop() || '').toLowerCase();
     if (C.files.indexOf(ext) < 0) { alert('Format non accepté : .' + ext + '\nFormats acceptés : ' + C.files.join(', ').toUpperCase()); return; }
     if (f.size > C.maxmb * 1048576) { alert('Fichier trop volumineux (maximum ' + C.maxmb + ' Mo).'); return; }
+    document.dispatchEvent(new CustomEvent('sp:fichier', { detail: { file: f, from: from || '' } }));   // si c'est une image, la fiche montre tout de suite le rendu sur l'article (assets/js/essai.js)
     var li = addRow(f), bar = li.querySelector('i'), fd = new FormData(); fd.append('file', f);
     var x = new XMLHttpRequest(); x.open('POST', '/api/upload'); x.setRequestHeader('X-CSRF-Token', SP.csrf); x.setRequestHeader('Accept', 'application/json'); x.setRequestHeader('X-Requested-With', 'fetch');
     x.upload.onprogress = function (ev) { if (ev.lengthComputable) bar.style.width = Math.round(ev.loaded / ev.total * 100) + '%'; };
@@ -65,10 +66,11 @@
     x.onerror = function () { li.remove(); alert('Connexion impossible.'); }; x.send(fd);
   }
   if (drop) {
-    inp.addEventListener('change', function () { [].forEach.call(inp.files, upload); inp.value = ''; });
+    inp.addEventListener('change', function () { [].forEach.call(inp.files, function (f) { upload(f); }); inp.value = ''; });
+    document.addEventListener('sp:joindre', function (e) { if (e.detail && e.detail.file) { upload(e.detail.file, 'essai'); } });   // logo essayé sur la photo, joint à la demande
     ['dragover', 'dragenter'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
     ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
-    drop.addEventListener('drop', function (e) { [].forEach.call(e.dataTransfer.files, upload); });
+    drop.addEventListener('drop', function (e) { [].forEach.call(e.dataTransfer.files, function (f) { upload(f); }); });
     drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
     list.addEventListener('click', function (e) { var b = e.target.closest('.x'); if (!b) return; var li = b.closest('li'), id = +li.getAttribute('data-id'); if (id) { files = files.filter(function (x) { return x !== id; }); SP.api('/api/upload/supprimer', { id: id }); } li.remove(); });
   }

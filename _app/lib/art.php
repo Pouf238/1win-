@@ -64,7 +64,31 @@ function product_real_more(array $p): array {
     $out = []; for ($i = 2; $i <= 12; $i++) if (is_file(ROOT . '/assets/img/produits/' . $r . '-' . $i . '.webp')) $out[] = $r . '-' . $i;
     return $out;
 }
+/** Vraies photos d'illustration choisies le 25 déc. 2026 (banque d'images libre de droits) : assets/img/produits/credits.json, écrit par l'outil qui prépare les photos.
+ *  [produit => [['f' => nom du fichier, 'source' => 'Pexels', 'page' => adresse de la photo, 'logo' => logo Symo Print posé dessus ?], …]] */
+function stock_photos(): array { static $m = null; if ($m === null) { $f = ROOT . '/assets/img/produits/credits.json'; $m = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; } return $m; }
+/** Vrai si la photo principale de l'article fait partie d'un de ces jeux (les anciennes images de studio ne sont alors plus montrées dans sa galerie). */
+function product_stock(array $p): bool {
+    $r = product_real($p); if ($r === '') return false;
+    foreach (stock_photos() as $set) if (in_array($r, array_column((array) $set, 'f'), true)) return true;
+    return false;
+}
+/** Place du logo sur les photos (assets/img/produits/zones.json) : [photo => [zone, …]], une zone = 4 coins en % (« q »), mode d'encrage (« m »), surface foncée (« b »)… */
+function logo_zones(): array { static $m = null; if ($m === null) { $f = ROOT . '/assets/img/produits/zones.json'; $m = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : []; } return $m; }
+/** Essai « Voir mon logo sur cet article » : pour chaque photo de la galerie qui a une zone de logo ET sa copie sans logo (nu/), l'adresse de cette copie et les zones.
+ *  Clé = adresse de la photo telle qu'elle est écrite dans la fiche (asset()). [] : pas d'essai proposé sur cette fiche. */
+function product_tryon(array $gal): array {
+    $out = []; $z = logo_zones();
+    foreach ($gal as $g) { $n = basename((string) $g); if (isset($z[$n]) && is_file(ROOT . "/assets/img/produits/nu/$n.webp")) $out[asset("img/produits/$n.webp")] = ['nu' => asset("img/produits/nu/$n.webp"), 'z' => $z[$n]]; }
+    return $out;
+}
+/** Photo ajoutée par le propriétaire dans l'administration (le nom se termine par 6 caractères hexadécimaux), si le fichier existe. */
+function admin_photo(array $p): string {
+    $n = basename(preg_replace('/\.webp$/', '', (string) ($p['image'] ?? '')));
+    return preg_match('/-[0-9a-f]{6}$/', $n) && is_file(ROOT . "/assets/img/produits/$n.webp") ? $n : '';
+}
 function product_photo(array $p): string {
+    if (product_stock($p) && ($a = admin_photo($p)) !== '') return $a;   // 25 déc. 2026 : la photo du propriétaire passe devant une photo d'illustration prise sur Internet
     if (($r = product_real($p)) !== '') return $r;   // 30 nov. 2026 : les nouvelles photos du propriétaire remplacent les anciennes
     foreach (array_merge([(string) ($p['image'] ?? '')], array_map('strval', (array) (json_decode((string) ($p['gallery'] ?? ''), true) ?: []))) as $n) {
         $n = basename(preg_replace('/\.webp$/', '', $n));

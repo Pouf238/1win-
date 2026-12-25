@@ -1,5 +1,6 @@
 <?php
-/** @var array $p $x $cfg $q $cat $related $crumbs $gal */
+/** @var array $p $x $cfg $q $cat $related $crumbs $gal $tryon
+ *  @var bool $stock  les photos de l'article sont des photos d'illustration (banque d'images libre) : une mention l'indique sous la galerie */
 $isArea = $p['pricing_model'] === 'area'; $qc = $x['qty']; $pr = $x['pricing']; $fav = in_array((int) $p['id'], user_favs(), true);
 $cz = feature('customization') && !price_on_request($p);   // sans prix fixé : pas de configurateur, demande de devis
 $presets = Pricing::presets($p, $cfg);
@@ -28,6 +29,25 @@ $jsCfg = ['id' => (int) $p['id'], 'area' => $isArea, 'min' => (int) $qc['min'], 
   <div class="gallery mb" data-gallery>
     <div class="main" id="gmain"><?php if ($first): ?><button class="gz" type="button" data-zoom aria-label="Agrandir l'image"><img class="<?= $first['mock'] ? 'mock' : '' ?>" src="<?= e($first['src']) ?>"<?php if (($first['srcset'] ?? '') !== ''): ?> srcset="<?= e($first['srcset']) ?>" sizes="(max-width: 1100px) 94vw, 800px"<?php endif; ?> alt="<?= e($first['title']) ?>" width="<?= $first['mock'] ? 480 : 900 ?>" height="<?= $first['mock'] ? 360 : 900 ?>" id="gimg" fetchpriority="high" decoding="async"></button><span class="gzi" aria-hidden="true"><?= ic('search') ?></span><?php else: ?><?= product_img($p) ?><?php endif; ?></div>
     <?php if (count($items) > 1): ?><div class="thumbs" role="group" aria-label="Images du produit"><?php foreach ($items as $i => $it): $on = $first && $it['src'] === $first['src']; ?><button type="button" class="<?= $on ? 'on' : '' ?>" data-img="<?= e($it['src']) ?>" data-srcset="<?= e($it['srcset'] ?? '') ?>" data-title="<?= e($it['title']) ?>" data-key="<?= e($it['key']) ?>" data-mock="<?= $it['mock'] ? 1 : 0 ?>" aria-label="<?= e($it['title']) ?>" aria-pressed="<?= $on ? 'true' : 'false' ?>"><img src="<?= e($it['thumb'] ?? $it['src']) ?>" alt="" loading="lazy" width="72" height="54"></button><?php endforeach; ?></div><?php endif; ?>
+    <?php if (!empty($stock)): ?><p class="ph-note">Photos d'illustration : la couleur, la matière et le modèle exacts sont confirmés sur votre devis. <a href="/credits-photos#produits">Crédits photos</a></p><?php endif; ?>
+    <?php if (!empty($tryon)): /* essai du logo du client sur la photo : tout se fait dans son navigateur (assets/js/essai.js), aucun fichier n'est envoyé */ ?>
+    <script type="application/json" id="pzones"><?= jsafe($tryon) ?></script>
+    <div class="tryon noprint" data-tryon hidden>
+      <input class="try-f" type="file" id="tryfile" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choisir l'image de mon logo">
+      <div class="try-a">
+        <label class="btn btn-a try-go" for="tryfile"><?= ic('upload') ?> Voir mon logo sur cet article</label>
+        <p class="try-h">Choisissez l'image de votre logo : elle se pose sur la photo, tout de suite. Rien n'est envoyé.</p>
+      </div>
+      <div class="try-b" hidden>
+        <p class="try-ok" aria-live="polite"></p>
+        <div class="try-r"><label for="trysize">Taille du logo</label><input type="range" id="trysize" min="35" max="240" value="100" step="1"></div>
+        <div class="try-c"><button type="button" class="try-chip" data-try="white" aria-pressed="false">Logo en blanc</button><button type="button" class="try-chip" data-try="bg" aria-pressed="true">Sans le fond</button><button type="button" class="try-chip" data-try="reset">Recentrer</button></div>
+        <div class="try-x"><label class="btn btn-o btn-sm" for="tryfile">Changer de logo</label><button type="button" class="btn btn-o btn-sm" data-try="off">Retirer</button><?php if ($cz && feature('files')): ?><button type="button" class="btn btn-p btn-sm" data-try="join" hidden>Joindre ce logo à ma demande</button><?php endif; ?></div>
+        <p class="try-n">Aperçu indicatif, fait sur votre appareil. Avant l'impression, vous validez le rendu exact avec notre équipe (bon à tirer).</p>
+      </div>
+      <p class="try-msg" role="alert" hidden></p>
+    </div>
+    <?php endif; ?>
     <?php if ($vis): ?><script type="application/json" id="pvis"><?= jsafe(['groups' => $vis['groups'], 'map' => $vis['map']]) ?></script><?php endif; ?>
   </div>
 
