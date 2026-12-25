@@ -22,8 +22,8 @@ verify_jwt = true
 verify_jwt = true
 [functions.fraud-check]
 verify_jwt = true
-# Vente au guichet et reprise de contrats : réservée à l'équipe active du
-# cabinet (rôle, activation et portée relus en base dans la fonction).
+# Vente au guichet et reprise de contrats : réservée à l'équipe active de
+# l'agence (rôle, activation et portée relus en base dans la fonction).
 [functions.guichet-vente]
 verify_jwt = true
 

@@ -15,7 +15,7 @@
 --   8) Coordonnées publiques de l'agence
 --   9) Privilèges
 --
---  Les e-mails partent des Edge Functions (envoi-email, expiry-reminders) :
+--  Les e-mails partent des Edge Functions (send-email, expiry-reminders) :
 --  l'adresse du destinataire est toujours relue ici, jamais reçue du navigateur.
 --
 --  Migration rejouable : chaque instruction peut être exécutée plusieurs fois.
