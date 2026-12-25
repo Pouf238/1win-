@@ -580,11 +580,18 @@
     caps: function () { return { demo: GDB.mode === "demo", createStaff: GDB.mode === "demo", reset: GDB.mode === "demo" }; },
 
     /* -------------------------------------------------------------- Démarrage */
+    // En production (clés renseignées), l'application ne bascule JAMAIS sur les données de
+    // démonstration : si le serveur ne répond pas, elle l'indique et s'arrête là.
     init: function () {
-      var sb = global.SB && global.SB.enabled && GDB.engines.sb;
-      GDB.mode = sb ? "sb" : "demo";
-      GDB.engine = sb ? GDB.engines.sb : Demo;
-      return GDB.engine.load().then(function () {
+      var SB = global.SB, configured = !!(SB && (SB.configured || SB.enabled));
+      return Promise.resolve(configured && SB.ready ? SB.ready : false).then(function (ok) {
+        if (configured) {
+          if (!ok) throw fail("Connexion au serveur impossible. Vérifiez votre accès à Internet, puis réessayez.");
+          if (!GDB.engines.sb) throw fail("L'espace de gestion n'est pas encore relié à la base de production. Contactez l'administrateur du site.");
+          GDB.mode = "sb"; GDB.engine = GDB.engines.sb;
+        } else { GDB.mode = "demo"; GDB.engine = Demo; }
+        return GDB.engine.load();
+      }).then(function () {
         GDB.ready = true;
         return GDB.engine.restore ? GDB.engine.restore() : GDB._restore();
       });

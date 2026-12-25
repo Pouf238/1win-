@@ -99,9 +99,9 @@
     var html = '<div class="g-grid c2">';
     html += '<div class="g-card"><div class="g-card-h"><h3>Rappels d\'échéance</h3>' + G.pill(em.auto && em.events.echeance ? "Activés" : "Désactivés", em.auto && em.events.echeance ? "success" : "danger") + '</div><div class="g-card-b">' +
       '<p class="g-small g-soft">Chaque client qui a une adresse e-mail est prévenu automatiquement, sans intervention de l\'équipe.</p>' +
-      '<div class="g-sched"><div><span class="k">Avant l\'échéance</span><div class="g-chips">' + em.beforeDays.map(function (d) { return '<span class="g-step">J-' + d + "</span>"; }).join("") + "</div></div>" +
-      '<div><span class="k">Le jour même</span><div class="g-chips"><span class="g-step is-today">Jour J</span></div></div>' +
-      '<div><span class="k">Après l\'expiration</span><div class="g-chips">' + (em.afterDays.length ? em.afterDays.map(function (d) { return '<span class="g-step is-late">J+' + d + "</span>"; }).join("") : '<span class="g-small muted">Aucune relance</span>') + "</div></div></div>" +
+      '<div class="g-sched"><div><span class="k">Avant l\'échéance</span><div class="g-chips">' + em.beforeDays.map(function (d) { return '<span class="g-jx">J-' + d + "</span>"; }).join("") + "</div></div>" +
+      '<div><span class="k">Le jour même</span><div class="g-chips"><span class="g-jx is-today">Jour J</span></div></div>' +
+      '<div><span class="k">Après l\'expiration</span><div class="g-chips">' + (em.afterDays.length ? em.afterDays.map(function (d) { return '<span class="g-jx is-late">J+' + d + "</span>"; }).join("") : '<span class="g-small muted">Aucune relance</span>') + "</div></div></div>" +
       '<p class="g-tiny muted" style="margin-top:12px">Un contrat court n\'est pas relancé dès sa souscription : pour un contrat d\'un mois, les rappels commencent à J-7. Les envois s\'arrêtent dès que le contrat est renouvelé.</p>' +
       (admin ? '<div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn btn-soft btn-sm" data-act="schedule">' + icon("edit", 16) + "Modifier le calendrier</button>" +
         '<button type="button" class="btn btn-ghost btn-sm" data-act="toggle-auto">' + (em.auto ? "Suspendre tous les envois automatiques" : "Réactiver les envois automatiques") + "</button></div>" : "") + "</div></div>";
@@ -131,7 +131,7 @@
     html += '<div class="g-card" style="margin-top:16px"><div class="g-card-h"><h3>Prochains rappels (14 jours)</h3><span class="g-small g-soft">' + up.length + '</span></div><div class="g-card-b flush">' +
       (up.length ? '<div class="g-list">' + up.slice(0, 12).map(function (u) {
         return '<a class="g-row" href="' + G.href("clients", [u.client.id]) + '"><span class="g-day"><b>' + esc(String(u.at.getDate())) + "</b>" + esc(u.at.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")) + '</span><span class="t"><span class="n">' + esc(u.client.name) + '</span><span class="d">' + esc(GSel.vehicleLabel(u.vehicle)) + (u.vehicle.plate ? " · " + esc(u.vehicle.plate) : "") + " · échéance le " + esc(CI.fdate(u.contract.endDate)) + "</span></span>" +
-          '<span class="g-step' + (u.step < 0 ? " is-late" : u.step === 0 ? " is-today" : "") + '">' + stepLabel(u.step) + "</span></a>";
+          '<span class="g-jx' + (u.step < 0 ? " is-late" : u.step === 0 ? " is-today" : "") + '">' + stepLabel(u.step) + "</span></a>";
       }).join("") + "</div>" + (up.length > 12 ? '<div class="g-more g-tiny muted">et ' + (up.length - 12) + " autres dans les 14 jours</div>" : "") : G.empty("calendar", "Aucun rappel prévu", "Aucune échéance ne franchit un seuil de rappel dans les 14 prochains jours.")) + "</div></div>";
     return html;
   }

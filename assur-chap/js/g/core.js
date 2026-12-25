@@ -252,7 +252,12 @@
     var q = Object.keys(query || {}).filter(function (k) { return query[k] != null && query[k] !== ""; }).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(query[k]); });
     return h + (q.length ? "?" + q.join("&") : "");
   }
-  function go(hash) { if (global.location.hash === hash) render(); else global.location.hash = hash; }
+  // go("#clients/c1") ou go("clients", ["c1"], { t: "x" }) : les deux formes sont acceptées
+  function go(hash, args, query) {
+    hash = String(hash == null ? "" : hash);
+    if (args || query || hash.charAt(0) !== "#") hash = href(hash.replace(/^#/, ""), args, query);
+    if (global.location.hash === hash) render(); else global.location.hash = hash;
+  }
   function can(perm) { return GConf.can(GDB.me, perm); }
 
   function badges() {

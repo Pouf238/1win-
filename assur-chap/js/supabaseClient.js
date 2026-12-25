@@ -1,6 +1,7 @@
 /* ==========================================================================
    Amas Assurances — Initialisation du client Supabase (chargé via CDN ESM).
-   Expose window.SB = { enabled, ready (Promise), client, fnUrl, appUrl }.
+   Expose window.SB = { configured, enabled, ready (Promise), client, fnUrl, appUrl }.
+   configured : des clés sont renseignées (production). enabled : le client est utilisable.
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -8,6 +9,7 @@
   var enabled = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 
   var SB = {
+    configured: enabled,
     enabled: enabled,
     client: null,
     fnUrl: cfg.FUNCTIONS_URL || (cfg.SUPABASE_URL ? cfg.SUPABASE_URL.replace(/\/$/, "") + "/functions/v1" : ""),
