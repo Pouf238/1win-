@@ -26,7 +26,7 @@
         return true;
       })
       .catch(function (e) {
-        console.warn("[Amas Assurances] Échec de chargement de Supabase, bascule en mode démo.", e);
+        console.warn("[Amas Assurances] Connexion au serveur impossible.", e);
         SB.enabled = false;
         return false;
       });

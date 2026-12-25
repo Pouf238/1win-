@@ -15,9 +15,9 @@
   if (preNum) form.num.value = preNum;
   if (preTok) form.token.value = preTok;
 
-  // Supabase configuré mais injoignable : DB.bootstrap() bascule sur les données locales
-  var ready = (window.SB && SB.enabled ? SB.ready : Promise.resolve(false)).then(function (ok) {
-    if (DB.mode === "supabase" && !ok) return DB.bootstrap();
+  // Site en production mais serveur injoignable : on le dit (jamais de réponse tirée de données locales)
+  var ready = (window.SB && SB.configured ? SB.ready : Promise.resolve(true)).then(function (ok) {
+    if (window.SB && SB.configured && !ok) { var e = new Error("Service injoignable"); e.offline = true; throw e; }
   });
 
   form.addEventListener("submit", function (e) {
@@ -43,12 +43,29 @@
       result.innerHTML = '<div class="card">' + I("warning", 18) + " " + UI.escapeHtml(msg) + "</div>";
     });
   }
+  // État du contrat à la date du jour (le serveur donne « valid » ; le reste se déduit des dates et du statut)
+  function stateOf(r) {
+    if (r.state) return r.state;
+    if (r.valid) return "valid";
+    if (/cancel|annul|r[ée]sili/i.test(String(r.status || ""))) return "cancelled";
+    var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (r.start_date && new Date(r.start_date) > now) return "upcoming";
+    if (r.end_date && new Date(r.end_date) < today) return "expired";
+    return "invalid";
+  }
+  var STATES = {
+    valid: ["Contrat valide", "Ce véhicule est assuré à la date d'aujourd'hui.", "success", "checkCircle"],
+    upcoming: ["Contrat pas encore en vigueur", "La garantie de ce contrat ne commence qu'à la date de prise d'effet indiquée ci-dessous.", "warning", "clock"],
+    expired: ["Contrat expiré", "La période de garantie de ce contrat est terminée.", "warning", "clock"],
+    cancelled: ["Contrat annulé", "Ce contrat a été annulé : son attestation n'est plus valable.", "danger", "x"],
+    invalid: ["Contrat non valide", "Ce contrat n'est pas en vigueur à la date d'aujourd'hui.", "warning", "clock"]
+  };
   function found(r) {
-    var valid = !!r.valid;
-    var color = valid ? "var(--success)" : "var(--warning)", bg = valid ? "var(--success-bg)" : "var(--warning-bg)";
+    var s = STATES[stateOf(r)] || STATES.invalid;
+    var color = "var(--" + s[2] + ")", bg = "var(--" + s[2] + "-bg)";
     return '<div class="card card-pad-lg" style="border-color:' + color + '">' +
-      '<div class="row" style="gap:13px;margin-bottom:16px"><span class="icon-tile lg" style="background:' + bg + ';color:' + color + '">' + I(valid ? "checkCircle" : "clock", 26) + '</span>' +
-      '<div><h2 style="font-size:1.3rem">' + (valid ? "Contrat valide" : "Contrat non valide (expiré ou résilié)") + '</h2><div class="muted">N° ' + esc(r.contract_number) + '</div></div></div>' +
+      '<div class="row" style="gap:13px;margin-bottom:16px"><span class="icon-tile lg" style="background:' + bg + ';color:' + color + '">' + I(s[3], 26) + '</span>' +
+      '<div><h2 style="font-size:1.3rem">' + s[0] + '</h2><div class="muted">N° ' + esc(r.contract_number) + ' · ' + s[1] + '</div></div></div>' +
       '<div class="doc-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px">' +
       row("Assureur", esc(r.insurer || "Amas Assurances")) + row("Garantie", esc(r.coverage_name || "Responsabilité civile")) +
       row("Assuré", esc(r.insured_name || "—")) + row("Véhicule", esc(r.vehicle || "—")) +

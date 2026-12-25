@@ -537,8 +537,11 @@
       render();
     }, function (e) {
       if (global.console) global.console.error(e);
-      root.innerHTML = '<div class="g-boot"><div>' + icon("warning", 38) + '<h2 style="margin:10px 0 6px">Connexion au serveur impossible</h2><p>' + esc(e && e.user ? e.message : "Vérifiez votre accès à Internet, puis réessayez.") +
-        '</p><button type="button" class="btn btn-primary" style="margin-top:16px" id="g-retry">Réessayer</button></div></div>';
+      // Jamais de données d'exemple quand le serveur ne répond pas : on l'annonce, c'est tout
+      var msg = e && e.user ? String(e.message) : "", net = !msg || /^Connexion au serveur impossible/.test(msg);
+      root.innerHTML = '<div class="g-boot"><div class="g-boot-card">' + UI.logo("index.html") + '<span class="g-boot-ic">' + icon("warning", 26) + '</span>' +
+        '<h2>' + (net ? "Connexion au serveur impossible" : "Espace de gestion indisponible") + '</h2><p>' + esc(net ? "Vérifiez votre accès à Internet, puis réessayez." : msg) +
+        '</p><button type="button" class="btn btn-primary" id="g-retry">' + icon("refresh", 17) + ' Réessayer</button></div></div>';
       document.getElementById("g-retry").addEventListener("click", function () { global.location.reload(); });
     });
   }

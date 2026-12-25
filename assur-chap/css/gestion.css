@@ -322,6 +322,12 @@ button.g-row { cursor: pointer; }
 .g-lock-card .err { color: #FFB3B3; font-size: .84rem; min-height: 20px; margin-top: 8px; }
 .g-lock-card .g-link-btn { color: var(--ink-soft); margin-top: 14px; font-size: .86rem; }
 .g-boot { min-height: 100dvh; display: grid; place-items: center; color: var(--text-muted); gap: 12px; text-align: center; padding: 24px; }
+.g-boot-card { max-width: 440px; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 32px 28px; box-shadow: var(--shadow-sm); }
+.g-boot-card .logo, .g-boot-card > a { display: inline-flex; justify-content: center; }
+.g-boot-ic { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 16px; margin: 20px auto 12px; background: var(--warning-bg); color: var(--warning); }
+.g-boot-ic svg { display: block; }
+.g-boot-card h2 { font-size: 1.25rem; color: var(--text); margin-bottom: 6px; }
+.g-boot-card .btn { margin-top: 18px; }
 
 /* ---------------------------------------------------------------- Fenêtres */
 .g-body .modal { max-width: 520px; }

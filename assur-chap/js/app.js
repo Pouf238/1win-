@@ -79,14 +79,24 @@
   function nav(hash) { if (location.hash === hash) render(); else location.hash = hash; }
   window.addEventListener("hashchange", render);
 
+  // Production : serveur injoignable. On l'annonce clairement, sans jamais montrer de données de démonstration.
+  function viewOffline() {
+    root.innerHTML = '<div class="offline-screen"><div class="card card-pad-lg offline-card">' + UI.logo("index.html") +
+      '<span class="icon-tile lg">' + I("warning", 26) + '</span><h1>Service momentanément indisponible</h1>' +
+      '<p class="muted">Impossible de joindre nos serveurs. Vérifiez votre connexion à Internet, puis réessayez. Vos contrats et vos données restent en sécurité.</p>' +
+      '<button type="button" class="btn btn-primary btn-lg" id="retryBtn">' + I("refresh", 18) + ' Réessayer</button></div></div>';
+    document.getElementById("retryBtn").addEventListener("click", function () { location.reload(); });
+  }
+
   function render() {
+    if (DB.offline) return viewOffline();
     var r = parseHash();
     var user = DB.currentUser();
     if (pending2fa && !user) return viewTwoFactor();
-    if (r.route === "demo") return user ? nav("#dashboard") : startDemo();
+    if (r.route === "demo") return user ? nav("#dashboard") : DB.mode === "demo" ? startDemo() : nav("#login");
     if (r.route === "" || r.route === "login") return user ? nav("#dashboard") : viewAuth("login", r);
     if (r.route === "signup") return user ? nav("#dashboard") : viewAuth("signup", r);
-    if (r.route === "agent") return user ? nav("#dashboard") : viewAuth("login", r, true);
+    if (r.route === "agent") { location.replace("gestion.html"); return; }   // l'équipe se connecte dans l'application de gestion
     if (!user) { afterLogin = location.hash; return viewAuth("login", r); }
 
     switch (r.route) {
@@ -102,6 +112,7 @@
       case "assistant": return viewAssistant(user);
       case "referral": return viewReferral(user);
       case "notifications": return viewNotifications();
+      case "help": return viewHelp(user, r.query);
       case "profile": return viewProfile(user);
       default: return viewDashboard(user);
     }
@@ -142,7 +153,7 @@
     { key: "payments", icon: "wallet", label: "Paiements" },
     { key: "assistant", icon: "robot", label: "Assistant IA" }
   ];
-  var MORE = [{ key: "referral", icon: "gift", label: "Parrainage" }, { key: "profile", icon: "settings", label: "Profil" }];
+  var MORE = [{ key: "help", icon: "headset", label: "Aide et demandes" }, { key: "referral", icon: "gift", label: "Parrainage" }, { key: "profile", icon: "settings", label: "Profil" }];
 
   function sideLink(n, active) {
     return '<a class="side-link ' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '">' + I(n.icon, 20) + "<span>" + n.label + "</span>" +
@@ -162,7 +173,7 @@
         '<aside class="sidebar">' + UI.logo("#dashboard") +
           NAVS.map(function (n) { return sideLink(n, active); }).join("") +
           '<div class="side-sep"></div>' + MORE.map(function (n) { return sideLink(n, active); }).join("") +
-          (pro ? '<a class="side-link" href="admin.html">' + I("chart", 20) + "<span>Espace pro</span></a>" : "") +
+          (pro ? '<a class="side-link" href="gestion.html">' + I("briefcase", 20) + "<span>Espace équipe</span></a>" : "") +
           '<div class="side-foot"><div class="side-sep"></div>' +
             '<a class="side-user" href="#profile"><span class="avatar">' + esc(initials(user.name)) + '</span>' +
             '<span class="su-txt"><span class="su-name">' + esc(user.name) + '</span><span class="su-mail">' + esc(user.email) + '</span></span></a>' +
@@ -198,7 +209,7 @@
       title: "Menu",
       body: '<nav class="menu-list">' + NAVS.concat(MORE).concat([{ key: "notifications", icon: "bell", label: "Notifications" }]).map(function (n) {
         return '<a class="side-link ' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '" data-close>' + I(n.icon, 20) + "<span>" + n.label + "</span></a>";
-      }).join("") + (pro ? '<a class="side-link" href="admin.html">' + I("chart", 20) + "<span>Espace pro</span></a>" : "") +
+      }).join("") + (pro ? '<a class="side-link" href="gestion.html">' + I("briefcase", 20) + "<span>Espace équipe</span></a>" : "") +
         '<div class="side-sep"></div><button class="side-link" type="button" data-close data-logout>' + I("logout", 20) + "<span>Déconnexion</span></button></nav>",
       onMount: function (bd) { bd.querySelector("[data-logout]").addEventListener("click", logout); }
     });
@@ -252,7 +263,7 @@
     });
   }
 
-  function viewAuth(mode, r, agent) {
+  function viewAuth(mode, r) {
     var isSignup = mode === "signup";
     var ref = String((r && r.query && r.query.ref) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     authLayout(
@@ -260,7 +271,7 @@
         '<p class="muted">' + (isSignup ? "Quelques informations suffisent pour obtenir votre premier devis." : "Connectez-vous pour gérer vos contrats et vos attestations.") + '</p></div>' +
       '<div class="segment" style="margin-bottom:22px"><button type="button" data-m="login" class="' + (!isSignup ? "is-active" : "") + '">Se connecter</button>' +
       '<button type="button" data-m="signup" class="' + (isSignup ? "is-active" : "") + '">Créer un compte</button></div>' +
-      (isSignup ? signupForm(ref) : loginForm(agent)));
+      (isSignup ? signupForm(ref) : loginForm()));
 
     root.querySelectorAll(".segment [data-m]").forEach(function (b) {
       b.addEventListener("click", function () { nav("#" + b.getAttribute("data-m") + (ref && b.getAttribute("data-m") === "signup" ? "?ref=" + ref : "")); });
@@ -289,7 +300,8 @@
         busy(btn, true, spin("Connexion…"));
         DB.login(f.id.value.trim(), f.password.value).then(function (res) { busy(btn, false); handleLogin(res); }, function (err) { busy(btn, false); fail(err); });
       });
-      document.getElementById("demoBtn").addEventListener("click", startDemo);
+      var demoBtn = document.getElementById("demoBtn");
+      if (demoBtn) demoBtn.addEventListener("click", startDemo);
     }
   }
   function socialButtons() {
@@ -298,14 +310,14 @@
       '<button type="button" class="btn btn-ghost" data-oauth="google">' + googleSvg() + ' Google</button>' +
       '<button type="button" class="btn btn-ghost" data-oauth="apple">' + appleSvg() + ' Apple</button></div>';
   }
-  function loginForm(agent) {
-    var id = agent ? "agent@amas-assurances.com" : "demo@amas-assurances.com", pw = agent ? "agent" : "demo";
-    return (agent ? '<div class="note-card">' + I("users", 18) + '<div><b>Espace agent</b><div class="muted" style="font-size:.86rem">Compte de démonstration agent pré-rempli ci-dessous.</div></div></div>' : "") +
-      '<form id="liForm" class="stack" style="--gap:14px" novalidate>' +
+  function loginForm() {
+    // Le compte d'essai n'est proposé (et pré-rempli) qu'en démonstration, jamais sur le site en production
+    var demo = DB.mode === "demo", id = demo ? "demo@amas-assurances.com" : "", pw = demo ? "demo" : "";
+    return '<form id="liForm" class="stack" style="--gap:14px" novalidate>' +
       field("E-mail ou téléphone", '<input class="input" name="id" autocomplete="username" placeholder="vous@email.com" value="' + id + '" required />') +
       field("Mot de passe", pwField("password", pw, "", "current-password")) +
       '<button type="submit" class="btn btn-primary btn-block btn-lg">Se connecter</button>' +
-      '<button type="button" class="btn btn-soft btn-block" id="demoBtn">' + I("bolt", 18) + ' Essayer la démo (compte pré-rempli)</button>' +
+      (demo ? '<button type="button" class="btn btn-soft btn-block" id="demoBtn">' + I("bolt", 18) + ' Essayer la démo (compte pré-rempli)</button>' : "") +
       socialButtons() +
       '<p class="auth-note">' + I("lock", 14) + '<span>Protégez votre compte avec la double authentification (Profil › Sécurité).</span></p>' +
       '</form>';
@@ -374,8 +386,8 @@
   /* -------------------------------------------------------------- Accueil */
   function viewDashboard(user) {
     var vehicles = DB.vehicles(), contracts = DB.contracts(), claims = DB.claims(), payments = DB.payments();
-    var active = contracts.filter(function (c) { return c.status === "active"; });
-    var expiring = active.filter(function (c) { return UI.daysBetween(new Date(), c.endDate) <= 30; })
+    var active = contracts.filter(function (c) { return cState(c) === "active"; });
+    var expiring = active.filter(function (c) { return UI.daysBetween(new Date(), c.endDate) <= 30 && canRenew(c); })
       .sort(function (a, b) { return new Date(a.endDate) - new Date(b.endDate); });
     var openClaims = claims.filter(function (c) { return !/indemnis|clôtur|rejet/i.test(c.status); });
 
@@ -398,6 +410,7 @@
           quickAction("plus", "Souscrire une assurance", "#quote") +
           quickAction("camera", "Ajouter un véhicule (scan carte grise)", "#vehicle-add") +
           quickAction("warning", "Déclarer un sinistre", "#claim-new") +
+          quickAction("headset", "Signaler un problème ou être rappelé", "#help") +
           quickAction("robot", "Parler à l'assistant IA", "#assistant") +
         '</div>' +
       '</div>';
@@ -464,11 +477,31 @@
       '<span class="icon-tile" style="width:42px;height:42px">' + I(catIcon(v), 20) + '</span>' +
       '<div style="flex:1;min-width:0"><div style="font-weight:700;color:var(--text)">' + esc(c.coverageName) + ' · ' + c.months + ' mois</div>' +
       '<div class="muted ellipsis" style="font-size:.84rem">' + esc((v.brand || "") + " " + (v.model || "")) + ' · ' + esc(v.plate || "") + '</div></div>' +
-      '<div style="text-align:right">' + statusBadge(c) + '<div class="muted" style="font-size:.78rem;margin-top:3px">' + (days > 0 ? days + " j restants" : "expiré") + '</div></div></a>';
+      '<div style="text-align:right">' + statusBadge(c) + '<div class="muted" style="font-size:.78rem;margin-top:3px">' + stateNote(c) + '</div></div></a>';
+  }
+  // État affiché d'un contrat : la garantie court de la date d'effet à l'échéance incluse
+  var CSTATE = { active: ["Actif", "badge-success", "Valide"], upcoming: ["À venir", "badge-brand", "À venir"],
+    expired: ["Expiré", "badge-danger", "Expiré"], cancelled: ["Annulé", "badge-danger", "Annulé"] };
+  function cState(c) {
+    if (c.status === "cancelled") return "cancelled";
+    var now = new Date();
+    if (c.startDate && new Date(c.startDate) > now) return "upcoming";
+    return new Date(c.endDate) < now ? "expired" : "active";
+  }
+  function stateNote(c) {
+    var st = cState(c), days = UI.daysBetween(new Date(), c.endDate);
+    return st === "upcoming" ? "dès le " + fdate(c.startDate) : st === "cancelled" ? "annulé" : st === "expired" ? "expiré" : days > 0 ? days + " j restants" : "dernier jour";
+  }
+  function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+  // Renouvelable : c'est le dernier contrat du véhicule et l'échéance est à 60 jours ou moins (ou dépassée)
+  function canRenew(c) {
+    if (c.status === "cancelled") return false;
+    var info = DB.coverInfo(c.vehicleId);
+    return !info.error && (!info.last || info.last.id === c.id);
   }
   function statusBadge(c) {
-    var on = c.status === "active";
-    return '<span class="badge ' + (on ? "badge-success" : "badge-danger") + '"><span class="dot"></span>' + (on ? "Actif" : "Expiré") + '</span>';
+    var s = CSTATE[cState(c)];
+    return '<span class="badge ' + s[1] + '"><span class="dot"></span>' + s[0] + '</span>';
   }
 
   /* ------------------------------------------------------------ Véhicules */
@@ -977,6 +1010,12 @@
         '<div class="row" style="justify-content:space-between;margin-top:18px;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Autre véhicule</button>' +
         '<a href="#vehicle-add" class="btn btn-primary">' + I("camera", 16) + ' Scanner la carte grise</a></div></div>';
     }
+    var cov = DB.coverInfo(v.id);
+    if (cov.error) {
+      return recap + '<div class="card"><div class="note-card">' + I("shield", 18) + '<div><b>Ce véhicule est déjà assuré.</b><div style="margin-top:4px">' + esc(cov.error) + '</div></div></div>' +
+        '<div class="row" style="justify-content:space-between;margin-top:18px;flex-wrap:wrap;gap:8px"><button type="button" class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Autre véhicule</button>' +
+        (cov.last && cov.last.userId === DB.currentUser().id ? '<a href="#contract/' + encodeURIComponent(cov.last.id) + '" class="btn btn-primary">' + I("file", 16) + ' Voir mon contrat</a>' : "") + '</div></div>';
+    }
     var chips = PRICING.quotes(v).map(function (x) {
       var on = x.months === wiz.months;
       return '<button type="button" class="dur-opt' + (on ? " is-active" : "") + '" data-dur="' + x.months + '" aria-pressed="' + on + '"><b>' + esc(x.durationLabel) + '</b><span>' + nfmt(x.price) + ' F</span></button>';
@@ -988,6 +1027,7 @@
       '<div class="dur-grid" id="durPick">' + chips + '</div>' +
       '<div class="price-hero"><div><div class="ph-k">Prime TTC · ' + esc(q.durationLabel) + '</div><div class="ph-p">' + nfmt(q.price) + ' <span>FCFA</span></div></div>' +
         '<div class="ph-guar">' + q.guarantees.map(function (g) { return '<span>' + I("check", 14) + esc(g) + '</span>'; }).join("") + '</div></div>' +
+      (cov.continues ? '<div class="note-card" style="margin-top:14px">' + I("calendar", 18) + '<div>Ce véhicule est assuré jusqu\'au <b>' + esc(fdate(cov.until)) + '</b>. Le nouveau contrat prendra la suite le <b>' + esc(fdate(cov.start)) + '</b> : aucun jour perdu, aucun jour payé deux fois.</div></div>' : "") +
       '<details class="prime-detail"><summary>Détail de la prime (fiche officielle Amas)</summary>' + breakdownTable(q.rows) + '</details>' +
       '<div class="row" style="justify-content:space-between;margin-top:20px;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-ghost" data-prev="0">' + I("arrowLeft", 16) + ' Retour</button>' +
       '<button type="button" class="btn btn-primary" data-pay-step>Payer ' + fcfa(q.price) + ' ' + I("arrowRight", 16) + '</button></div></div>';
@@ -1011,6 +1051,7 @@
         summaryRow("Véhicule", esc(v.brand + " " + v.model)) + summaryRow("Immatriculation", esc(v.plate)) +
         summaryRow("Catégorie", esc(o.categoryLabel)) + summaryRow("Tranche", esc(o.bandLabel)) +
         summaryRow("Garantie", esc(o.coverageName)) + summaryRow("Durée", esc(o.durationLabel)) +
+        (function () { var cv = DB.coverInfo(v.id); return cv.error ? "" : summaryRow("Prise d'effet", cv.continues ? esc(fdate(cv.start)) : "Dès le paiement"); })() +
         '<div class="side-sep" style="margin:12px 0"></div>' +
         '<div class="row-between"><b>Total à payer</b><b class="brand-blue" style="font-size:1.3rem">' + fcfa(o.price) + '</b></div>' +
         '<div class="muted" style="font-size:.8rem;margin-top:4px">Prime TTC de la fiche Amas : taxes, CEDEAO et FGA compris.</div>' +
@@ -1066,15 +1107,15 @@
   /* ------------------------------------------------------------ Contrats */
   function viewContracts() {
     var contracts = DB.contracts();
-    var active = contracts.filter(function (c) { return c.status === "active"; });
-    var expired = contracts.filter(function (c) { return c.status !== "active"; });
+    var active = contracts.filter(function (c) { var s = cState(c); return s === "active" || s === "upcoming"; });
+    var expired = contracts.filter(function (c) { var s = cState(c); return s === "expired" || s === "cancelled"; });
     var content =
       '<div class="hello"><div><h2>Mes contrats</h2><p class="muted">' + contracts.length + ' contrat(s) au total.</p></div>' +
       '<a href="#quote" class="btn btn-accent">' + I("plus", 18) + ' Nouveau</a></div>' +
       (contracts.length ? (
-        '<h3 class="sub-title">Actifs</h3>' +
+        '<h3 class="sub-title">En cours</h3>' +
         (active.length ? '<div class="stack" style="--gap:12px">' + active.map(contractFull).join("") + '</div>' : '<p class="muted">Aucun contrat actif.</p>') +
-        (expired.length ? '<h3 class="sub-title" style="margin-top:24px">Expirés</h3><div class="stack" style="--gap:12px">' + expired.map(contractFull).join("") + '</div>' : "")
+        (expired.length ? '<h3 class="sub-title" style="margin-top:24px">Terminés</h3><div class="stack" style="--gap:12px">' + expired.map(contractFull).join("") + '</div>' : "")
       ) : emptyState("file", "Aucun contrat", "Souscrivez une assurance pour voir vos contrats ici.", "#quote", "Demander un devis"));
     shell({ title: "Contrats", active: "contracts", content: content });
   }
@@ -1088,7 +1129,7 @@
       statusBadge(c) + '</div>' +
       '<div class="cc-meta"><div class="m"><div class="k">Prime</div><div class="val">' + fcfa(c.price) + '</div></div>' +
       '<div class="m"><div class="k">Échéance</div><div class="val">' + fdate(c.endDate) + '</div></div>' +
-      '<div class="m"><div class="k">Statut</div><div class="val">' + (days > 0 ? days + " j restants" : "Expiré") + '</div></div></div>' +
+      '<div class="m"><div class="k">Statut</div><div class="val">' + esc(cap(stateNote(c))) + '</div></div></div>' +
       '</div></a>';
   }
 
@@ -1099,15 +1140,17 @@
     var days = UI.daysBetween(new Date(), c.endDate);
     var verifyUrl = Docs.verifyUrl(c), verifyPath = "verify.html?n=" + encodeURIComponent(c.number) + "&t=" + encodeURIComponent(c.verifyToken);
     var pays = DB.payments().filter(function (p) { return p.contractId === c.id; });
-    var canRenew = c.status !== "active" || days <= 30;
+    var st = cState(c), renewable = canRenew(c), live = st !== "cancelled";
 
     var content =
       '<a href="#contracts" class="btn btn-ghost btn-sm" style="margin-bottom:16px">' + I("arrowLeft", 16) + ' Retour</a>' +
       (query.new ? '<div class="card banner-ok">' + I("checkCircle", 22) + '<div><b>Paiement confirmé, vous êtes assuré.</b><div style="font-size:.88rem">Téléchargez votre attestation PDF ou envoyez-la sur WhatsApp.</div></div></div>' : "") +
-      (c.status === "active" && days <= 30 && !query.new ? expiringBanner(c) : "") +
+      (st === "active" && renewable && days <= 30 && !query.new ? expiringBanner(c) : "") +
+      (st === "upcoming" ? '<div class="card banner-ok">' + I("calendar", 22) + '<div><b>Ce contrat prendra effet le ' + esc(fdate(c.startDate)) + '.</b><div style="font-size:.88rem">Il prend la suite de votre contrat en cours : vous restez couvert sans interruption.</div></div></div>' : "") +
+      (st === "cancelled" ? '<div class="card banner-warn">' + I("ban", 22) + '<div><b>Ce contrat a été annulé.</b><div style="font-size:.88rem">Son attestation n\'est plus valable. Une question ? <a href="#help?contract=' + encodeURIComponent(c.id) + '">Écrivez-nous</a>.</div></div></div>' : "") +
       '<div class="doc"><div class="doc-head"><div class="row" style="gap:14px;min-width:0"><img class="doc-logo" src="assets/logo-white.png" alt="Amas Assurances" width="1214" height="476" />' +
         '<div style="min-width:0"><div style="font-size:.78rem;opacity:.85">Attestation d\'assurance</div><h3>' + esc(c.coverageName) + '</h3></div></div>' +
-        '<span class="badge" style="background:rgba(255,255,255,.2);color:#fff"><span class="dot"></span>' + (c.status === "active" ? "Valide" : "Expiré") + '</span></div>' +
+        '<span class="badge" style="background:rgba(255,255,255,.2);color:#fff"><span class="dot"></span>' + CSTATE[st][2] + '</span></div>' +
       '<div class="doc-body"><div class="doc-grid">' +
         di("N° de contrat", esc(c.number)) + di("Assureur", esc(c.insurer || "Amas Assurances")) +
         di("Assuré", esc(user.name)) + di("Véhicule", esc((v.brand || "") + " " + (v.model || "") + (v.year ? " (" + v.year + ")" : ""))) +
@@ -1121,10 +1164,11 @@
         '<div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="badge badge-brand mono code-btn" id="copyToken" title="Copier le code">' + esc(c.verifyToken) + ' ' + I("copy", 13) + '</button>' +
         '<a href="' + esc(verifyPath) + '" class="btn btn-ghost btn-sm">' + I("qr", 15) + ' Tester la vérification</a></div></div></div>' +
       '<div class="doc-actions">' +
-        '<button type="button" class="btn btn-primary" id="dlBtn">' + I("download", 18) + ' Télécharger l\'attestation PDF</button>' +
-        '<button type="button" class="btn btn-ghost" id="waBtn">' + I("whatsapp", 18) + ' Envoyer sur WhatsApp</button>' +
-        (canRenew ? '<button type="button" class="btn btn-accent" id="renewBtn">' + I("refresh", 18) + ' Renouveler</button>' : "") +
-        '<a href="#claim-new?contract=' + encodeURIComponent(c.id) + '" class="btn btn-ghost">' + I("warning", 18) + ' Déclarer un sinistre</a>' +
+        (live ? '<button type="button" class="btn btn-primary" id="dlBtn">' + I("download", 18) + ' Télécharger l\'attestation PDF</button>' +
+        '<button type="button" class="btn btn-ghost" id="waBtn">' + I("whatsapp", 18) + ' Envoyer sur WhatsApp</button>' : "") +
+        (renewable ? '<button type="button" class="btn btn-accent" id="renewBtn">' + I("refresh", 18) + ' Renouveler</button>' : "") +
+        (live ? '<a href="#claim-new?contract=' + encodeURIComponent(c.id) + '" class="btn btn-ghost">' + I("warning", 18) + ' Déclarer un sinistre</a>' : "") +
+        '<a href="#help?contract=' + encodeURIComponent(c.id) + '" class="btn btn-ghost">' + I("headset", 18) + ' Un problème ? Écrivez-nous</a>' +
       '</div></div></div>' +
       (c.tariff && c.tariff.rows ? '<div class="card" style="margin-top:18px"><div class="section-title"><h3>Détail de la prime</h3><span class="badge badge-brand">Fiche ' + esc(c.tariff.categoryLabel) + '</span></div>' + breakdownTable(c.tariff.rows) + '</div>' : "") +
       (pays.length ? '<div class="card" style="margin-top:18px"><div class="section-title"><h3>Paiements de ce contrat</h3><a href="#payments" class="btn btn-soft btn-sm">Tous les paiements</a></div>' + pays.map(paymentRow).join("") + '</div>' : "");
@@ -1132,12 +1176,13 @@
     shell({ title: "Contrat " + c.number, active: "contracts", content: content, onMount: function () {
       document.getElementById("qrSlot").appendChild(QR.render(verifyUrl, 150, c.verifyToken));
       document.getElementById("copyToken").addEventListener("click", function (e) { UI.copy(c.verifyToken, e.currentTarget); });
-      document.getElementById("dlBtn").addEventListener("click", function (e) { downloadAttestation(c, v, e.currentTarget); });
-      document.getElementById("waBtn").addEventListener("click", function (e) { shareContract(c, v, e.currentTarget); });
+      var dl = document.getElementById("dlBtn"), wb = document.getElementById("waBtn");
+      if (dl) dl.addEventListener("click", function (e) { downloadAttestation(c, v, e.currentTarget); });
+      if (wb) wb.addEventListener("click", function (e) { shareContract(c, v, e.currentTarget); });
       var rb = document.getElementById("renewBtn");
       if (rb) rb.addEventListener("click", function () { renewModal(c); });
       bindReceipts();
-      if (query.renew && canRenew) renewModal(c);
+      if (query.renew && renewable) renewModal(c);
     }});
   }
   function di(k, v) { return '<div class="di"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
@@ -1180,7 +1225,8 @@
     });
   }
   function renewModal(c) {
-    var chosen = "orange";
+    var chosen = "orange", info = DB.coverInfo(c.vehicleId);
+    if (info.error) return UI.toast(info.error, "info");
     var q = PRICING.quote(DB.vehicle(c.vehicleId), c.months), amount = q.ok ? q.price : c.price;
     UI.modal({
       title: "Renouveler le contrat",
@@ -1188,7 +1234,8 @@
         '<div class="row-between" style="margin:12px 0"><span class="muted">Montant (tarif Amas en vigueur)</span><b class="brand-blue" style="font-size:1.2rem">' + fcfa(amount) + '</b></div>' +
         '<div class="label" style="margin-bottom:8px">Mode de paiement</div><div class="row" style="flex-wrap:wrap;gap:8px">' +
         METHODS.map(function (m) { return '<button type="button" class="chip ' + (m[0] === chosen ? "is-active" : "") + '" data-m="' + m[0] + '">' + m[1] + '</button>'; }).join("") + '</div>' +
-        (c.status === "active" ? '<p class="muted" style="font-size:.85rem;margin-top:12px">La nouvelle période commencera à la fin de la période en cours : vous ne perdez aucun jour.</p>' : ""),
+        (info.continues ? '<p class="muted" style="font-size:.85rem;margin-top:12px">La nouvelle période commencera le ' + esc(fdate(info.start)) + ', à la fin de la période en cours : vous ne perdez aucun jour.</p>'
+          : '<p class="muted" style="font-size:.85rem;margin-top:12px">La garantie reprend dès le paiement confirmé.</p>'),
       foot: '<button type="button" class="btn btn-ghost" data-close style="flex:1">Annuler</button><button type="button" class="btn btn-accent" id="doRenew" style="flex:1">' + I("lock", 16) + ' Payer et renouveler</button>',
       onMount: function (bd, close) {
         bd.querySelectorAll("[data-m]").forEach(function (b) {
@@ -1648,7 +1695,8 @@
         '<div class="card"><h3 style="margin-bottom:12px;font-size:1.05rem">Préférences</h3>' +
           prefRow("Thème sombre", "Plus confortable la nuit", sw("prefTheme", UI.Theme.get() === "dark")) +
           prefRow("Notifications WhatsApp", "Contrat, paiements, rappels d'échéance", sw("prefWhatsapp", prefs.whatsapp !== false)) +
-          prefRow("Notifications par e-mail", "Copie de vos documents", sw("prefEmail", prefs.email !== false)) +
+          prefRow("E-mails sur mes contrats", "Confirmation, rappels d'échéance, suivi de sinistre", sw("prefEmail", prefs.email !== false)) +
+          prefRow("Informations et actualités", "Nouveautés et conseils, quelques messages par an", sw("prefNews", prefs.news !== false)) +
           prefRow("Rappels de renouvellement", "30, 15, 7 et 1 jour avant l'échéance", sw("prefAutoRenew", prefs.autoRenew !== false)) +
         '</div>' +
         '<div class="card"><h3 style="margin-bottom:12px;font-size:1.05rem">Sécurité</h3>' +
@@ -1675,11 +1723,11 @@
         }, function (er) { busy(btn, false); fail(er); });
       });
       document.getElementById("prefTheme").addEventListener("change", function () { UI.Theme.toggle(); render(); });
-      [["prefWhatsapp", "whatsapp", "Notifications WhatsApp"], ["prefEmail", "email", "Notifications e-mail"], ["prefAutoRenew", "autoRenew", "Rappels de renouvellement"]].forEach(function (p) {
+      [["prefWhatsapp", "whatsapp", "Notifications WhatsApp"], ["prefEmail", "email", "E-mails sur mes contrats"], ["prefNews", "news", "Informations et actualités"], ["prefAutoRenew", "autoRenew", "Rappels de renouvellement"]].forEach(function (p) {
         var el = document.getElementById(p[0]);
         el.addEventListener("change", function () {
           var patch = {}; patch[p[1]] = el.checked;
-          DB.updatePrefs(patch).then(function () { UI.toast(p[2] + (el.checked ? " activé" + (p[1] === "autoRenew" ? "s" : "es") : " désactivé" + (p[1] === "autoRenew" ? "s" : "es")), "success"); },
+          DB.updatePrefs(patch).then(function () { UI.toast(p[2] + " : " + (el.checked ? "activé" : "désactivé"), "success"); },
             function (er) { el.checked = !el.checked; fail(er); });
         });
       });
@@ -1694,6 +1742,83 @@
       });
     }});
   }
+  /* ------------------------------------------------------ Aide et demandes */
+  var REQ_STATUS = { nouvelle: ["Envoyée", "badge-warning"], encours: ["En cours", "badge-brand"], traitee: ["Traitée", "badge-success"] };
+  function requestCard(r) {
+    var st = REQ_STATUS[r.status] || REQ_STATUS.nouvelle, c = r.contractId ? DB.contract(r.contractId) : null;
+    return '<article class="req-item"><div class="row-between" style="gap:10px;align-items:flex-start"><div style="min-width:0"><h4>' + esc(r.type) + '</h4>' +
+      '<div class="muted" style="font-size:.82rem">Envoyée le ' + esc(fdate(r.createdAt)) + (c ? " · contrat " + esc(c.number) : "") + '</div></div>' +
+      '<span class="badge ' + st[1] + '"><span class="dot"></span>' + st[0] + '</span></div>' +
+      '<p class="req-msg">' + esc(r.message) + '</p>' +
+      (r.reply ? '<div class="req-reply"><div class="k">' + I("headset", 15) + ' Réponse de notre équipe</div><p>' + esc(r.reply) + '</p></div>'
+        : r.status === "encours" ? '<p class="muted" style="font-size:.84rem;margin-top:8px">' + I("clock", 14) + ' Un conseiller s\'occupe de votre demande.</p>' : "") + '</article>';
+  }
+  function contactRow(icon, label, value, attrs) {
+    return '<button type="button" class="list-row contact-row" ' + attrs + '><span class="icon-tile" style="width:40px;height:40px">' + I(icon, 19) + '</span>' +
+      '<span style="flex:1;min-width:0;text-align:left"><span style="display:block;font-weight:600">' + label + '</span><span class="muted ellipsis" style="display:block;font-size:.84rem">' + esc(value) + '</span></span>' + I("chevron", 16) + '</button>';
+  }
+  function viewHelp(user, query) {
+    var list = DB.requests(), contracts = DB.contracts(), ag = DB.agency(), types = DB.requestTypes();
+    var pre = String((query && query.contract) || ""), preType = String((query && query.type) || "");
+    var open = list.filter(function (r) { return r.status !== "traitee"; }).length;
+    var P = window.CI && window.CI.phone;
+    var waNum = ag.whatsapp || ag.phone, hello = "Bonjour " + ag.name + ", je suis " + user.name + ". ";
+    var waUrl = P && waNum ? P.wa(waNum, hello) : "", telUrl = P && ag.phone ? P.tel(ag.phone) : "";
+    var contact =
+      (telUrl ? contactRow("phone", "Appeler l'agence", P.format(ag.phone), 'data-ext="' + esc(telUrl) + '" data-ext-title="Appeler l\'agence"') : "") +
+      (waUrl ? contactRow("whatsapp", "Écrire sur WhatsApp", P.format(waNum), 'data-ext="' + esc(waUrl) + '" data-ext-title="Écrire sur WhatsApp"') : "") +
+      (ag.email ? contactRow("mail", "Envoyer un e-mail", ag.email, 'data-ext="mailto:' + esc(ag.email) + '" data-ext-title="Envoyer un e-mail"') : "");
+    var content =
+      '<div class="hello"><div><h2>Aide et demandes</h2><p class="muted">Un problème, une question, besoin d\'être rappelé ? Écrivez-nous : un conseiller vous répond.</p></div></div>' +
+      '<div class="grid profile-grid">' +
+        '<div class="card card-pad-lg"><div class="section-title"><h3>Nouvelle demande</h3></div>' +
+          '<form id="reqForm" class="stack" style="--gap:14px" novalidate>' +
+          field("Objet de votre demande", '<select class="select" name="type" required><option value="">Choisir…</option>' + types.map(function (t) {
+            return '<option value="' + esc(t) + '"' + (t === preType ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select>") +
+          (contracts.length ? field("Contrat concerné (facultatif)", '<select class="select" name="contractId"><option value="">Aucun contrat en particulier</option>' + contracts.map(function (c) {
+            var v = DB.vehicle(c.vehicleId);
+            return '<option value="' + esc(c.id) + '"' + (c.id === pre ? " selected" : "") + ">" + esc(c.number + (v ? " · " + v.brand + " " + (v.model || "") + (v.plate ? " · " + v.plate : "") : "")) + "</option>"; }).join("") + "</select>") : "") +
+          field("Votre message", '<textarea class="textarea" name="message" maxlength="1500" placeholder="Expliquez votre demande en quelques phrases." required></textarea>') +
+          field("Numéro pour vous joindre", '<input class="input" name="phone" type="tel" autocomplete="tel" inputmode="tel" value="' + esc(user.phone || "") + '" placeholder="07 00 00 00 00" />') +
+          '<div class="form-error" id="reqErr" role="alert"></div>' +
+          '<button type="submit" class="btn btn-primary btn-lg">' + I("send", 17) + ' Envoyer ma demande</button>' +
+          '<p class="muted" style="font-size:.82rem">Pour un accident ou un vol, utilisez plutôt <a href="#claim-new">la déclaration de sinistre</a> : vous pourrez joindre des photos.</p>' +
+          '</form></div>' +
+        '<div class="stack" style="--gap:18px">' +
+          (contact ? '<div class="card"><h3 style="margin-bottom:6px;font-size:1.05rem">Nous joindre directement</h3>' + contact +
+            (ag.address ? '<p class="muted" style="font-size:.84rem;margin-top:10px">' + I("location", 14) + " " + esc(ag.address) + "</p>" : "") + '</div>' : "") +
+          '<div class="card"><h3 style="margin-bottom:6px;font-size:1.05rem">Le plus demandé</h3>' +
+            quickAction("refresh", "Renouveler mon assurance", "#contracts") +
+            quickAction("download", "Retrouver mon attestation", "#contracts") +
+            quickAction("warning", "Déclarer un sinistre", "#claim-new") +
+            quickAction("settings", "Modifier mon téléphone ou mon e-mail", "#profile") +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card card-pad-lg" style="margin-top:18px"><div class="section-title"><h3>Mes demandes</h3>' + (open ? '<span class="badge badge-brand">' + open + " en cours</span>" : "") + '</div>' +
+        (list.length ? '<div class="req-list">' + list.map(requestCard).join("") + "</div>"
+          : '<div class="empty" style="padding:30px 12px"><span class="icon-tile">' + I("headset", 22) + '</span><p style="font-weight:600;color:var(--text)">Aucune demande pour le moment</p><p style="font-size:.9rem">Vos échanges avec notre équipe apparaîtront ici, avec leurs réponses.</p></div>') +
+      '</div>';
+    shell({ title: "Aide et demandes", active: "help", content: content, onMount: function () {
+      var form = document.getElementById("reqForm"), err = document.getElementById("reqErr");
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var btn = form.querySelector("[type=submit]"), type = form.type.value, msg = form.message.value.trim();
+        err.textContent = "";
+        if (!type) { err.textContent = "Choisissez l'objet de votre demande."; form.type.focus(); return; }
+        if (msg.length < 10) { err.textContent = "Décrivez votre demande en une phrase au moins."; form.message.focus(); return; }
+        busy(btn, true, spin("Envoi…"));
+        DB.addRequest({ type: type, message: msg, contractId: form.contractId ? form.contractId.value : "", phone: form.phone.value.trim() }).then(function () {
+          UI.toast("Demande envoyée. Notre équipe vous répond rapidement.", "success");
+          nav("#help");
+        }, function (er) { busy(btn, false); err.textContent = errMsg(er); });
+      });
+      root.querySelectorAll("[data-ext]").forEach(function (b) {
+        b.addEventListener("click", function () { UI.openExternal(b.getAttribute("data-ext"), { title: b.getAttribute("data-ext-title") }); });
+      });
+    }});
+  }
+
   function sw(id, on) { return '<label class="switch"><input type="checkbox" id="' + id + '" ' + (on ? "checked" : "") + '><span class="track"></span></label>'; }
   function prefRow(label, sub, control) { return '<div class="list-row"><div style="flex:1;min-width:0"><div style="font-weight:500">' + label + '</div><div class="muted" style="font-size:.8rem">' + sub + '</div></div>' + control + '</div>'; }
 

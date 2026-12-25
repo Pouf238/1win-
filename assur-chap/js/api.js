@@ -53,6 +53,14 @@
       updates: r.updates || [], createdAt: r.created_at };
   }
   function nPayment(r) { return { id: r.id, contractId: r.contract_id, method: r.method || r.provider, amount: Number(r.amount), status: r.status === "success" || r.status === "paid" ? "réussi" : r.status, createdAt: r.paid_at || r.created_at }; }
+  function nRequest(r) {
+    return { id: r.id, userId: r.user_id, clientId: r.client_id || null, type: r.type, message: r.message, contractId: r.contract_id || null,
+      phone: r.phone || "", status: r.status || "nouvelle", reply: r.reply || "", handledAt: r.handled_at || null, createdAt: r.created_at };
+  }
+  function nAgency(a) {
+    a = a && typeof a === "object" && !Array.isArray(a) ? a : {};
+    return { name: a.name || "Amas Assurances", phone: a.phone || "", whatsapp: a.whatsapp || "", email: a.email || "", address: a.address || "" };
+  }
   function nNotif(r) { return { id: r.id, userId: r.user_id, title: r.title, body: r.body, icon: r.icon, link: (r.data && r.data.link) || "", read: r.read, createdAt: r.created_at }; }
   function claimStatusLabel(s) {
     return ({ received: "Déclaration reçue", reviewing: "En cours d'expertise", expert_assigned: "Expert mandaté",
@@ -62,12 +70,17 @@
   // Vérification publique d'un contrat (mode démo)
   function demoVerify(num, token) {
     var c = demo.contractByNumber(num);
-    if (!c || c.verifyToken !== String(token || "").trim().toUpperCase()) return null;
+    if (!c || !c.verifyToken || c.verifyToken !== String(token || "").trim().toUpperCase()) return null;
+    // Contrat souscrit ailleurs et seulement suivi par l'agence : aucune attestation n'est émise ici
+    if (c.channel === "reprise") return null;
     var v = demo.vehicle(c.vehicleId) || {};
     var u = demo.userById(c.userId) || {};
-    return { valid: new Date(c.endDate) >= new Date() && c.status === "active",
+    var cl = (demo.db.clients || []).filter(function (x) { return x.id === c.clientId; })[0] || {};
+    var now = new Date();
+    var state = c.status === "cancelled" ? "cancelled" : new Date(c.startDate) > now ? "upcoming" : new Date(c.endDate) < now ? "expired" : "valid";
+    return { valid: state === "valid", state: state,
       contract_number: c.number, insurer: c.insurer, coverage_name: c.coverageName,
-      insured_name: u.name, vehicle: ((v.brand || "") + " " + (v.model || "")).trim(), plate: v.plate,
+      insured_name: cl.name || u.name, vehicle: ((v.brand || "") + " " + (v.model || "")).trim(), plate: v.plate,
       start_date: c.startDate, end_date: c.endDate, status: c.status };
   }
 
@@ -87,6 +100,9 @@
       contract: function (id) { return demo.contracts().filter(function (c) { return c.id === id; })[0] || null; },
       payments: function () { return demo.payments(); },
       claims: function () { return demo.claims(); },
+      requests: function () { return demo.requests(); },
+      requestTypes: function () { return demo.REQUEST_TYPES.slice(); },
+      agency: function () { return demo.agency(); },
       notifications: function () { return demo.notifications(); },
       referredUsers: function () { var u = me(); return u ? demo.referredUsers(u.referralCode) : []; },
       markAllRead: function () { demo.markAllRead(); return R(); },
@@ -145,8 +161,14 @@
         var c = demo.createContract(offer, vId, method);
         return c && c.error ? Promise.reject(new Error(c.error)) : R(c);
       },
-      renewContract: function (id, method) { return R(demo.renewContract(id, method)); },
+      renewContract: function (id, method) {
+        var c = demo.renewContract(id, method);
+        return c && c.error ? Promise.reject(new Error(c.error)) : R(c);
+      },
+      // Un nouveau contrat peut-il être pris sur ce véhicule, et à partir de quand ?
+      coverInfo: function (vId) { return demo.nextStart(demo.db.contracts, vId); },
       addClaim: function (d) { return R(demo.addClaim(d)); },
+      addRequest: function (d) { var r = demo.addRequest(d); return r && r.error ? Promise.reject(new Error(r.error)) : R(r); },
 
       reset: function () { demo.reset(); this.db = demo.db; return R(); },
       adminStats: function () { return R(demo.adminStats()); },
@@ -159,7 +181,7 @@
   function supaLayer() {
     var sb = function () { return SBX.client; };
     var cache = { user: null, users: [], vehicles: [], contracts: [], payments: [], claims: [], notifications: [],
-      referrals: [], companies: [], mfa: false };
+      referrals: [], companies: [], requests: [], agency: null, mfa: false };
 
     async function token() { var s = await sb().auth.getSession(); return s.data.session ? s.data.session.access_token : null; }
     async function callFn(name, body, useAuth) {
@@ -189,17 +211,21 @@
         payments: function () { return sb().from("payments").select("*").order("created_at", { ascending: false }); },
         claims: function () { return sb().from("claims").select("*").order("created_at", { ascending: false }); },
         notifications: function () { return sb().from("notifications").select("*").order("created_at", { ascending: false }); },
-        referrals: function () { return sb().from("referrals").select("*").eq("referrer_id", uid).order("created_at", { ascending: false }); }
+        referrals: function () { return sb().from("referrals").select("*").eq("referrer_id", uid).order("created_at", { ascending: false }); },
+        requests: function () { return sb().from("client_requests").select("*").order("created_at", { ascending: false }); },
+        agency: function () { return sb().rpc("agency_public"); }
       };
       var keys = what ? [what] : Object.keys(tasks);
       await Promise.all(keys.map(async function (k) {
         var r = await tasks[k]();
-        var rows = r.data || [];
+        if (k === "agency") { cache.agency = nAgency(r.data); return; }
+        var rows = Array.isArray(r.data) ? r.data : [];
         if (k === "vehicles") cache.vehicles = rows.map(nVehicle);
         else if (k === "contracts") cache.contracts = rows.map(function (x) { return nContract(x, cache.companies); });
         else if (k === "payments") cache.payments = rows.map(nPayment);
         else if (k === "claims") cache.claims = rows.map(nClaim);
         else if (k === "notifications") cache.notifications = rows.map(nNotif);
+        else if (k === "requests") cache.requests = rows.map(nRequest);
         else if (k === "referrals") cache.referrals = rows.map(function (x) { return { id: x.id, name: "Filleul", status: x.status, reward: Number(x.reward_amount || 0), createdAt: x.created_at }; });
       }));
     }
@@ -247,14 +273,14 @@
       oauthAvailable: true,
       async bootstrap() {
         var ok = await SBX.ready;
-        if (!ok || !SBX.client) return fallbackToDemo();
+        if (!ok || !SBX.client) return offline();
         await loadProfile();
         if (cache.user && await needsSecondFactor()) cache.user = null;
         if (cache.user) await reload();
       },
       async bootstrapAdmin() {
         var ok = await SBX.ready;
-        if (!ok || !SBX.client) return fallbackToDemo();
+        if (!ok || !SBX.client) return offline();
         await loadProfile();
         await loadCompanies();
         var res = await Promise.all([
@@ -275,6 +301,11 @@
       contract(id) { return cache.contracts.filter(function (c) { return c.id === id; })[0] || null; },
       payments() { return cache.payments; },
       claims() { return cache.claims; },
+      requests() { return cache.requests; },
+      // Estimation côté écran : le serveur refait le contrôle au moment du paiement
+      coverInfo(vId) { return global.Store.nextStart(cache.contracts, vId); },
+      requestTypes() { return (global.Store && global.Store.REQUEST_TYPES ? global.Store.REQUEST_TYPES : []).slice(); },
+      agency() { return cache.agency || nAgency(null); },
       notifications() { return cache.notifications; },
       referredUsers() { return cache.referrals; },
       async markAllRead() {
@@ -422,6 +453,15 @@
         var cl = nClaim(r.data); cache.claims.unshift(cl); return cl;
       },
 
+      // Demande à l'équipe : le serveur fixe l'auteur, l'état et rattache la fiche client
+      async addRequest(d) {
+        var row = { user_id: cache.user.id, type: String(d.type || ""), message: String(d.message || "").trim(),
+          contract_id: d.contractId || null, phone: String(d.phone || cache.user.phone || "").trim() || null };
+        var r = await sb().from("client_requests").insert(row).select().single();
+        if (r.error) throw new Error(/row-level|violates|check constraint/i.test(r.error.message) ? "Demande refusée : vérifiez l'objet et le message, puis réessayez." : r.error.message);
+        var rq = nRequest(r.data); cache.requests.unshift(rq); return rq;
+      },
+
       reset() { return R(); },
       contractByNumber(n) { return cache.contracts.filter(function (c) { return c.number === n; })[0]; },
       async adminStats() {
@@ -441,13 +481,12 @@
       }
     };
 
-    // Supabase injoignable : on bascule sur les données locales sans casser l'application
-    function fallbackToDemo() {
-      console.warn("[Amas Assurances] Supabase indisponible : passage en mode démo.");
-      var d = demoLayer();
-      Object.keys(layer).forEach(function (k) { delete layer[k]; });
-      Object.assign(layer, d);
-      return R();
+    // Serveur injoignable : on l'annonce. Le site en production ne bascule JAMAIS sur des données de
+    // démonstration (un visiteur pourrait y « payer » et obtenir une attestation sans valeur).
+    function offline() {
+      var e = new Error("Service momentanément indisponible. Vérifiez votre connexion à Internet, puis réessayez.");
+      e.offline = true; layer.offline = true;
+      return Promise.reject(e);
     }
     return layer;
   }

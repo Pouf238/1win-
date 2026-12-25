@@ -62,7 +62,7 @@
       body: "Bonjour {nom},\n\nNous avons traité votre demande « {objet} ».\n\n{detail}\n\nNous restons à votre disposition : répondez simplement à cet e-mail." }
   };
   var VARIABLES = ["{nom}", "{vehicule}", "{immat}", "{date}", "{delai}", "{duree}", "{prime}", "{contrat}", "{espace}", "{lien}", "{agence}", "{statut}", "{dossier}", "{detail}", "{objet}"];
-  var REQUEST_TYPES = ["Être rappelé", "Question sur mon contrat", "Modifier mes informations", "Problème de paiement", "Attestation perdue ou erronée", "Réclamation", "Autre demande"];
+  var REQUEST_TYPES = (global.Store && global.Store.REQUEST_TYPES) || ["Être rappelé", "Question sur mon contrat", "Modifier mes informations", "Problème de paiement", "Attestation perdue ou erronée", "Réclamation", "Autre demande"];
   var REQUEST_STATUS = { nouvelle: { label: "Nouvelle", tone: "warning" }, encours: { label: "En cours", tone: "brand" }, traitee: { label: "Traitée", tone: "success" } };
   var SEGMENTS = { tous: "Tous les clients", assures: "Clients assurés", bientot: "Échéance dans les 30 jours", expires: "Contrat expiré", prospects: "Prospects (jamais assurés)" };
 
@@ -112,6 +112,7 @@
     if (client.noEmail) return "Ce client ne souhaite pas recevoir d'e-mails.";
     if (prefs.email === false && g !== "demande" && g !== "contrat" && g !== "sinistre") return "Ce client a désactivé les e-mails dans son espace.";
     if (g === "echeance" && client.noReminder) return "Ce client a demandé à ne plus être relancé.";
+    if (g === "echeance" && prefs.autoRenew === false) return "Ce client a désactivé les rappels d'échéance dans son espace.";
     if (g === "information" && prefs.news === false) return "Ce client a refusé les messages d'information.";
     return "";
   }

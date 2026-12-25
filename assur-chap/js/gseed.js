@@ -150,8 +150,9 @@
       if (u.id === A) u.phone = "0100000021";
       if (u.id === "u_demo") u.phone = "0700000001";
     });
-    Object.assign(db.settings.agency, { phone: "2722000010", whatsapp: "0700000010", email: "contact@amas-assurances.com",
-      address: "Cocody, Riviera 2 — Abidjan" });
+    var da = (global.Store && global.Store.DEMO_AGENCY) || {};
+    Object.assign(db.settings.agency, { phone: da.phone || "2722000010", whatsapp: da.whatsapp || "0700000010",
+      email: da.email || "contact@amas-assurances.com", address: da.address || "Cocody, Riviera 2 — Abidjan" });
 
     function mkClient(base, opts, firstSale) {
       seq.c++;

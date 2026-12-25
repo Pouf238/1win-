@@ -620,3 +620,26 @@ button.media-thumb { cursor: zoom-in; }
 .sim-form { margin-top: 4px; }
 .sim-form [hidden] { display: none; }
 @media (max-width: 560px) { .tbl-tarif tbody th { min-width: 132px; font-size: .8rem; } }
+
+/* ---- Aide et demandes ---- */
+.req-list { display: grid; gap: 12px; }
+.req-item { border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px 16px; background: var(--surface); }
+.req-item h4 { font-size: 1rem; font-weight: 650; }
+.req-msg, .req-reply p { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.55; }
+.req-msg { margin-top: 10px; color: var(--text-soft); font-size: .93rem; }
+.req-reply { margin-top: 12px; padding: 12px 14px; border-radius: var(--r); background: var(--brand-50); border: 1px solid color-mix(in srgb, var(--brand) 14%, transparent); }
+.req-reply .k { display: flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--brand); margin-bottom: 4px; }
+.req-reply p { font-size: .93rem; }
+.contact-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--border); color: inherit; font: inherit; cursor: pointer; border-radius: 0; transition: background .15s ease; }
+.contact-row:last-of-type { border-bottom: 0; }
+.contact-row:hover { background: color-mix(in srgb, var(--brand) 5%, transparent); }
+.contact-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r); }
+.form-error { color: var(--danger); font-size: .88rem; font-weight: 500; }
+.form-error:empty { display: none; }
+
+/* ---- Service indisponible (production) ---- */
+.offline-screen { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.offline-card { max-width: 460px; width: 100%; text-align: center; }
+.offline-card .icon-tile { margin: 22px auto 14px; background: var(--warning-bg); color: var(--warning); }
+.offline-card h1 { font-size: 1.35rem; margin-bottom: 8px; }
+.offline-card .btn { margin-top: 20px; }

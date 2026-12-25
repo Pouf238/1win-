@@ -13,8 +13,8 @@ AddDefaultCharset utf-8
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-  # Le dossier supabase/ (migrations, fonctions serveur) ne doit jamais être servi
-  RewriteRule ^supabase(/|$) - [R=404,L]
+  # Les dossiers supabase/ (migrations, fonctions serveur) et scripts/ (outils) ne sont jamais servis
+  RewriteRule ^(supabase|scripts)(/|$) - [R=404,L]
 </IfModule>
 
 # Fichiers techniques jamais servis
@@ -32,6 +32,11 @@ AddDefaultCharset utf-8
   # Aucun script en ligne n'est autorisé. Si votre projet Supabase utilise un
   # domaine personnalisé, remplacez *.supabase.co par ce domaine.
   Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://esm.sh; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://esm.sh; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests"
+
+  # L'espace équipe ne doit pas apparaître dans les moteurs de recherche
+  <FilesMatch "^(gestion|admin)\.html$">
+    Header set X-Robots-Tag "noindex, nofollow"
+  </FilesMatch>
 
   # Pages et worker : toujours revalidés ; fichiers statiques : cache court
   <FilesMatch "\.(html|webmanifest)$|^sw\.js$|^config\.js$">

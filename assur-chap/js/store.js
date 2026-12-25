@@ -33,6 +33,25 @@
   }
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   function defaultPrefs() { return { whatsapp: true, email: true, news: true, autoRenew: true }; }
+  // Le renouvellement s'ouvre 60 jours avant l'échéance (même règle en ligne et à l'agence)
+  var RENEW_WINDOW = 60;
+  // Date d'effet d'un nouveau contrat sur un véhicule : à la suite du contrat en cours, jamais deux
+  // contrats sur la même période. Renvoie { start, continues, until, last } ou { error, last }.
+  function nextStart(contracts, vehicleId, now) {
+    now = now || new Date();
+    var last = (contracts || []).filter(function (c) { return c.vehicleId === vehicleId && c.status !== "cancelled"; })
+      .sort(function (a, b) { return new Date(b.endDate) - new Date(a.endDate); })[0] || null;
+    if (!last || new Date(last.endDate) < now) return { start: now, continues: false, until: null, last: last };
+    var left = Math.ceil((new Date(last.endDate) - now) / 86400000);
+    if (left > RENEW_WINDOW) return { last: last, until: new Date(last.endDate),
+      error: "Ce véhicule est déjà assuré jusqu'au " + new Date(last.endDate).toLocaleDateString("fr-FR") + ". Le renouvellement s'ouvre " + RENEW_WINDOW + " jours avant l'échéance." };
+    return { start: new Date(new Date(last.endDate).getTime() + 1), continues: true, until: new Date(last.endDate), last: last };
+  }
+  // Coordonnées d'exemple de la démonstration (numéros fictifs), reprises par le portefeuille d'exemple
+  var DEMO_AGENCY = { name: "Amas Assurances", phone: "2722000010", whatsapp: "0700000010", email: "contact@amas-assurances.com", address: "Cocody, Riviera 2 — Abidjan" };
+  // Objets proposés au client pour écrire à l'équipe (même liste côté gestion)
+  var REQUEST_TYPES = ["Être rappelé", "Question sur mon contrat", "Modifier mes informations", "Problème de paiement",
+    "Attestation perdue ou erronée", "Réclamation", "Autre demande"];
 
   // Filleuls de démonstration du compte démo (code AWA2048)
   function demoReferrals(now) {
@@ -185,6 +204,7 @@
   function byId(list, id) { return list.filter(function (x) { return x.id === id; })[0]; }
 
   var Store = {
+    REQUEST_TYPES: REQUEST_TYPES, DEMO_AGENCY: DEMO_AGENCY, RENEW_WINDOW: RENEW_WINDOW, nextStart: nextStart,
     db: null,
     init: function () { if (!this.db) this.db = load(); return this; },
     reset: function () { var d = seed(); save(d); this.db = d; return d; },
@@ -298,19 +318,27 @@
       if (changed) this._save();
     },
     createContract: function (offer, vehicleId, paymentMethod) {
-      var start = new Date();
+      var now = new Date(), me = this.db.session;
       var v = byId(this.db.vehicles, vehicleId);
-      if (!v || v.userId !== this.db.session) return { error: "Véhicule introuvable." };
+      if (!v || v.userId !== me) return { error: "Véhicule introuvable." };
       var q = tariffQuote(v, offer && offer.months);
       if (!q.ok) return { error: q.message || "Tarif indisponible pour ce véhicule." };
+      this._refreshStatuses();
+      var ns = nextStart(this.db.contracts, vehicleId, now);
+      if (ns.error) return { error: ns.error };
+      var start = ns.start;
       var c = Object.assign({
-        id: uid("ct"), number: contractNumber(), userId: this.db.session, vehicleId: vehicleId,
+        id: uid("ct"), number: contractNumber(), userId: me, vehicleId: vehicleId,
         startDate: iso(start), endDate: iso(coverEnd(start, q.months)),
-        status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(), createdAt: iso(start),
+        status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(), createdAt: iso(now),
         channel: "en_ligne"
       }, contractTerms(q, q.months));
+      if (ns.continues) c.renewedFrom = ns.last.id;
+      var client = (this.db.clients || []).filter(function (x) { return x.userId === me; })[0];
+      if (client) c.clientId = client.id;
       this.db.contracts.push(c);
-      var pay = { id: uid("pay"), userId: this.db.session, contractId: c.id, method: paymentMethod, amount: c.price, status: "réussi", createdAt: iso(start) };
+      var pay = { id: uid("pay"), userId: me, contractId: c.id, method: paymentMethod, amount: c.price, status: "réussi", createdAt: iso(now) };
+      if (c.clientId) pay.clientId = c.clientId;
       this.db.payments.push(pay);
       this.db.counters.contracts += 1;
       this._save();
@@ -323,11 +351,14 @@
     // S'il est encore en cours, le nouveau démarre le lendemain de son échéance.
     renewContract: function (contractId, paymentMethod) {
       var old = byId(this.db.contracts, contractId);
-      if (!old) return null;
+      if (!old || old.userId !== this.db.session) return { error: "Contrat introuvable." };
+      if (old.status === "cancelled") return { error: "Ce contrat a été annulé : demandez un nouveau devis pour assurer ce véhicule." };
       this._refreshStatuses();
       var now = new Date();
-      var start = old.status === "active" && new Date(old.endDate) >= now
-        ? new Date(new Date(old.endDate).getTime() + 1) : now;
+      // Le nouveau contrat prend la suite du DERNIER contrat du véhicule : jamais deux contrats sur la même période
+      var ns = nextStart(this.db.contracts, old.vehicleId, now);
+      if (ns.error) return { error: ns.error };
+      var start = ns.start;
       var v = byId(this.db.vehicles, old.vehicleId);
       var q = tariffQuote(v, old.months);
       var terms = q.ok ? contractTerms(q, old.months) : { insurerId: old.insurerId, insurer: old.insurer, coverageId: old.coverageId,
@@ -336,11 +367,13 @@
         id: uid("ct"), number: contractNumber(), userId: old.userId, vehicleId: old.vehicleId,
         startDate: iso(start), endDate: iso(coverEnd(start, terms.months)),
         status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(), createdAt: iso(now),
-        channel: "en_ligne", renewedFrom: old.id
+        channel: "en_ligne", renewedFrom: ns.last ? ns.last.id : old.id
       }, terms);
       if (old.clientId) c.clientId = old.clientId;
       this.db.contracts.push(c);
-      this.db.payments.push({ id: uid("pay"), userId: old.userId, contractId: c.id, method: paymentMethod || "orange", amount: c.price, status: "réussi", createdAt: iso(now) });
+      var rp = { id: uid("pay"), userId: old.userId, contractId: c.id, method: paymentMethod || "orange", amount: c.price, status: "réussi", createdAt: iso(now) };
+      if (c.clientId) rp.clientId = c.clientId;
+      this.db.payments.push(rp);
       this.db.counters.contracts += 1;
       this._save();
       this.notify(old.userId, "Contrat renouvelé", "Votre véhicule est assuré jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + " inclus.", "refresh", "#contract/" + c.id);
@@ -384,7 +417,7 @@
       if (!me) return { error: "Connectez-vous pour envoyer une demande." };
       var type = String((data && data.type) || "").trim().slice(0, 60);
       var message = String((data && data.message) || "").replace(/\r\n?/g, "\n").trim().slice(0, 1500);
-      if (!type) return { error: "Choisissez l'objet de votre demande." };
+      if (REQUEST_TYPES.indexOf(type) < 0) return { error: "Choisissez l'objet de votre demande." };
       if (message.length < 10) return { error: "Décrivez votre demande en une phrase au moins." };
       var open = this.requests(me.id).filter(function (r) { return r.status !== "traitee"; });
       if (open.length >= 5) return { error: "Vous avez déjà 5 demandes en cours : notre équipe vous répond au plus vite." };
@@ -397,6 +430,12 @@
       this.db.requests.push(r); this._save();
       this.notify(me.id, "Demande envoyée", "Nous avons bien reçu votre demande « " + type + " ». Notre équipe vous répond rapidement.", "headset", "#help");
       return r;
+    },
+    // Coordonnées de l'agence affichées au client (réglées dans l'application de gestion)
+    agency: function () {
+      // Tant que l'application de gestion n'a pas été ouverte, la démonstration montre des coordonnées d'exemple
+      var a = (this.db.settings && this.db.settings.agency) || DEMO_AGENCY;
+      return { name: a.name || "Amas Assurances", phone: a.phone || "", whatsapp: a.whatsapp || "", email: a.email || "", address: a.address || "" };
     },
     // E-mail à envoyer à la suite d'un événement de l'espace client (traité par le serveur ;
     // en démonstration, tracé dans le journal des e-mails de l'application de gestion)
