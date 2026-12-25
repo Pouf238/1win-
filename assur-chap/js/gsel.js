@@ -353,6 +353,26 @@
     var v = D().vehicles.filter(function (x) { return x.id !== exceptVehicleId && CI.plateKey(x.plate) === k; })[0];
     return v ? { vehicle: v, client: client(v.clientId) } : null;
   }
+  // Autres véhicules portant la même immatriculation (doublon de saisie, véhicule vendu d'un client à un autre)
+  function plateTwins(plate, exceptVehicleId) {
+    var k = CI.plateKey(plate);
+    if (!k) return [];
+    return D().vehicles.filter(function (x) { return x.id !== exceptVehicleId && CI.plateKey(x.plate) === k; })
+      .map(function (x) { return { vehicle: x, client: client(x.clientId) }; });
+  }
+  // La même immatriculation est-elle déjà assurée sur une autre fiche pendant la période [from, to] ?
+  // Sans période : contrat en cours ou à venir. Même règle que la base (jamais deux contrats sur les mêmes jours).
+  function plateCover(plate, exceptVehicleId, from, to) {
+    var a = from ? CI.startOfDay(from) : CI.startOfDay(new Date()), b = to ? CI.startOfDay(to) : null, hit = null;
+    plateTwins(plate, exceptVehicleId).forEach(function (t) {
+      D().contracts.forEach(function (c) {
+        if (c.vehicleId !== t.vehicle.id || c.status === "cancelled") return;
+        if (CI.startOfDay(c.endDate) < a || (b && CI.startOfDay(c.startDate) > b)) return;
+        if (!hit || new Date(c.endDate) > new Date(hit.contract.endDate)) hit = { vehicle: t.vehicle, client: t.client, contract: c };
+      });
+    });
+    return hit;
+  }
 
   /* ------------------------------------------------------- Historique client */
   function timeline(clientId) {
@@ -380,6 +400,6 @@
     renewals: renewals, renewalCounts: renewalCounts, todo: todo, stepsFor: stepsFor, relanceStep: relanceStep, relanceDue: relanceDue, dueRelances: dueRelances,
     paid: paid, cash: cash, rowsOf: rowsOf, commissionOf: commissionOf, production: production, productionByAgent: productionByAgent,
     monthRange: monthRange, stats: stats, expiryWeeks: expiryWeeks, cashDays: cashDays,
-    search: search, duplicates: duplicates, plateOwner: plateOwner, timeline: timeline
+    search: search, duplicates: duplicates, plateOwner: plateOwner, plateTwins: plateTwins, plateCover: plateCover, timeline: timeline
   };
 })(typeof window !== "undefined" ? window : globalThis);

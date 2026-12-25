@@ -112,6 +112,14 @@
   function extBtn(cls, ic, label, url, title, display) {
     return '<button type="button" class="g-qbtn ' + cls + '" data-act="ext" data-url="' + esc(url) + '" data-title="' + esc(title) + '"' + (display ? ' data-display="' + esc(display) + '"' : "") + (url ? "" : " disabled") + ">" + icon(ic, 18) + label + "</button>";
   }
+  // Même immatriculation sur une autre fiche : doublon de saisie à corriger, ou véhicule vendu d'un client à un autre
+  function twinNote(v) {
+    var twins = v.plate ? GSel.plateTwins(v.plate, v.id) : [];
+    if (!twins.length) return "";
+    var seen = twins.filter(function (t) { return t.client && GSel.canSeeClient(GDB.me, t.client); })[0];
+    return '<div class="g-small" style="margin-top:6px;color:var(--warning)">' + icon("warning", 14) + " Même immatriculation " +
+      (seen ? 'sur la fiche de <a href="' + G.href("clients", [seen.client.id]) + '">' + esc(seen.client.name) + "</a>" : "sur une autre fiche") + ".</div>";
+  }
   function coverLine(cv) {
     var c = cv.contract;
     if (!c) return '<span class="g-small g-soft">Aucun contrat enregistré pour ce véhicule.</span>';
@@ -130,7 +138,7 @@
     btns += '<button type="button" class="btn btn-ghost btn-sm btn-icon" data-act="veh-edit" data-id="' + esc(v.id) + '" aria-label="Modifier ' + esc(GSel.vehicleLabel(v)) + '">' + icon("edit", 16) + "</button>";
     if (!hasContracts) btns += '<button type="button" class="btn btn-ghost btn-sm btn-icon" data-act="veh-del" data-id="' + esc(v.id) + '" aria-label="Supprimer ' + esc(GSel.vehicleLabel(v)) + '">' + icon("trash", 16) + "</button>";
     return '<div class="g-veh">' + G.vehThumb(v, "m") + '<div class="t"><div class="row" style="gap:8px 10px;flex-wrap:wrap;align-items:center"><span class="g-strong">' + esc(GSel.vehicleLabel(v)) + "</span>" + G.plate(v.plate) + "</div>" +
-      '<div class="g-small g-soft" style="margin-top:3px">' + esc(G.vehSpec(v)) + (v.vin ? " · châssis " + esc(v.vin) : "") + "</div>" +
+      '<div class="g-small g-soft" style="margin-top:3px">' + esc(G.vehSpec(v)) + (v.vin ? " · châssis " + esc(v.vin) : "") + "</div>" + twinNote(v) +
       '<div class="row" style="gap:8px;margin-top:9px;flex-wrap:wrap;align-items:center">' + coverLine(cv) + "</div></div>" +
       '<div class="g-quick">' + btns + "</div></div>";
   }

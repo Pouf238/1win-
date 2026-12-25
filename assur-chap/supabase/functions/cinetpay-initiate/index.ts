@@ -13,7 +13,7 @@
 import { json, withCors } from "../_shared/cors.ts";
 import { fetchT, readJson } from "../_shared/http.ts";
 import { isUuid } from "../_shared/auth.ts";
-import { RENEW_WINDOW, addDays, frDate, today as todayYmd } from "../_shared/dates.ts";
+import { RENEW_WINDOW, addDays, frDate, lastDay, today as todayYmd } from "../_shared/dates.ts";
 import { rateLimit } from "../_shared/ratelimit.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
 import { COVERAGE, INSURER, quote as tariffQuote, snapshot } from "../_shared/pricing.ts";
@@ -68,6 +68,20 @@ Deno.serve(withCors("cinetpay-initiate", async (req) => {
     return json({
       error: `Ce véhicule est déjà assuré jusqu'au ${frDate(coveredUntil)}. Le renouvellement s'ouvre ${RENEW_WINDOW} jours avant l'échéance.`,
       code: "deja_assure", covered_until: coveredUntil,
+    }, 409);
+  }
+
+  // Même immatriculation déjà assurée sur une autre fiche (migration 0017) : on
+  // n'encaisse pas deux fois le même véhicule. Contrôle complémentaire : s'il
+  // est indisponible, la souscription continue.
+  const { data: twinEnd, error: twinErr } = await sb.rpc("plate_cover_conflict", {
+    p_vehicle: vehicleId, p_start: startDate, p_end: lastDay(startDate, months),
+  });
+  if (twinErr) console.error("cinetpay-initiate: contrôle d'immatriculation (migration 0017 appliquée ?)", twinErr.message);
+  else if (twinEnd) {
+    return json({
+      error: "Ce véhicule est déjà assuré chez Amas Assurances sur un autre dossier. Contactez-nous avant de payer : nous mettrons votre contrat à jour.",
+      code: "immatriculation_assuree",
     }, 409);
   }
 

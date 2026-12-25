@@ -180,6 +180,12 @@
     return { quote: q, start: start, end: CI.coverEnd(start, q.months), running: running,
       renewedFrom: running ? running.id : (last && CI.daysLeft(last.endDate, now) >= -365 ? last.id : null) };
   }
+  // Même immatriculation déjà assurée sur une autre fiche : jamais deux contrats sur les mêmes jours
+  function plateTaken(plate, hit) {
+    var seen = hit.client && GSel.canSeeClient(GDB.me, hit.client);
+    return "L'immatriculation " + plate + " est déjà assurée jusqu'au " + CI.fdate(hit.contract.endDate) +
+      (seen ? " au nom de " + hit.client.name : " sur une autre fiche") + ". Si le véhicule a été vendu, le gérant annule d'abord ce contrat.";
+  }
   // Contrat souscrit ailleurs et repris pour le suivi de l'échéance : pas d'encaissement
   function repriseTerms(vehicle, months, startInput, premium, now) {
     now = now || new Date();
@@ -721,8 +727,12 @@
       clientInScope(clientId);
       var v = normVehicle(input), cur = input.id ? GSel.vehicle(input.id) : null;
       if (input.id && (!cur || cur.clientId !== clientId)) throw fail("Véhicule introuvable.", "vehicle");
-      var other = v.plate ? GSel.plateOwner(v.plate, cur ? cur.id : null) : null;
-      if (other) throw fail("L'immatriculation " + v.plate + " est déjà enregistrée" + (other.client && GSel.canSeeClient(GDB.me, other.client) ? " au nom de " + other.client.name : " dans le portefeuille") + ".", "plate");
+      // Une immatriculation ne figure qu'une fois sur une fiche. Sur une autre fiche, elle n'est acceptée
+      // que si elle n'y est plus assurée (véhicule vendu d'un client à un autre).
+      var twins = v.plate ? GSel.plateTwins(v.plate, cur ? cur.id : null) : [];
+      if (twins.some(function (t) { return t.vehicle.clientId === clientId; })) throw fail("L'immatriculation " + v.plate + " est déjà enregistrée sur cette fiche.", "plate");
+      var covered = twins.length ? GSel.plateCover(v.plate, cur ? cur.id : null) : null;
+      if (covered) throw fail(plateTaken(v.plate, covered), "plate");
       if (cur && GSel.contractsOfVehicle(cur.id).some(function (c) { return c.status !== "cancelled"; })) {
         var tariff = ["category", "power", "payloadKg", "engineCc"].some(function (k) { return (cur[k] || null) !== (v[k] || null); }) ||
           global.PRICING.fuelKey(cur.fuel) !== global.PRICING.fuelKey(v.fuel);
@@ -749,6 +759,8 @@
       var ref = line(o.reference, 80);
       if (m.ref && !ref) throw fail("Indiquez la référence du paiement (" + m.label + ").", "reference");
       var terms = saleTerms(v, o.months, o.startDate);
+      var twin = GSel.plateCover(v.plate, v.id, terms.start, terms.end);
+      if (twin) throw fail(plateTaken(v.plate, twin), "vehicle");
       return GDB.engine.sell({ client: cl, vehicle: v, terms: terms, method: m.id, reference: ref,
         policyNumber: line(o.policyNumber, 60), attestationNumber: line(o.attestationNumber, 60) });
     }),
@@ -758,6 +770,8 @@
       if (!v || v.clientId !== cl.id) throw fail("Véhicule introuvable.", "vehicle");
       if (GSel.inForce(v.id)) throw fail("Ce véhicule a déjà un contrat en cours dans l'application.", "vehicle");
       var terms = repriseTerms(v, o.months, o.startDate, o.premium);
+      var twin = GSel.plateCover(v.plate, v.id, terms.start, terms.end);
+      if (twin) throw fail(plateTaken(v.plate, twin), "vehicle");
       return GDB.engine.reprise({ client: cl, vehicle: v, terms: terms, policyNumber: line(o.policyNumber, 60), attestationNumber: line(o.attestationNumber, 60) });
     }),
     setContractRefs: wrap(function (id, policy, attestation) {

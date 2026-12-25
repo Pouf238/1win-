@@ -92,10 +92,12 @@
     }, function (e) { if (g !== gen) throw fail(GONE, "session"); throw oops(e, fallback); });
   }
   function rpc(name, args, fallback) { return run(sb().rpc(name, args || {}), fallback); }
-  function fetchAll(table, cols, order) {
+  function fetchAll(table, cols, order, narrow) {
     var out = [];
     function page(from) {
-      return run(sb().from(table).select(cols).order(order || "created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + PAGE - 1), LOAD)
+      var q = sb().from(table).select(cols);
+      if (narrow) q = narrow(q);
+      return run(q.order(order || "created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + PAGE - 1), LOAD)
         .then(function (rows) {
           rows = arr(rows); out = out.concat(rows);
           return rows.length === PAGE && out.length < HARD_MAX ? page(from + PAGE) : out;
@@ -172,9 +174,9 @@
     return { id: r.id, number: r.contract_number, clientId: r.client_id || null, userId: r.user_id || null, vehicleId: r.vehicle_id,
       startDate: dayIso(r.start_date) || r.start_date, endDate: dayEndIso(r.end_date) || r.end_date, status: r.status, verifyToken: r.verify_token || "",
       pdfUrl: r.pdf_url || "", createdAt: r.created_at, channel: r.channel || "en_ligne", soldBy: r.sold_by || null, renewedFrom: r.renewed_from || null,
-      lost: r.lost_at ? { at: r.lost_at, reason: r.lost_reason || "", by: null } : null, remittanceId: r.remittance_id || null,
+      lost: r.lost_at ? { at: r.lost_at, reason: r.lost_reason || "", by: r.lost_by || null } : null, remittanceId: r.remittance_id || null,
       policyNumber: r.policy_number || "", attestationNumber: r.attestation_number || "",
-      cancelledAt: r.cancelled_at || null, cancelReason: r.cancel_reason || "", cancelledBy: null,
+      cancelledAt: r.cancelled_at || null, cancelReason: r.cancel_reason || "", cancelledBy: r.cancelled_by || null,
       insurerId: "amas", insurer: "Amas Assurances", coverageId: r.coverage || "tiers", coverageName: r.coverage_name || "Responsabilité civile",
       price: Math.round(+r.premium || 0), months: +r.duration_months || 0, franchise: Math.round(+r.franchise || 0),
       guarantees: P && P.guarantees ? P.guarantees(rows) : ["Responsabilité civile", "Défense et recours"], tariff: r.tariff_detail || null };
@@ -365,7 +367,8 @@
       rpc("staff_directory", {}, LOAD),
       fetchAll("clients", "*"),
       fetchAll("vehicles", VEHICLE_COLS),
-      fetchAll("contracts", "*"),
+      // Une souscription en ligne non payée n'est pas un contrat : elle n'entre dans le portefeuille qu'une fois réglée
+      fetchAll("contracts", "*", null, function (q) { return q.neq("status", "pending"); }),
       fetchAll("payments", PAYMENT_COLS),
       fetchAll("claims", "*"),
       fetchAll("client_interactions", "*"),
@@ -735,15 +738,13 @@
     cancelContract: function (c, reason, refunded) {
       return rpc("cancel_contract", { p_contract: c.id, p_reason: reason, p_refunded: !!refunded }, SAVE).then(function (r) {
         var ct = put("contracts", mContract(r)), now = nowIso();
-        ct.cancelledBy = GDB.me ? GDB.me.id : null;
-        if (refunded) GDB.data.payments.forEach(function (p) { if (p.contractId === c.id && p.status === "réussi") { p.status = "remboursé"; p.refundedAt = now; } });
+        if (refunded) GDB.data.payments.forEach(function (p) { if (p.contractId === c.id && p.status === "réussi") p.status = "remboursé"; });
         return ct;
       });
     },
     markLost: function (c, reason) {
       return rpc("mark_contract_lost", { p_contract: c.id, p_reason: reason || null }, SAVE).then(function (r) {
         var ct = put("contracts", mContract(r)), now = nowIso();
-        if (ct.lost) ct.lost.by = GDB.me ? GDB.me.id : null;
         if (reason) GDB.data.interactions.forEach(function (i) { if (i.contractId === c.id && i.followUpAt && !i.doneAt) i.doneAt = now; });
         return ct;
       });

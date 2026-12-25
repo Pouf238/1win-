@@ -33,6 +33,7 @@ export const lastDay = (start: string, months: number): string => addDays(addMon
 export const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(to + "T00:00:00Z") - Date.parse(from + "T00:00:00Z")) / DAY);
 
-/** Message de la base « deux contrats sur la même période » (trigger contracts_no_overlap). */
+/** Message de la base « deux contrats sur la même période » (trigger contracts_no_overlap) :
+ *  même véhicule (« déjà assuré du ») ou même immatriculation sur une autre fiche (« déjà assurée du »). */
 export const isOverlap = (e: { code?: string; message?: string } | null | undefined): boolean =>
-  e?.code === "P0001" && /déjà assuré du/.test(e.message ?? "");
+  e?.code === "P0001" && /déjà assurée? du/.test(e.message ?? "");
