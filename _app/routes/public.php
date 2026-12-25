@@ -118,7 +118,7 @@ route('GET', '/p/{slug}', function ($a) {
         if ($sib) $related = array_merge($related, DB::all('SELECT * FROM products WHERE active=1 AND category_id IN (' . DB::in($sib) . ') AND id NOT IN (' . DB::in($have) . ') ORDER BY bestseller DESC, featured DESC, sort, name LIMIT ' . (4 - count($related)), [...$sib, ...$have]));
     }
     $crumbs = [['Catalogue', '/catalogue']]; if ($parent) $crumbs[] = [$parent['name'], '/c/' . $parent['slug']]; if ($cat) $crumbs[] = [$cat['name'], '/c/' . $cat['slug']]; $crumbs[] = [$p['name'], ''];
-    $img = ($pn = product_photo($p)) !== '' ? 'assets/img/produits/' . $pn . '.webp' : null;   // vraie photo, sinon visuel 3D
+    $img = ($pn = product_photo($p)) !== '' ? asset('img/produits/' . $pn . '.webp') : null;   // vraie photo, sinon visuel 3D ; avec « ?v= » : une photo remplacée sous le même nom change d'adresse, aucun cache ne garde l'ancienne
     $ld = [['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $p['name'], 'description' => $p['short_desc'], 'sku' => 'SP-' . $p['id'], 'brand' => ['@type' => 'Brand', 'name' => shop('shop_name')],
             'image' => $img ? [abs_url($img)] : [abs_url('assets/img/og.png')], ] + (price_on_request($p) ? [] : ['offers' => ['@type' => 'Offer', 'priceCurrency' => 'XOF', 'price' => (int) $p['price_from'], 'availability' => 'https://schema.org/InStock', 'url' => abs_url('/p/' . $p['slug']), 'eligibleRegion' => ['@type' => 'Country', 'name' => "Côte d'Ivoire"], 'seller' => ['@type' => 'Organization', '@id' => abs_url('/#entreprise'), 'name' => shop('shop_name')]]]),
         breadcrumb_jsonld($crumbs)];
