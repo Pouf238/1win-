@@ -292,6 +292,7 @@
           '<div class="g-spacer g-only-desk"></div>' +
           '<button type="button" class="g-ibtn g-only-mob" data-act="search-open" aria-label="Rechercher">' + icon("search", 21) + "</button>" +
           '<a class="g-ibtn" href="#echeances" aria-label="Échéances à traiter : ' + b.due + '">' + icon("bell", 21) + (b.dueAlert ? '<span class="dot" data-bell></span>' : "") + "</a>" +
+          (caps.demo ? "" : '<button type="button" class="g-ibtn g-only-desk" data-act="sync" aria-label="Actualiser les données" title="Actualiser les données">' + icon("refresh", 20) + "</button>") +
           '<button type="button" class="g-ibtn" data-act="theme" aria-label="Changer de thème">' + icon(UI.Theme.get() === "dark" ? "sun" : "moon", 20) + "</button>" +
           '<button type="button" class="g-ibtn g-only-desk" data-act="lock" aria-label="Verrouiller l\'application">' + icon("lock", 20) + "</button>" +
         "</header>" +
@@ -317,7 +318,8 @@
   function setTitle(t) { var h = document.getElementById("g-title"); if (h) h.textContent = t; document.title = t + " — Amas Assurances"; }
 
   function render(keepScroll) {
-    if (!GDB.me) return renderLogin();
+    if (!GDB.me) return renderLogin(takeNotice());
+    stale = false;
     if (!document.getElementById("g-app")) { root.innerHTML = shell(); bindSearch(); if (G.autoMail) setTimeout(G.autoMail, 400); }
     route = parseHash();
     var v = views[route.name], host = document.getElementById("g-view"), y = global.scrollY;
@@ -332,14 +334,16 @@
     if (keepScroll) global.scrollTo(0, y); else { global.scrollTo(0, 0); }
     if (GDB.locked) showLock();
   }
+  // Mise à jour des compteurs du menu sans reconstruire la coquille
+  function updateBadges() {
+    var app = document.getElementById("g-app");
+    if (!app || !GDB.me) return;
+    var b = badges();
+    Array.prototype.forEach.call(app.querySelectorAll("[data-badge]"), function (el) { var n = b[el.getAttribute("data-badge")]; el.textContent = n; el.hidden = !n; });
+  }
   function refresh() {
     if (!GDB.me) return;
-    // Mise à jour des compteurs du menu sans reconstruire la coquille
-    var app = document.getElementById("g-app");
-    if (app) {
-      var b = badges();
-      Array.prototype.forEach.call(app.querySelectorAll("[data-badge]"), function (el) { var n = b[el.getAttribute("data-badge")]; el.textContent = n; el.hidden = !n; });
-    }
+    updateBadges();
     render(true);
   }
 
@@ -375,6 +379,9 @@
     "search-open": function () { document.getElementById("g-top").classList.add("is-searching"); document.getElementById("g-q").focus(); },
     theme: function (el) { UI.Theme.toggle(); el.innerHTML = icon(UI.Theme.get() === "dark" ? "sun" : "moon", 20); },
     lock: function () { GDB.lock(false); showLock(); },
+    sync: function (el) {
+      busy(el, null, function () { return GDB.sync().then(function () { refresh(); UI.toast("Données à jour.", "success"); }); });
+    },
     // Appel, SMS, WhatsApp, e-mail : seuls ces liens sont ouverts
     ext: function (el) {
       var url = el.getAttribute("data-url") || "";
@@ -463,7 +470,13 @@
       form.querySelector("[data-back]").addEventListener("click", formStep);
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        busy(form.querySelector("button[type=submit]"), form, function () { return GDB.verify2fa(readForm(form).code).then(after); });
+        busy(form.querySelector("button[type=submit]"), form, function () {
+          return GDB.verify2fa(readForm(form).code).then(after, function (e) {
+            // La connexion est à reprendre (session refermée) : retour au mot de passe, avec l'explication
+            if (e && e.user && e.field === "session") { message = e.message; formStep(); return; }
+            throw e;
+          });
+        });
       });
     }
     function after(r) {
@@ -512,6 +525,39 @@
       GDB.logout().then(function () { root.innerHTML = ""; renderLogin(); }, function () { root.innerHTML = ""; renderLogin(); });
     });
   }
+  /* ------------------------------------------- Données relues en arrière-plan
+     En production, d'autres postes (et les clients, depuis leur espace) modifient les
+     données. L'application les relit seule, et ne réaffiche l'écran que si cela ne gêne
+     personne : aucune fenêtre ouverte, aucun champ en cours de saisie. */
+  var stale = false, syncing = false;
+  function takeNotice() { var n = GDB.notice || ""; GDB.notice = ""; return n; }
+  function closeModals() { Array.prototype.forEach.call(document.querySelectorAll(".modal-backdrop"), function (m) { m.remove(); }); }
+  function editing() {
+    if (document.querySelector(".modal-backdrop") || document.getElementById("g-lock")) return true;
+    var a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
+    var host = document.getElementById("g-view");
+    if (!host) return false;
+    // Formulaire commencé (les champs de recherche et de filtre se réaffichent sans rien perdre)
+    return Array.prototype.some.call(host.querySelectorAll("form input, form textarea, form select, .g-field input, .g-field textarea, .g-field select"), function (el) {
+      if (el.type === "search" || el.type === "hidden" || el.disabled) return false;
+      if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+      if (el.type === "file") return !!(el.files && el.files.length);
+      if (el.tagName === "SELECT") {
+        var def = 0;
+        for (var i = 0; i < el.options.length; i++) if (el.options[i].defaultSelected) { def = i; break; }
+        return el.selectedIndex !== def;
+      }
+      return el.value !== el.defaultValue;
+    });
+  }
+  function backgroundSync(maxAge) {
+    if (syncing || !GDB.me || GDB.locked || document.visibilityState !== "visible" || !GDB.syncDue(maxAge)) return;
+    if (document.querySelector(".modal-backdrop")) return;
+    syncing = true;
+    var end = function () { syncing = false; };
+    GDB.sync().then(end, end);
+  }
   function watchIdle() {
     var last = 0;
     ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (ev) {
@@ -520,11 +566,15 @@
     timers.push(setInterval(function () {
       if (!GDB.me) return;
       if (GDB.sessionLeftMs() <= 0) {
-        Array.prototype.forEach.call(document.querySelectorAll(".modal-backdrop"), function (m) { m.remove(); });
+        closeModals();
         return GDB.logout().then(function () { root.innerHTML = ""; renderLogin("Votre session a expiré après 12 heures. Reconnectez-vous."); });
       }
       if (!GDB.locked && GDB.idleMs() > GDB.lockMs()) { GDB.lock(true); showLock(); }
+      if (stale && !GDB.locked && !editing()) refresh();
+      backgroundSync();
     }, 5000));
+    // Retour sur l'onglet : on relit si le dernier relevé date de plus de 30 secondes
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") backgroundSync(30000); });
   }
 
   /* ---------------------------------------------------------------- Démarrage */
@@ -533,7 +583,12 @@
     UI.Theme.init();
     root.innerHTML = '<div class="g-boot"><div><span class="spinner" style="font-size:1.6rem"></span><p style="margin-top:12px">Ouverture de l\'application…</p></div></div>';
     GDB.init().then(function () {
-      GDB.on(function () { if (GDB.me) refresh(); else { root.innerHTML = ""; renderLogin(); } });
+      GDB.on(function (why) {
+        if (!GDB.me) { closeModals(); root.innerHTML = ""; return renderLogin(takeNotice()); }
+        // Relevé d'arrière-plan : les compteurs suivent tout de suite, l'écran dès qu'il est libre
+        if (why === "sync" && editing()) { stale = true; return updateBadges(); }
+        refresh();
+      });
       // navId distingue une vraie navigation d'un simple réaffichage (utile aux assistants)
       global.addEventListener("hashchange", function () { G.navId++; if (GDB.me) render(); });
       watchIdle();

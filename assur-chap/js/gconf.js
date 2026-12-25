@@ -157,18 +157,23 @@
     "staff.create": "Compte créé", "staff.update": "Compte modifié", "staff.password": "Mot de passe changé",
     "staff.2fa.on": "Double authentification activée", "staff.2fa.off": "Double authentification désactivée",
     export: "Export de données", impression: "Impression", import: "Import de clients",
-    email: "E-mail envoyé", "email.auto": "E-mails automatiques", "email.info": "Message d'information", "request.update": "Demande client traitée"
+    email: "E-mail envoyé", "email.auto": "E-mails automatiques", "email.info": "Message d'information", "request.update": "Demande client traitée",
+    // Écritures que seule la base de production consigne
+    "connexion.refusee": "Connexion refusée", "client.merge": "Fiches client fusionnées",
+    "contract.update": "Contrat corrigé", "contract.delete": "Contrat supprimé",
+    "payment.create": "Paiement encaissé", "payment.update": "Paiement modifié", "payment.delete": "Paiement supprimé",
+    "remittance.update": "Reversement modifié", "remittance.delete": "Reversement supprimé"
   };
   // Familles d'actions pour le filtre du journal
   var AUDIT_GROUPS = [["", "Toutes les actions"], ["acces", "Connexions et verrouillages"], ["client", "Clients et véhicules"], ["contrat", "Ventes et contrats"],
-    ["relance", "Relances, e-mails et demandes"], ["sinistre", "Sinistres"], ["finance", "Reversements"], ["admin", "Équipe et paramètres"], ["donnees", "Exports, impressions, imports"]];
+    ["relance", "Relances, e-mails et demandes"], ["sinistre", "Sinistres"], ["finance", "Paiements et reversements"], ["admin", "Équipe et paramètres"], ["donnees", "Exports, impressions, imports"]];
   function auditGroup(action) {
-    if (/^(connexion|deconnexion|verrouillage)$/.test(action)) return "acces";
+    if (/^(connexion|deconnexion|verrouillage|connexion\.refusee)$/.test(action)) return "acces";
     if (/^(client|vehicle)\./.test(action)) return "client";
     if (/^(vente|reprise)$|^contract\./.test(action)) return "contrat";
     if (/^(relance|note|email|email\.auto|email\.info|request\.update)$/.test(action)) return "relance";
     if (/^claim\./.test(action)) return "sinistre";
-    if (/^remittance\./.test(action)) return "finance";
+    if (/^(remittance|payment)\./.test(action)) return "finance";
     if (/^(staff|settings)\./.test(action)) return "admin";
     return "donnees";
   }
@@ -182,7 +187,18 @@
       case "contract.lost": case "contract.unlost": case "contract.refs": return [d.contrat, d.motif].filter(Boolean).join(" · ");
       case "client.update": return [d.nom, d.champs && d.champs.length ? "champs : " + d.champs.join(", ") : ""].filter(Boolean).join(" · ");
       case "client.create": case "client.delete": return d.nom || "";
-      case "vehicle.create": case "vehicle.update": case "vehicle.delete": return [d.immat, d.client].filter(Boolean).join(" · ");
+      case "vehicle.create": case "vehicle.update": case "vehicle.delete":
+        return [d.immat, d.client, d.champs && d.champs.length ? "champs : " + d.champs.join(", ") : ""].filter(Boolean).join(" · ");
+      case "client.merge": return [d.conserve, d.fusionne ? "fiche fusionnée : " + d.fusionne : "", d.contrats ? d.contrats + " contrat(s) repris" : ""].filter(Boolean).join(" · ");
+      case "contract.update": return [d.contrat, d.champs && d.champs.length ? "champs : " + d.champs.join(", ") : ""].filter(Boolean).join(" · ");
+      case "contract.delete": return [d.contrat, d.montant ? n(d.montant) + " FCFA" : ""].filter(Boolean).join(" · ");
+      case "payment.create": case "payment.delete": return [d.client, d.montant ? n(d.montant) + " FCFA" : "", d.mode, d.reference].filter(Boolean).join(" · ");
+      case "payment.update":
+        return [d.montant ? n(d.montant) + " FCFA" : "", d.statut_apres ? "état : " + d.statut_apres : "",
+          d.montant_apres != null ? n(d.montant_avant) + " → " + n(d.montant_apres) + " FCFA" : ""].filter(Boolean).join(" · ");
+      case "remittance.update": case "remittance.delete":
+        return [d.reference, d.montant ? n(d.montant) + " FCFA" : "", d.montant_apres != null ? n(d.montant_avant) + " → " + n(d.montant_apres) + " FCFA" : ""].filter(Boolean).join(" · ");
+      case "connexion.refusee": return "compte désactivé";
       case "relance": case "note": return [d.client, CHANNELS[d.canal] || d.canal, (OUTCOMES[d.resultat] || {}).label || d.resultat].filter(Boolean).join(" · ");
       case "claim.create": return [d.client, d.type].filter(Boolean).join(" · ");
       case "claim.status": return d.statut || "";

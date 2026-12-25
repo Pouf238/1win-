@@ -114,6 +114,8 @@
     if (g === "echeance" && client.noReminder) return "Ce client a demandé à ne plus être relancé.";
     if (g === "echeance" && prefs.autoRenew === false) return "Ce client a désactivé les rappels d'échéance dans son espace.";
     if (g === "information" && prefs.news === false) return "Ce client a refusé les messages d'information.";
+    // Adresse recopiée d'un compte en ligne : on n'y écrit qu'une fois confirmée par son titulaire
+    if (((data().gestion || {}).mailPending || {})[client.id]) return "L'adresse e-mail de ce compte n'est pas encore confirmée.";
     return "";
   }
   function emails(me) {

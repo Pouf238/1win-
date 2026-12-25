@@ -572,11 +572,13 @@
 
   var GDB = {
     mode: "demo", engine: Demo, engines: { demo: Demo }, data: null, me: null, locked: false, ready: false,
+    notice: "", // message à montrer une fois sur l'écran de connexion (session fermée par le serveur)
     FUELS: FUELS, RENEW_WINDOW: RENEW_WINDOW,
     fail: fail, normClient: normClient, normVehicle: normVehicle, saleTerms: saleTerms, repriseTerms: repriseTerms, checkPassword: checkPassword,
 
     on: function (fn) { listeners.push(fn); },
-    emit: function () { listeners.forEach(function (fn) { try { fn(); } catch (e) { /* un écran en erreur ne bloque pas les autres */ } }); },
+    // why : "sync" (données relues en arrière-plan), "expire" (session fermée) ou rien (changement direct)
+    emit: function (why) { listeners.forEach(function (fn) { try { fn(why); } catch (e) { /* un écran en erreur ne bloque pas les autres */ } }); },
     caps: function () { return { demo: GDB.mode === "demo", createStaff: GDB.mode === "demo", reset: GDB.mode === "demo" }; },
 
     /* -------------------------------------------------------------- Démarrage */
@@ -611,6 +613,19 @@
       if (!u || !GSel.isStaff(u) || u.active === false) { GDB.me = null; session = null; persistSession(); } else GDB.me = u;
     },
     lockMs: function () { return Math.max(1, +GSel.settings().lockMinutes || 10) * 60000; },
+    // Session fermée par le serveur (expirée, révoquée, accès retiré) : retour à la connexion
+    _expire: function (message) {
+      var had = !!GDB.me;
+      GDB.me = null; GDB.locked = false; session = null; pending2fa = null; persistSession();
+      if (message) GDB.notice = message;
+      if (had) GDB.emit("expire");
+    },
+    // Production : relire en arrière-plan ce que les collègues et les clients ont changé
+    syncDue: function (maxAge) {
+      var e = GDB.engine, now = Date.now();
+      return !!(GDB.me && !GDB.locked && e.sync && e.syncDue && (now >= e.syncDue || (maxAge > 0 && now - (e.syncedAt || 0) > maxAge)));
+    },
+    sync: function () { return GDB.me && !GDB.locked && GDB.engine.sync ? GDB.engine.sync() : Promise.resolve(false); },
 
     /* ------------------------------------------------------------- Connexion */
     login: function (email, password) {
@@ -644,6 +659,10 @@
           if (!ok) { guardFail(p.key); throw fail("Code incorrect ou expiré.", "code"); }
           pending2fa = null; guardClear(p.key);
           return { user: open(p.user) };
+        }, function (e) {
+          // Session refermée par le moteur (compte client, compte désactivé…) : retour à l'étape du mot de passe
+          if (e && e.field === "session") pending2fa = null;
+          throw e;
         }));
       });
     },
