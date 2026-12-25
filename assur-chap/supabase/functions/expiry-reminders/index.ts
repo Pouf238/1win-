@@ -4,6 +4,10 @@
 // 30 / 15 / 7 / 1 jours avant expiration. Idempotent (1 rappel par seuil/contrat).
 // À planifier quotidiennement (Supabase Scheduled Functions / pg_cron + pg_net),
 // avec l'en-tête Authorization: Bearer <service_role> ou x-internal-secret.
+// Ne concerne que les clients qui ont un compte en ligne : un client du
+// guichet (sans compte) est relancé par l'équipe depuis l'application. Sont
+// aussi écartés les renouvellements déclarés perdus et les clients qui ont
+// demandé à ne pas être relancés. end_date est le dernier jour de garantie.
 // ============================================================================
 import { json, withCors } from "../_shared/cors.ts";
 import { fetchT } from "../_shared/http.ts";
@@ -28,8 +32,10 @@ Deno.serve(withCors("expiry-reminders", async (req) => {
 
   const { data: contracts, error } = await sb
     .from("contracts")
-    .select("id, user_id, contract_number, end_date")
+    .select("id, user_id, client_id, contract_number, end_date")
     .eq("status", "active")
+    .not("user_id", "is", null)
+    .is("lost_at", null)
     .gte("end_date", iso(today))
     .lte("end_date", iso(in30));
   if (error) {
@@ -37,8 +43,20 @@ Deno.serve(withCors("expiry-reminders", async (req) => {
     return json({ error: "Lecture des contrats impossible" }, 500);
   }
 
+  type Row = { id: string; user_id: string | null; client_id: string | null; contract_number: string; end_date: string };
+  const list = (contracts ?? []) as Row[];
+
+  // Clients qui ne veulent pas être relancés
+  const clientIds = [...new Set(list.map((c) => c.client_id).filter((id): id is string => Boolean(id)))];
+  const muted = new Set<string>();
+  if (clientIds.length) {
+    const { data: quiet } = await sb.from("clients").select("id").in("id", clientIds).eq("no_reminder", true);
+    for (const q of (quiet ?? []) as { id: string }[]) muted.add(q.id);
+  }
+
   let sent = 0;
-  for (const c of contracts ?? []) {
+  for (const c of list) {
+    if (!c.user_id || (c.client_id && muted.has(c.client_id))) continue;
     const days = Math.ceil((new Date(c.end_date).getTime() - today.getTime()) / 86400000);
     if (days < 0) continue;
     const cat = "expiring_" + threshold(days);
@@ -67,5 +85,5 @@ Deno.serve(withCors("expiry-reminders", async (req) => {
     }
   }
 
-  return json({ ok: true, scanned: contracts?.length ?? 0, sent });
+  return json({ ok: true, scanned: list.length, sent });
 }));

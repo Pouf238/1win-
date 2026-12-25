@@ -140,18 +140,19 @@ Deno.serve(withCors("cinetpay-webhook", async (req) => {
     policyRef = sj?.policy_ref ?? null;
   } catch (_) { /* système de gestion indisponible : le contrat est émis quand même */ }
 
-  const start = new Date();
-  const end = new Date(start);
-  end.setMonth(end.getMonth() + months);
+  // Échéance : calculée par la base (trigger set_contract_dates, migration 0013).
+  // Dernier jour de garantie inclus, borné à la fin du mois : effet le 05/01
+  // pour 1 mois -> 04/02 ; effet le 31/01 pour 1 mois -> 27/02 (28/02 les années
+  // bissextiles). Un calcul JS par setMonth débordait sur mars.
   const { data: contract, error: contractErr } = await sb
     .from("contracts")
     .insert({
-      user_id: payment.user_id, vehicle_id: meta.vehicleId, company_id: meta.companyId,
+      user_id: payment.user_id, client_id: payment.client_id ?? null, vehicle_id: meta.vehicleId, company_id: meta.companyId,
       plan_id: plan?.id ?? null, quote_id: payment.quote_id, coverage,
       coverage_name: plan?.name ?? COVERAGE.name, premium: payment.amount,
       franchise: Number(meta.franchise) || 0, tariff_detail: tariff,
-      duration_months: months, start_date: start.toISOString().slice(0, 10),
-      end_date: end.toISOString().slice(0, 10), status: "active", insurer_policy_ref: policyRef,
+      duration_months: months, start_date: new Date().toISOString().slice(0, 10),
+      status: "active", channel: "en_ligne", insurer_policy_ref: policyRef,
     })
     .select("id, contract_number")
     .single();

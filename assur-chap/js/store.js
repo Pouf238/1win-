@@ -9,7 +9,19 @@
   var VERSION = 3;
   var uid = function (p) { return (p || "id") + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
 
-  function addMonths(date, m) { var d = new Date(date); d.setMonth(d.getMonth() + m); return d; }
+  // Mois bornés au dernier jour du mois visé (31 janvier + 1 mois = 28 ou 29 février)
+  function addMonths(date, m) {
+    var d = new Date(date), day = d.getDate();
+    d.setDate(1); d.setMonth(d.getMonth() + m);
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return d;
+  }
+  // Dernier jour de garantie, inclus : un contrat d'un mois pris le 05/01 court jusqu'au 04/02 à minuit
+  function coverEnd(start, months) {
+    var d = addMonths(start, months);
+    d.setDate(d.getDate() - 1); d.setHours(23, 59, 59, 999);
+    return d;
+  }
   function iso(d) { return new Date(d).toISOString(); }
   function contractNumber() {
     var y = new Date().getFullYear();
@@ -85,7 +97,7 @@
       var q = tariffQuote(o.vehicle, o.months);
       return Object.assign({
         id: uid("ct"), number: contractNumber(), userId: o.userId, vehicleId: o.vehicleId,
-        startDate: iso(start), endDate: iso(addMonths(start, o.months)),
+        startDate: iso(start), endDate: iso(coverEnd(start, o.months)),
         status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(),
         createdAt: iso(start)
       }, contractTerms(q, o.months));
@@ -140,7 +152,7 @@
         if (!q.ok && v) q = tariffQuote(v, global.PRICING ? global.PRICING.defaultMonths(v) : 12);
         var t = contractTerms(q, c.months);
         if (!q.ok) t.price = c.price;
-        if (t.months !== c.months) c.endDate = iso(addMonths(new Date(c.startDate), t.months));
+        if (t.months !== c.months) c.endDate = iso(coverEnd(new Date(c.startDate), t.months));
         Object.assign(c, t);
         db.payments.forEach(function (p) { if (p.contractId === c.id) p.amount = c.price; });
       });
@@ -292,8 +304,9 @@
       if (!q.ok) return { error: q.message || "Tarif indisponible pour ce véhicule." };
       var c = Object.assign({
         id: uid("ct"), number: contractNumber(), userId: this.db.session, vehicleId: vehicleId,
-        startDate: iso(start), endDate: iso(addMonths(start, q.months)),
-        status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(), createdAt: iso(start)
+        startDate: iso(start), endDate: iso(coverEnd(start, q.months)),
+        status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(), createdAt: iso(start),
+        channel: "en_ligne"
       }, contractTerms(q, q.months));
       this.db.contracts.push(c);
       var pay = { id: uid("pay"), userId: this.db.session, contractId: c.id, method: paymentMethod, amount: c.price, status: "réussi", createdAt: iso(start) };
@@ -304,18 +317,31 @@
       this.notify(this.db.session, "Contrat généré 📄", "Votre contrat " + c.number + " est disponible.", "file", "#contract/" + c.id);
       return c;
     },
+    // Renouvellement : un NOUVEAU contrat prend la suite (l'ancien reste dans l'historique).
+    // S'il est encore en cours, le nouveau démarre le lendemain de son échéance.
     renewContract: function (contractId, paymentMethod) {
-      var c = byId(this.db.contracts, contractId);
-      if (!c) return null;
-      var start = new Date(Math.max(Date.now(), new Date(c.endDate).getTime()));
-      if (c.status !== "active") start = new Date();
-      var q = tariffQuote(byId(this.db.vehicles, c.vehicleId), c.months);
-      if (q.ok) Object.assign(c, contractTerms(q, c.months));
-      c.startDate = iso(start); c.endDate = iso(addMonths(start, c.months)); c.status = "active";
-      c.number = contractNumber(); c.verifyToken = Math.random().toString(36).slice(2, 10).toUpperCase();
-      this.db.payments.push({ id: uid("pay"), userId: this.db.session, contractId: c.id, method: paymentMethod || "orange", amount: c.price, status: "réussi", createdAt: iso(new Date()) });
+      var old = byId(this.db.contracts, contractId);
+      if (!old) return null;
+      this._refreshStatuses();
+      var now = new Date();
+      var start = old.status === "active" && new Date(old.endDate) >= now
+        ? new Date(new Date(old.endDate).getTime() + 1) : now;
+      var v = byId(this.db.vehicles, old.vehicleId);
+      var q = tariffQuote(v, old.months);
+      var terms = q.ok ? contractTerms(q, old.months) : { insurerId: old.insurerId, insurer: old.insurer, coverageId: old.coverageId,
+        coverageName: old.coverageName, price: old.price, months: old.months, franchise: old.franchise || 0, guarantees: old.guarantees, tariff: old.tariff };
+      var c = Object.assign({
+        id: uid("ct"), number: contractNumber(), userId: old.userId, vehicleId: old.vehicleId,
+        startDate: iso(start), endDate: iso(coverEnd(start, terms.months)),
+        status: "active", verifyToken: Math.random().toString(36).slice(2, 10).toUpperCase(), createdAt: iso(now),
+        channel: "en_ligne", renewedFrom: old.id
+      }, terms);
+      if (old.clientId) c.clientId = old.clientId;
+      this.db.contracts.push(c);
+      this.db.payments.push({ id: uid("pay"), userId: old.userId, contractId: c.id, method: paymentMethod || "orange", amount: c.price, status: "réussi", createdAt: iso(now) });
+      this.db.counters.contracts += 1;
       this._save();
-      this.notify(this.db.session, "Contrat renouvelé", "Votre contrat est renouvelé jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + ".", "refresh", "#contract/" + c.id);
+      this.notify(old.userId, "Contrat renouvelé", "Votre véhicule est assuré jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + " inclus.", "refresh", "#contract/" + c.id);
       return c;
     },
 
@@ -390,6 +416,20 @@
       };
     }
   };
+
+  // Outils partagés avec l'application de gestion (js/gstore.js)
+  Store.util = { uid: uid, iso: iso, addMonths: addMonths, coverEnd: coverEnd, contractNumber: contractNumber,
+    tariffQuote: tariffQuote, contractTerms: contractTerms, byId: byId, refCode: refCode, defaultPrefs: defaultPrefs, key: KEY,
+    reload: function () { Store.db = load(); return Store.db; } };
+
+  // Un autre onglet (espace client / gestion) a écrit : on recharge pour ne pas écraser ses données
+  try {
+    global.addEventListener("storage", function (e) {
+      if (e.key !== KEY || !Store.db) return;
+      Store.db = load();
+      if (typeof Store.onExternalChange === "function") Store.onExternalChange();
+    });
+  } catch (e) { /* environnement sans événements de stockage */ }
 
   global.Store = Store;
 })(window);

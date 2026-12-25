@@ -4,15 +4,18 @@
 // et la range dans le bucket privé "contracts". Met à jour contracts.pdf_url.
 //
 // Appelants autorisés :
-//   - le webhook de paiement et les tâches serveur (appel interne) ;
+//   - le webhook de paiement, la vente au guichet et les tâches serveur (appel interne) ;
 //   - le titulaire du contrat, seulement si le PDF manque encore ;
-//   - un administrateur (régénération).
+//   - l'équipe active du cabinet, pour les clients de sa portée (régénération).
+// L'assuré est le nom de la fiche client (un client du guichet n'a pas de
+// compte en ligne). Un contrat « repris » d'un autre intermédiaire n'a pas
+// d'attestation Amas : c'est celle de la compagnie qui fait foi.
 // Avant : n'importe qui muni de la clé publique pouvait viser n'importe quel
 // contrat, et le lien de vérification partait chez un service tiers de QR code.
 // ============================================================================
 import { json, withCors } from "../_shared/cors.ts";
 import { readJson } from "../_shared/http.ts";
-import { isAdmin, isInternal, isUuid } from "../_shared/auth.ts";
+import { inScope, isInternal, isUuid, staffOf } from "../_shared/auth.ts";
 import { rateLimit } from "../_shared/ratelimit.ts";
 import { qrMatrix } from "../_shared/qr.ts";
 import { adminClient, getUser } from "../_shared/supabase.ts";
@@ -106,22 +109,44 @@ Deno.serve(withCors("generate-contract-pdf", async (req) => {
   const { data: c } = await sb.from("contracts").select("*").eq("id", contractId).maybeSingle();
   if (!c) return json({ error: "Contrat introuvable" }, 404);
 
+  // Fiche client du contrat (assuré, gestionnaire) ; à défaut, le compte en ligne
+  const [{ data: cl }, { data: u }] = await Promise.all([
+    c.client_id
+      ? sb.from("clients").select("id, full_name, phone, agent_id").eq("id", c.client_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    c.user_id
+      ? sb.from("users").select("full_name, phone").eq("id", c.user_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  // Dossier du PDF : celui du compte en ligne, sinon celui de la fiche client
+  const folder = String(c.user_id ?? c.client_id ?? "");
+  const filed = typeof c.pdf_url === "string"
+    && [c.user_id, c.client_id].some((id) => id && c.pdf_url.startsWith(`${id}/`));
+
   if (callerId) {
     const owner = c.user_id === callerId;
-    const admin = !owner && (await isAdmin(callerId));
+    const staff = owner ? null : await staffOf(callerId);
     // 404 plutôt que 403 : on ne confirme pas l'existence du contrat d'un autre
-    if (!owner && !admin) return json({ error: "Contrat introuvable" }, 404);
-    if (owner && c.pdf_url) return json({ ok: true, path: c.pdf_url });
+    if (!owner && !(staff && (staff.scope === "all" || inScope(staff, cl)))) return json({ error: "Contrat introuvable" }, 404);
+    // Le titulaire ne régénère pas : il reçoit le PDF déjà rangé dans son dossier
+    if (owner && filed) return json({ ok: true, path: c.pdf_url });
     if (!["active", "expired"].includes(c.status)) return json({ error: "Ce contrat n'est pas encore émis" }, 409);
-    const limited = await rateLimit(`pdf:${callerId}`, 10, 600);
+    const limited = await rateLimit(`pdf:${callerId}`, staff ? 60 : 10, 600);
     if (limited) return limited;
   }
+  if (c.channel === "reprise") {
+    return json({ error: "Contrat repris d'un autre intermédiaire : son attestation est celle délivrée par la compagnie." }, 409);
+  }
+  if (!folder) return json({ error: "Contrat sans titulaire" }, 409);
 
-  const [{ data: u }, { data: v }, { data: ic }] = await Promise.all([
-    sb.from("users").select("full_name, phone").eq("id", c.user_id).maybeSingle(),
+  const [{ data: v }, { data: ic }, { data: settings }] = await Promise.all([
     sb.from("vehicles").select("brand, model, year, plate, vin, fiscal_power, fuel, payload_kg, engine_cc").eq("id", c.vehicle_id).maybeSingle(),
     sb.from("insurance_companies").select("name").eq("id", c.company_id).maybeSingle(),
+    sb.from("app_settings").select("company_name").eq("id", true).maybeSingle(),
   ]);
+  // Compagnie qui porte le risque (paramètre du cabinet), sinon l'assureur du contrat
+  const insurer = String(settings?.company_name ?? "").trim() || ic?.name || INSURER.name;
+  const insured = { name: cl?.full_name ?? u?.full_name ?? "", phone: cl?.phone ?? u?.phone ?? "-" };
 
   // Page de vérification : /verify sur le site Next.js (VERIFY_URL pour la changer)
   const verifyBase = Deno.env.get("VERIFY_URL") ?? `${(Deno.env.get("APP_URL") ?? "").replace(/\/+$/, "")}/verify`;
@@ -149,10 +174,10 @@ Deno.serve(withCors("generate-contract-pdf", async (req) => {
   // Les 5 premières lignes sont à côté du QR code : valeurs courtes uniquement
   const rows: ([string, string] | null)[] = [
     ["N° de contrat", c.contract_number],
-    ["Assureur", ic?.name ?? INSURER.name],
+    ["Assureur", insurer],
     ["Garantie", c.coverage_name ?? COVERAGE.name],
-    ["Assuré", u?.full_name ?? ""],
-    ["Téléphone", u?.phone ?? "-"],
+    ["Assuré", insured.name],
+    ["Téléphone", insured.phone],
     ["Véhicule", `${v?.brand ?? ""} ${v?.model ?? ""} (${v?.year ?? ""})`],
     ["Immatriculation", v?.plate ?? ""],
     ["N° de châssis", v?.vin ?? "-"],
@@ -186,7 +211,7 @@ Deno.serve(withCors("generate-contract-pdf", async (req) => {
   text("Amas Assurances — L'assurance auto digitale de l'Afrique francophone", { x: 40, y: 56, size: 8, font, color: MUTED });
 
   const bytes = await pdf.save();
-  const path = `${c.user_id}/${c.contract_number}.pdf`;
+  const path = `${folder}/${c.contract_number}.pdf`;
   const up = await sb.storage.from("contracts").upload(path, bytes, { contentType: "application/pdf", upsert: true });
   if (up.error) {
     console.error("generate-contract-pdf: upload", up.error.message);
