@@ -66,7 +66,20 @@ function stats_page(string $tpl, array $d): void {
     else stats_track('page', 0, (string) ($d['pg']['title'] ?? $d['title'] ?? ''));
 }
 /** Lien WhatsApp compté : passe par /go/whatsapp, qui enregistre le clic puis redirige vers wa.me (toujours le numéro de la boutique). */
-function wa_go(string $msg = ''): string { return '/go/whatsapp' . ($msg !== '' ? '?m=' . rawurlencode(mb_substr($msg, 0, 300)) : ''); }
+const WA_MSG_MAX = 700;   // longueur maximale du message pré-rempli (assez pour un produit avec ses options et son prix, ou une sélection de produits)
+function wa_go(string $msg = ''): string { return '/go/whatsapp' . ($msg !== '' ? '?m=' . rawurlencode(mb_substr($msg, 0, WA_MSG_MAX)) : ''); }
+
+/**
+ * Message WhatsApp pré-rempli depuis une fiche produit : le produit, son adresse, la quantité, les options choisies et le prix affiché.
+ * L'atelier reçoit tout de suite la demande complète, sans avoir à reposer les questions. assets/js/configurator.js refait le même message à chaque changement d'option.
+ */
+function wa_product_msg(array $p, array $q): string {
+    $head = 'Bonjour Symo Print, je souhaite commander : ' . $p['name'] . ' (' . abs_url('/p/' . $p['slug']) . '). Quantité : ' . (int) ($q['qty'] ?? 0) . '. ';
+    $tail = ' Prix affiché sur le site : ' . money((float) ($q['total'] ?? 0)) . '.';
+    $opts = implode(' ; ', array_map(fn($l) => $l[0] . ' : ' . $l[1], $q['summary'] ?? [])); $room = WA_MSG_MAX - mb_strlen($head) - mb_strlen($tail) - 1;
+    if (mb_strlen($opts) > $room) $opts = mb_substr($opts, 0, max(0, $room - 1)) . '…';
+    return $head . $opts . ($opts !== '' ? '.' : '') . $tail;
+}
 
 // ---------------------------------------------------------------- lecture (tableau de bord, résumé)
 /** Statistiques d'une période [du, au] (dates Y-m-d incluses). */

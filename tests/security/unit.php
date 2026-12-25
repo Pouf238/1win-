@@ -63,4 +63,144 @@ $t('SMTP-07', "envoi réel avec le mot de passe saisi dans l'admin (fichier pér
 $t('PWNED-01', 'mot de passe fuité détecté (k-anonymat), sain accepté', fn() => pw_pwned('Compromised-Pass-1') === true && pw_pwned('Unique-Phrase-Jamais-Vue-2026-qZ') === false);
 $t('PWNED-02', 'politique : mot de passe fuité refusé avec message clair', function () { $m = pw_policy('Compromised-Pass-1', 'x@y.fr'); return is_string($m) && str_contains($m, 'fuites') ? true : 'non refusé : ' . json_encode($m); });
 $t('PWNED-03', "service injoignable : échec ouvert (jamais de blocage de l'inscription)", function () { $orig = cfg('pwned_url'); $GLOBALS['CFG']['pwned_url'] = 'http://127.0.0.1:9/range/'; $r = pw_pwned('Compromised-Pass-1'); $m = pw_policy('Cheval-Vert-Lune-2026!', 'x@y.fr'); $GLOBALS['CFG']['pwned_url'] = $orig; return $r === null && $m === null ? true : 'bloqué'; });
+// ---- recherche du site (lib/search.php) : tolérante, sans rien inventer
+$t('SEARCH-01', 'recherche : accents, pluriels, mots collés ou coupés ramenés à la même forme', function () {
+    if (search_norm('Bâches & T-shirts « Été »') !== 'baches t shirts ete') return 'norm : ' . search_norm('Bâches & T-shirts « Été »');
+    foreach (['cartes' => 'cart', 'carte' => 'cart', 'brodées' => 'brod', 'brodé' => 'brod', 'bâches' => 'bach', 'sac' => 'sac', 'sacs' => 'sac', 'mug' => 'mug', 'panneaux' => 'panneau'] as $w => $st) if (search_stem(search_norm($w)) !== $st) return "racine de $w : " . search_stem(search_norm($w));
+    foreach (['tee shirt', 'tee-shirts', 't shirt', 'T-Shirts', 'tshirt'] as $q) if (search_words($q) !== ['tshirt']) return "tshirt : $q → " . json_encode(search_words($q));
+    foreach (['roll up', 'roll-ups', 'Rollup'] as $q) if (search_words($q) !== ['rollup']) return "rollup : $q";
+    return true; });
+$t('SEARCH-02', 'recherche : chaque mot courant des clients (« cachet », « tricot », « bic »…) mène à un mot réellement présent dans le catalogue', function () {
+    foreach (SEARCH_ALIAS as $k => $targets) { if (in_array($k, SEARCH_STOP, true)) return "mot ignoré ET équivalent : $k"; foreach ($targets as $a) { if ($a !== search_norm($a)) return "cible non normalisée : $a"; if (!search_products($a)['scores']) return "cible sans fiche : $k → $a"; } }
+    return true; });
+$t('SEARCH-03', 'recherche : les demandes réelles trouvent le bon produit (mots collés, fautes de frappe, mots de liaison, équivalents) ; un mot inconnu ne renvoie rien', function () {
+    $first = function (string $q) { $r = search_products($q); $id = array_key_first($r['scores']); return $id === null ? '' : search_norm((string) DB::val('SELECT name FROM products WHERE id=?', [$id])); };
+    // demande → mot que doit contenir le NOM du premier résultat (noms du catalogue d'origine, sans accent)
+    $want = ['tshirt' => 't shirts', 'tee shirt personnalisé' => 't shirts', 'rollup' => 'roll up', 'roll up' => 'roll up', 'cartes de visites' => 'cartes de visite', 'carte visite pas cher' => 'cartes de visite', 'banderolle' => 'banderoles',
+        'impression flyers abidjan pas cher' => 'flyers', 'prospectus' => 'flyers', 'cachet' => 'tampons', 'baches' => 'baches', 'BÂCHE' => 'baches', 'stiker' => 'stickers'];
+    foreach ($want as $q => $word) { $got = $first($q); if (!str_contains($got, $word)) return "« $q » → « $got » (attendu : « $word »)"; }
+    foreach (['xyzxyz', 'maillot', '', 'a', '%', '_', "';--", '%%%'] as $q) if (search_products($q)['scores']) return "résultat inattendu pour « $q »";
+    $tot = (int) DB::val('SELECT COUNT(*) FROM products WHERE active=1'); if (count(search_products("' OR 1=1 --")['scores']) > $tot / 2) return 'une recherche piégée renvoie le catalogue entier';   // les mots sont comparés en PHP, jamais collés dans une requête
+    $r = search_products('flyers zzzzqq'); if (!$r['scores'] || $r['dropped'] !== ['zzzzqq']) return 'mot introuvable non signalé : ' . json_encode($r['dropped']);
+    $n = count(search_products('grand format')['scores']); $c = (int) DB::val("SELECT COUNT(*) FROM products p JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (c.slug='grand-format' OR c.parent_id=(SELECT id FROM categories WHERE slug='grand-format'))");
+    return $c > 0 && $n >= $c ? true : "rubrique entière : $n résultats pour $c produits"; });
+// ---- typographie française (lib/typo.php) : espaces insécables dans le texte visible seulement
+$t('TYPO-01', 'typographie : espace insécable avant « ? ! ; : » et dans les guillemets, « e-mail » et « t-shirt » jamais coupés', function () {
+    $nb = "\u{00A0}"; $o = typo_fr('<html><head><title>A : B ?</title></head><body><p>Un suivi de commande ? Écrivez-nous ! « flyers » ; 10 % ; par e-mail, T-shirts</p><b>Prix</b> : 15 000 FCFA</body></html>');
+    foreach (["commande{$nb}? Écrivez-nous{$nb}!", "«{$nb}flyers{$nb}»{$nb};", "10{$nb}%", '<span class="nw">e-mail</span>', '<span class="nw">T-shirts</span>', "</b>{$nb}: 15 000 FCFA", '<title>A : B ?</title>'] as $need) if (!str_contains($o, $need)) return 'manque : ' . str_replace($nb, '⍽', $need) . ' dans ' . str_replace($nb, '⍽', $o);
+    return true; });
+$t('TYPO-02', 'typographie : balises, attributs, scripts, données structurées, champs de formulaire et adresses jamais modifiés ; page sans <body> rendue telle quelle', function () {
+    $in = '<body><a href="/x?a=1 : 2" title="Quoi ?" data-m="a ; b">ok</a><script type="application/ld+json">{"a":"x : y ?"}</script><textarea>a : b ?</textarea><select><option>— Choisir : —</option></select><pre>k : v</pre><code>a ? b : c</code><svg><text>a : b</text></svg><!-- note : x --><p>mon-e-mail@x.ci https://x.ci/e-mail http ://x 8h : 21h</p></body>';
+    $o = typo_fr($in); $nb = "\u{00A0}";
+    foreach (['href="/x?a=1 : 2" title="Quoi ?" data-m="a ; b"', '{"a":"x : y ?"}', '<textarea>a : b ?</textarea>', '<option>— Choisir : —</option>', '<pre>k : v</pre>', '<code>a ? b : c</code>', '<svg><text>a : b</text></svg>', '<!-- note : x -->', 'mon-e-mail@x.ci https://x.ci/e-mail http ://x', "8h{$nb}: 21h"] as $keep) if (!str_contains($o, $keep)) return 'modifié à tort : ' . $keep;
+    if (typo_fr('sans corps : rien ?') !== 'sans corps : rien ?') return 'page sans body modifiée';
+    if (strip_tags(str_replace($nb, ' ', $o)) !== strip_tags($in)) return 'un mot a changé';
+    $GLOBALS['CFG']['typo'] = false; $off = typo_fr($in); unset($GLOBALS['CFG']['typo']); return $off === $in ? true : 'interrupteur typo sans effet'; });
+// ---- revue complète du 25 déc. 2026 : titres « comme on cherche », textes fidèles aux fonctions ouvertes, robots, horaires
+$t('TITRES-01', 'titres des produits : lisibles, avec « à Abidjan », jamais trop longs, sans répéter le nom de la boutique', function () {
+    $rows = DB::all('SELECT * FROM products WHERE active=1'); if (count($rows) < 20) return 'catalogue de test vide';
+    $shop = (string) shop('shop_name'); $des = 0; $lead = 0;
+    foreach ($rows as $p) {
+        $ti = product_title($p); $h = product_h1($p); $n = (string) $p['name'];
+        if ($ti === '' || mb_strlen($ti) > 62) return "titre trop long ou vide ({$p['slug']}) : $ti";
+        if (!str_contains($ti, 'à Abidjan')) return "titre sans la ville ({$p['slug']}) : $ti";
+        if ($shop !== '' && mb_stripos($ti, $shop) !== false) return "nom de la boutique dans le titre ({$p['slug']})";
+        if (preg_match('/\s{2,}|^\s|\s$/u', $ti . '|' . $h)) return "espaces en trop ({$p['slug']})";
+        if ($h === '' || (mb_strlen($h) > 46 && $h !== $n)) return "grand titre trop long ({$p['slug']}) : $h";
+        if (mb_strtoupper(mb_substr($h, 0, 1)) !== mb_substr($h, 0, 1)) return "grand titre sans majuscule ({$p['slug']}) : $h";
+        if (str_contains($ti, ' : dès ')) { $des++; if (price_on_request($p) || !str_contains($ti, money($p['price_from']))) return "prix du titre différent du prix du produit ({$p['slug']}) : $ti"; }
+        if (price_on_request($p) && preg_match('/\d\s*FCFA/u', $ti)) return "prix affiché pour un produit sur devis ({$p['slug']})";
+        if (in_array($p['slug'], SEO_PRINT, true)) { $lead++; if (!preg_match("/^Impression (de |d')/u", product_lead($p))) return "produit imprimé sans « Impression de » ({$p['slug']})"; }
+        if (isset(SEO_LEAD[$p['slug']]) && product_lead($p) !== SEO_LEAD[$p['slug']]) return "titre choisi ignoré ({$p['slug']})";
+    }
+    if ($des < 5 || $lead < 5) return "trop peu de titres avec prix ($des) ou avec « Impression de » ($lead)";
+    return product_title(['name' => 'Objet très long dont le nom dépasse largement la place disponible dans un titre de page', 'slug' => 'x', 'price_from' => 0]) !== '' ? true : 'nom très long : titre vide'; });
+$t('TITRES-02', "fiche produit : les 3 lignes d'essentiel (prix, délai, livraison) disent vrai et leurs icônes existent", function () {
+    foreach (DB::all('SELECT * FROM products WHERE active=1') as $p) {
+        $x = Pricing::parse($p); $f = product_facts($p, $x); if (count($f) !== 3) return "pas 3 lignes ({$p['slug']})";
+        foreach ($f as [$ic, $tx]) { if (!isset(ICONS[$ic])) return "icône inconnue : $ic"; if (trim($tx) === '' || mb_strlen($tx) > 90) return "ligne vide ou trop longue ({$p['slug']}) : $tx"; }
+        if (price_on_request($p)) { if (!str_starts_with($f[0][1], 'Prix sur devis')) return "produit sur devis avec un prix ({$p['slug']})"; }
+        elseif (!str_starts_with($f[0][1], 'À partir de ' . money($p['price_from']))) return "prix de départ différent ({$p['slug']}) : {$f[0][1]}";
+        if (str_contains($f[0][1], ' ex.') || preg_match('/pour 1 /u', $f[0][1])) return "unité abrégée ou quantité 1 ({$p['slug']}) : {$f[0][1]}";
+        if (($p['pricing_model'] ?? '') === 'area' && str_contains($f[0][1], ' pour ')) return "quantité affichée pour un prix au m² ({$p['slug']})";
+        if (!str_starts_with($f[1][1], 'Fabrication en ')) return "délai absent ({$p['slug']}) : {$f[1][1]}";
+    }
+    return true; });
+$t('TITRES-03', 'rubriques : titre de recherche choisi, grand titre avec la ville quand il tient, titre saisi dans l\'admin prioritaire', function () {
+    foreach (DB::all('SELECT * FROM categories WHERE active=1') as $c) {
+        $ti = cat_meta_title($c); $h = cat_h1($c);
+        if ($ti === '' || mb_strlen($ti) > 62) return "titre de rubrique trop long ({$c['slug']}) : $ti";
+        if ($h === '' || (mb_strlen($h) > 46 && $h !== (string) $c['name'])) return "grand titre de rubrique trop long ({$c['slug']}) : $h";
+        if (isset(CAT_TITLE[$c['slug']]) && !stored_meta_ok((string) ($c['seo_title'] ?? '')) && $ti !== CAT_TITLE[$c['slug']]) return "titre choisi ignoré ({$c['slug']})";
+    }
+    foreach (CAT_TITLE as $slug => $ti) if (mb_strlen($ti) > 62 || !preg_match("/Abidjan|Côte d'Ivoire/u", $ti)) return "titre de rubrique hors règle : $slug";
+    return cat_h1(['slug' => 'inconnue', 'name' => 'Papeterie']) === 'Papeterie à Abidjan' ? true : 'ville absente du grand titre'; });
+$t('VERITE-01', "textes d'origine reconnus : identiques à ceux de l'installation (sinon la correction ne s'appliquerait plus)", function () {
+    foreach (HELP_SEED as $k => $txt) if ((int) DB::val('SELECT COUNT(*) FROM faqs WHERE answer=?', [$txt]) !== 1) return "réponse d'origine « $k » introuvable dans l'aide installée";
+    foreach (PAGE_SEED as [$old, $new]) if ((int) DB::val("SELECT COUNT(*) FROM pages WHERE content LIKE ?", ['%' . $old . '%']) < 1) return "phrase d'origine introuvable dans les pages : $old";
+    if ((int) DB::val('SELECT COUNT(*) FROM pages WHERE content LIKE ?', ['%' . SEED_ADDRESS . '%']) < 1) return "adresse d'origine introuvable dans les pages";
+    foreach (PAGE_TITLE as $slug => [$seed, $seo]) { if ((string) DB::val('SELECT title FROM pages WHERE slug=?', [$slug]) !== $seed) return "titre d'origine différent : $slug"; if (mb_strlen($seo) > 62) return "titre de page trop long : $slug"; }
+    return true; });
+$t('VERITE-02', "aide : réponse d'origine corrigée seulement si la fonction est fermée ; réponse modifiée par le propriétaire jamais touchée", function () {
+    // état des fonctions imposé pour le test (en mémoire seulement), puis remis comme avant
+    $set = function (bool $on) { features_reset(); $s = features_load(); foreach (['orders', 'payments', 'accounts', 'tracking'] as $k) $s[$k]['effective'] = $on; $GLOBALS['__features'] = $s; };
+    $restore = function () { features_reset(); };
+    try {
+        $set(true); if (!feature('orders') || !feature('accounts') || !feature('tracking') || !feature('payments')) return 'préparation : fonctions non ouvertes';
+        foreach (HELP_SEED as $k => $txt) if (help_truth($txt) !== null) return "fonction ouverte : la réponse « $k » ne doit pas changer";
+        $set(false); if (feature('orders') || feature('accounts')) return 'préparation : fonctions non fermées';
+        foreach (HELP_SEED as $k => $txt) {
+            $r = help_truth($txt); if (!is_string($r) || trim($r) === '' || $r === $txt) return "fonction fermée : réponse « $k » non corrigée";
+            if (preg_match('/panier|espace client|numéro de suivi|passerelle|carte en ligne/iu', $r)) return "réponse « $k » : parle encore d'une fonction fermée → $r";
+            if (help_truth($txt . ' Précision du propriétaire.') !== null || help_truth('Réponse écrite par le propriétaire.') !== null) return "réponse modifiée par le propriétaire touchée ($k)";
+        }
+        $pay = (string) help_truth(HELP_SEED['pay']); foreach (pay_labels() as $lb) if (!str_contains($pay, $lb)) return "moyen de paiement activé absent de la réponse : $lb";
+        foreach (help_rows() as $r) if (in_array($r['answer'], HELP_SEED, true)) return "help_rows() renvoie encore un texte d'origine : {$r['question']}";
+        $ll = llms_txt(); if (!str_contains($ll, '## Questions fréquentes') || str_contains($ll, 'ajoutez au panier')) return 'llms.txt : questions absentes ou réponse non corrigée';
+    } finally { $restore(); }
+    return count(help_rows(2)) === 2 ? true : 'help_rows(limite) ne limite pas'; });
+$t('VERITE-03', "pages : adresse des Réglages à la place de l'adresse d'origine, lignes « à compléter » masquées, le reste intact", function () {
+    $h = '<h2>Éditeur</h2><p><strong>Symo Print</strong><br>' . SEED_ADDRESS . ', Abidjan<br>Forme juridique : <em>à compléter dans l\'administration</em><br>RCCM : <em>à compléter</em><br>Téléphone : +225 05</p><p>Directeur de la publication : <em>à compléter</em></p><h2>Hébergement</h2><p>Hostinger</p>';
+    $old = Settings::get('address', ''); Settings::set('address', '326 Rue des Tests <b>');
+    try { $o = truth_html($h); } finally { Settings::set('address', $old); }
+    if (str_contains($o, SEED_ADDRESS) || !str_contains($o, '326 Rue des Tests &lt;b&gt;')) return "adresse non remplacée (ou non protégée) : $o";
+    if (preg_match('/à compléter|Forme juridique|RCCM|Directeur de la publication/u', $o)) return "ligne à compléter encore visible : $o";
+    if (!str_contains($o, 'Téléphone : +225 05') || !str_contains($o, '<h2>Hébergement</h2><p>Hostinger</p>') || preg_match('~<p>\s*</p>|<p>\s*<br~u', $o)) return "contenu abîmé : $o";
+    $ok = '<p>Forme juridique : SARL<br>RCCM : CI-ABJ-0000</p>'; if (truth_html($ok) !== $ok) return 'ligne complétée par le propriétaire modifiée';
+    $pg = ['slug' => 'x', 'title' => 'Titre libre', 'content' => '<h2>Titre</h2><p>Première phrase utile.</p><ul><li>Un</li><li>Deux</li></ul>', 'seo_desc' => 'Description choisie par le propriétaire.'];
+    if (page_meta_desc($pg) !== 'Description choisie par le propriétaire.') return 'description du propriétaire ignorée';
+    $pg['seo_desc'] = mb_substr(trim(strip_tags($pg['content'])), 0, 155); $d = page_meta_desc($pg); if (str_contains($d, 'TitrePremière') || str_starts_with($d, 'Titre') || mb_strlen($d) > 156) return "description automatique non nettoyée : $d";
+    if (page_meta_title(['slug' => 'nos-services', 'title' => 'Nos services']) !== PAGE_TITLE['nos-services'][1] || page_meta_title(['slug' => 'nos-services', 'title' => 'Mes services à moi']) !== 'Mes services à moi') return 'titre de page : règle « tant que le titre est celui d\'origine » non respectée';
+    $c = contact_meta_desc(); return mb_strlen($c) <= 161 && str_contains($c, (string) shop('phone')) ? true : "description de la page contact : $c"; });
+$t('ROBOTS-01', 'robots.txt : tout le monde est invité, les robots de recherche et des IA sont nommés, rien d\'utile n\'est interdit', function () {
+    $r = robots_txt(); $lines = array_map('trim', explode("\n", $r));
+    foreach (array_merge(['*'], ROBOTS_NAMED) as $ua) if (!in_array('User-agent: ' . $ua, $lines, true)) return "robot non nommé : $ua";
+    foreach (['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'Bingbot', 'Googlebot'] as $ua) if (!in_array($ua, ROBOTS_NAMED, true)) return "robot attendu absent de la liste : $ua";
+    if (in_array('Disallow: /', $lines, true)) return 'tout le site est interdit';
+    if (substr_count($r, "Allow: /\n") < 2) return 'deux groupes attendus avec « Allow: / »';
+    foreach (['/admin', '/compte', '/panier', '/recherche', '/favoris'] as $d) if (substr_count($r, 'Disallow: ' . $d) < 2) return "page privée non protégée dans les deux groupes : $d";
+    foreach (['/p/', '/c/', '/prix', '/devis', '/llms.txt', '/assets'] as $d) if (preg_match('~^Disallow: ' . preg_quote($d, '~') . '~m', $r)) return "page utile interdite : $d";
+    if (!preg_match('~^Sitemap: https?://\S+/sitemap\.xml$~m', $r) || !str_contains($r, '/llms.txt')) return 'plan du site ou llms.txt absent';
+    $u = array_column(content_page_urls(), 0); if (count($u) !== count(array_unique($u)) || !in_array('/mentions-legales', $u, true) || !in_array('/livraison', $u, true)) return 'pages de contenu absentes du plan du site';
+    DB::q("UPDATE pages SET active=0 WHERE slug='cgv'"); $u2 = array_column(content_page_urls(), 0); DB::q("UPDATE pages SET active=1 WHERE slug='cgv'"); if (in_array('/cgv', $u2, true)) return 'page désactivée laissée dans le plan du site';
+    $all = array_column(public_urls(), 0); if (count($all) !== count(array_unique($all))) return 'adresse en double dans le plan du site';
+    $il = itemlist_jsonld('Rubrique', [['name' => 'A', 'slug' => 'a'], ['name' => 'B', 'slug' => 'b']]);
+    return $il['@type'] === 'ItemList' && $il['numberOfItems'] === 2 && $il['itemListElement'][1]['position'] === 2 && str_ends_with($il['itemListElement'][1]['url'], '/p/b') ? true : 'liste de produits (données structurées) incorrecte'; });
+$t('OUVERT-01', '« Ouvert / Fermé » : calculé d\'après les horaires, rien d\'affiché un jour férié ou si les horaires ne se lisent pas', function () {
+    $H = "Lundi à vendredi : 8h00 – 21h30\nSamedi : 11h30 – 23h00\nDimanche : fermé"; $at = fn(string $d) => new DateTimeImmutable($d);
+    $say = function (string $d, ?string $h = null) use ($H, $at) { $s = open_status($at($d), $h ?? $H); return $s === null ? null : $s['text'] . ($s['more'] !== '' ? ' · ' . $s['more'] : ''); };
+    $exp = ['2026-12-24 07:59' => 'Fermé · ouvre à 8h00', '2026-12-24 08:00' => "Ouvert · jusqu'à 21h30", '2026-12-24 21:29' => "Ouvert · jusqu'à 21h30", '2026-12-24 21:30' => 'Fermé', '2026-12-25 10:00' => null,
+        '2026-12-26 09:00' => 'Fermé · ouvre à 11h30', '2026-12-26 23:10' => 'Fermé · ouvre lundi à 8h00', '2026-12-27 12:00' => 'Fermé · ouvre demain à 8h00', '2026-12-31 22:00' => 'Fermé', '2027-01-01 10:00' => null];
+    foreach ($exp as $d => $want) if (($got = $say($d)) !== $want) return "$d : attendu « " . ($want ?? 'rien') . ' », obtenu « ' . ($got ?? 'rien') . ' »';
+    foreach (['2026-04-06', '2026-05-14', '2026-05-25', '2027-03-29', '2027-05-06', '2027-05-17', '2026-08-07', '2026-11-15'] as $d) if (!is_public_holiday($at($d))) return "jour férié non reconnu : $d";
+    foreach (['2026-04-05', '2026-12-24', '2027-03-30', '2026-07-14'] as $d) if (is_public_holiday($at($d))) return "jour ordinaire pris pour un férié : $d";
+    foreach (['Sur rendez-vous', '', "Tous les jours : 20h00 – 2h00", 'Lundi : matin'] as $bad) if ($say('2026-12-23 12:00', $bad) !== null) return "horaires illisibles ou de nuit : quelque chose est affiché ($bad)";
+    if ($say('2026-12-23 12:30', 'Lundi à samedi : 8h-12h / 14h-18h') !== 'Fermé · ouvre à 14h00' || $say('2026-12-26 14:00', 'Lundi à samedi : 8h-12h / 14h-18h') !== "Ouvert · jusqu'à 18h00") return 'pause de midi mal gérée';
+    return true; });
+$t('FAVORIS-01', 'favoris sans compte et message WhatsApp : identifiants nettoyés, message jamais trop long', function () {
+    if (fav_ids('12,5,abc,5,-3, 7;DROP') !== [12, 5, 3, 7]) return 'liste mal nettoyée : ' . json_encode(fav_ids('12,5,abc,5,-3, 7;DROP'));
+    if (count(fav_ids(implode(',', range(1, 80)))) !== 30 || fav_ids('') !== [] || fav_ids('0,000') !== []) return 'limite de 30 ou valeurs nulles';
+    $p = DB::row('SELECT * FROM products WHERE active=1 ORDER BY id LIMIT 1'); $q = ['qty' => 500, 'total' => 52500, 'summary' => array_fill(0, 60, ['Option très longue', 'Valeur très longue choisie par le client'])];
+    $m = wa_product_msg($p, $q); if (mb_strlen($m) > WA_MSG_MAX) return 'message trop long : ' . mb_strlen($m);
+    return str_contains($m, (string) $p['name']) && str_contains($m, '/p/' . $p['slug']) && str_contains($m, money(52500)) && str_contains($m, 'Quantité : 500') ? true : "message incomplet : $m"; });
 echo json_encode($res, JSON_UNESCAPED_UNICODE), "\n";

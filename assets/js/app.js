@@ -56,9 +56,28 @@
   }
 
   // favoris
+  // Favoris. Avec un compte : enregistrés dans l'espace client. Sans compte : gardés dans ce navigateur (30 au plus), page /favoris — rien n'est envoyé au site.
+  var FK = 'sp_favs', logged = d.body.hasAttribute('data-u'), favPage = $('[data-favpage]');
+  function favGet() { try { var a = JSON.parse(localStorage.getItem(FK) || '[]'); return Array.isArray(a) ? a.map(Number).filter(function (n, i, t) { return n > 0 && n === Math.floor(n) && t.indexOf(n) === i; }).slice(0, 30) : []; } catch (e) { return []; } }
+  function favSet(a) { try { localStorage.setItem(FK, JSON.stringify(a.slice(0, 30))); } catch (e) {} }
+  function favMark(id, on) { $$('[data-fav="' + id + '"]').forEach(function (x) { x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); x.setAttribute('aria-label', on ? 'Retirer des favoris' : 'Ajouter aux favoris'); }); }
+  function favUrl(a) { return '/favoris' + (a.length ? '?ids=' + a.join(',') : ''); }
+  function favShow(a) { $$('[data-favn]').forEach(function (x) { x.textContent = a.length || ''; }); $$('a[data-favlink]').forEach(function (x) { x.setAttribute('href', favUrl(a)); }); }
+  if (!logged) {
+    var mine = favGet(); mine.forEach(function (id) { favMark(id, true); }); favShow(mine);
+    if (favPage) {
+      var shown = (favPage.getAttribute('data-ids') || '').split(',').filter(Boolean).map(Number), same = shown.length === mine.length && shown.every(function (n) { return mine.indexOf(n) >= 0; });
+      if (!/[?&]ids=/.test(location.search) && mine.length) location.replace(favUrl(mine));            // « Mes favoris » ouvert sans liste : on affiche celle de cet appareil
+      else if (!same && shown.length) { var sh = $('[data-favshared]', favPage); if (sh) sh.hidden = false; favPage = null; }   // sélection reçue de quelqu'un d'autre : on ne la remplace pas
+    }
+  }
   d.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-fav]'); if (!b) return; e.preventDefault();
-    api('/api/favori', { id: +b.getAttribute('data-fav') }).then(function (r) { if (r.login) { location.href = '/compte/connexion'; return; } if (r.ok) $$('[data-fav="' + b.getAttribute('data-fav') + '"]').forEach(function (x) { x.classList.toggle('on', r.on); }); });
+    var b = e.target.closest('[data-fav]'); if (!b) return; e.preventDefault(); var id = +b.getAttribute('data-fav');
+    b.classList.add('pop'); setTimeout(function () { b.classList.remove('pop'); }, 180);
+    if (logged) { api('/api/favori', { id: id }).then(function (r) { if (r.login) { location.href = '/compte/connexion'; return; } if (r.ok) favMark(id, r.on); }); return; }
+    var a = favGet(), i = a.indexOf(id), on = i < 0; if (on) a.unshift(id); else a.splice(i, 1);
+    favSet(a); a = favGet(); favMark(id, on); favShow(a);
+    if (favPage && !on) location.replace(favUrl(a));   // retiré depuis « Mes favoris » : la page, le message WhatsApp et le lien de devis se remettent à jour
   });
 
   // filtres et tri : envoi automatique

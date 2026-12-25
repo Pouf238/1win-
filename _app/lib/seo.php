@@ -22,7 +22,7 @@ function geo_phrase(): string { return "livraison dans toute la Côte d'Ivoire";
 /** Titre d'une rubrique : celui saisi dans l'administration, sinon (vide, ou ancien titre automatique « … : impression en ligne à Abidjan ») le titre calculé. */
 function cat_meta_title(array $c): string {
     $t = trim((string) ($c['seo_title'] ?? '')); $auto = $t === $c['name'] . ' : impression en ligne à Abidjan';   // titre posé automatiquement à l'installation
-    return !$auto && stored_meta_ok($t) ? $t : seo_title_for((string) $c['name'], false);
+    return !$auto && stored_meta_ok($t) ? $t : (CAT_TITLE[(string) ($c['slug'] ?? '')] ?? seo_title_for((string) $c['name'], false));
 }
 /** Description d'une rubrique : celle saisie dans l'administration si c'est un vrai texte à part (ni vide, ni simple copie du résumé, ni promesse de commande en ligne fermée),
  *  sinon le résumé de la rubrique + « Imprimerie à Abidjan, livraison dans toute la Côte d'Ivoire ». */
@@ -94,6 +94,43 @@ function business_jsonld(): array {
         + ($cats ? ['hasOfferCatalog' => ['@type' => 'OfferCatalog', 'name' => 'Catalogue ' . shop('shop_name'), 'url' => abs_url('/catalogue'),
             'itemListElement' => array_map(fn($c) => ['@type' => 'OfferCatalog', 'name' => $c['name'], 'url' => abs_url('/c/' . $c['slug'])], $cats)]] : [])
         + ($same ? ['sameAs' => $same] : []);
+}
+// ---------------------------------------------------------------- « Ouvert / Fermé » en ce moment (25 déc. 2026)
+// Calculé à partir des horaires saisis dans les Réglages, à l'heure d'Abidjan. On n'invente rien : si les horaires ne se lisent pas,
+// si une plage passe minuit, ou si c'est un jour férié (les horaires habituels ne s'appliquent peut-être pas), on n'affiche rien.
+/** Jours fériés de Côte d'Ivoire calculables : dates fixes + lundi de Pâques, Ascension, lundi de Pentecôte (les fêtes musulmanes dépendent de la lune : non calculées). */
+function is_public_holiday(DateTimeImmutable $d): bool {
+    if (in_array($d->format('m-d'), ['01-01', '05-01', '08-07', '08-15', '11-01', '11-15', '12-25'], true)) return true;
+    $y = (int) $d->format('Y'); $a = $y % 19; $b = intdiv($y, 100); $c = $y % 100; $h = (19 * $a + $b - intdiv($b, 4) - intdiv($b - intdiv($b + 8, 25) + 1, 3) + 15) % 30;
+    $l = (32 + 2 * ($b % 4) + 2 * intdiv($c, 4) - $h - ($c % 4)) % 7; $m = intdiv($a + 11 * $h + 22 * $l, 451); $n = $h + $l - 7 * $m + 114;
+    $easter = new DateTimeImmutable(sprintf('%04d-%02d-%02d', $y, intdiv($n, 31), ($n % 31) + 1));
+    foreach ([1, 39, 50] as $off) if ($easter->modify("+$off days")->format('Y-m-d') === $d->format('Y-m-d')) return true;
+    return false;
+}
+/** ['open' => bool, 'text' => 'Ouvert'|'Fermé', 'more' => "jusqu'à 21h30" | 'ouvre lundi à 8h00' | ''] ou null (rien à afficher). */
+function open_status(?DateTimeImmutable $at = null, ?string $hours = null): ?array {
+    $spec = opening_hours_spec($hours ?? (string) shop('hours')); if (!$spec) return null;
+    $at = $at ?: new DateTimeImmutable('now'); if (is_public_holiday($at)) return null;
+    $en = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']; $fr = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+    $min = fn(string $t): int => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2); $fmt = fn(int $m): string => intdiv($m, 60) . 'h' . sprintf('%02d', $m % 60);
+    $by = array_fill(0, 7, []);
+    foreach ($spec as $sp) { $o = $min($sp['opens']); $c = $min($sp['closes']); if ($c <= $o) return null; foreach ($sp['dayOfWeek'] as $dn) if (($k = array_search($dn, $en, true)) !== false) $by[$k][] = [$o, $c]; }
+    $dow = (int) $at->format('N') - 1; $now = (int) $at->format('G') * 60 + (int) $at->format('i');
+    foreach ($by[$dow] as [$o, $c]) if ($now >= $o && $now < $c) return ['open' => true, 'text' => 'Ouvert', 'more' => "jusqu'à " . $fmt($c)];
+    for ($i = 0; $i <= 7; $i++) {
+        $k = ($dow + $i) % 7; $next = null;
+        foreach ($by[$k] as [$o, $c]) if (($i > 0 || $o > $now) && ($next === null || $o < $next)) $next = $o;
+        if ($next === null) continue;
+        if ($i > 0 && is_public_holiday($at->modify("+$i days"))) return ['open' => false, 'text' => 'Fermé', 'more' => ''];   // prochain jour d'ouverture férié : on ne promet pas d'heure
+        return ['open' => false, 'text' => 'Fermé', 'more' => 'ouvre ' . ($i === 0 ? '' : ($i === 1 ? 'demain ' : $fr[$k] . ' ')) . 'à ' . $fmt($next)];
+    }
+    return null;
+}
+/** Petite pastille « Ouvert · jusqu'à 21h30 » (ou '' quand on ne sait pas). */
+function open_badge(): string {
+    static $h = null; if ($h !== null) return $h;
+    try { $s = open_status(); } catch (Throwable $e) { $s = null; }
+    return $h = $s ? '<span class="ob ' . ($s['open'] ? 'ob-on' : 'ob-off') . '"><i aria-hidden="true"></i>' . e($s['text'] . ($s['more'] !== '' ? ' · ' . $s['more'] : '')) . '</span>' : '';
 }
 /** Grandes catégories actives du catalogue (dans l'ordre du menu). */
 function top_categories(): array {
@@ -225,6 +262,10 @@ function llms_txt(): string {
         foreach ($s['items'] as $i) $L[] = '- [' . $i['name'] . '](' . abs_url('/p/' . $i['slug']) . ') : ' . ($i['from'] > 0 ? 'à partir de ' . money($i['from']) : 'sur devis')
             . ($i['min'] > 1 ? ' ; minimum ' . nb($i['min']) . ($i['unit'] !== '' ? ' ' . $i['unit'] : '') : '') . ($i['delays'] !== '' ? ' ; fabrication : ' . $i['delays'] : '');
     }
+    if (function_exists('help_rows') && ($hr = help_rows())) {   // les mêmes réponses que la page d'aide, déjà remises en accord avec ce que le site propose réellement
+        $L[] = ''; $L[] = '## Questions fréquentes';
+        foreach ($hr as $f) { $L[] = ''; $L[] = '### ' . trim((string) $f['question']); $L[] = truth_norm((string) $f['answer']); }
+    }
     $titles = ['a-propos' => 'À propos', 'nos-services' => 'Nos services', 'livraison' => 'Livraison', 'guide-fichiers' => 'Préparer son fichier'];
     $L[] = ''; $L[] = '## Pages utiles';
     foreach (DB::all("SELECT slug FROM pages WHERE active=1 AND slug IN ('a-propos', 'nos-services', 'livraison', 'guide-fichiers')") as $r) $L[] = '- [' . $titles[$r['slug']] . '](' . abs_url('/' . $r['slug']) . ')';
@@ -260,6 +301,80 @@ function seo_title_for(string $name, bool $price = true): string {
     $t = $name . ' à Abidjan'; if (mb_strlen($t . ", Côte d'Ivoire") <= 56) $t .= ", Côte d'Ivoire";
     return $price && mb_strlen($t . ' : prix en FCFA') <= 56 ? $t . ' : prix en FCFA' : $t;
 }
+// ---------------------------------------------------------------- titres « comme on cherche » (25 déc. 2026)
+// Les gens tapent « impression flyers Abidjan », « prix carte de visite Abidjan », « cachet Abidjan », « t-shirt personnalisé Abidjan ».
+// Le titre de la page (onglet, Google, WhatsApp) et le grand titre de la fiche reprennent ces mots, avec le vrai prix de départ quand il est parlant.
+// Le NOM du produit ne change pas (cartes, menus, devis, administration) : seule sa présentation sur sa fiche est enrichie. Un titre saisi dans
+// l'administration (champ « Titre SEO ») reste toujours prioritaire.
+
+/** Fiches dont le nom se lit bien après « Impression de … » (supports imprimés). Relu fiche par fiche. */
+const SEO_PRINT = ['flyers', 'brochures', 'magazines', 'plaquettes-commerciales', 'affiches', 'cartes-de-visite', 'cartes-postales', 'calendriers-de-bureau', 'carnets-blocs', 'chemises-a-rabats',
+    'papier-en-tete', 'factures-autocopiantes', 'enveloppes', 'banderoles', 'baches-publicitaires', 'kakemono', 'kakemonos-grand-format', 'roll-up', 'panneaux-rigides', 'posters-grand-format', 'oriflammes', 'autocollants-planches',
+    'stickers-personnalises', 'etiquettes-adhesives', 'etiquettes-rouleau', 'badges-de-salon', 'billets-numerotes', 'cartes-de-voeux', 'faire-part-deces', 'faire-part-mariage', 'numeros-de-table', 'menus-restaurant',
+    'sets-de-table', 'calendriers-bancaires', 'livres-enfants'];
+/** Formulations propres à quelques fiches : le mot que les clients emploient, ou une précision vraie tirée de la fiche. */
+const SEO_LEAD = [
+    'depliants' => 'Impression de dépliants', 'catalogues' => 'Impression de catalogues', 'tampons' => 'Tampons et cachets personnalisés', 'invitations' => "Impression de cartes d'invitation", 'impression-livres' => 'Impression de livres', 'tirage-plans' => 'Tirage de plans',
+    'mugs-ceramique' => 'Mugs et tasses personnalisés', 'bouteilles-isothermes' => 'Bouteilles isothermes personnalisées', 'stylos-plastique' => 'Stylos publicitaires personnalisés', 'tote-bags' => 'Tote bags personnalisés',
+    'badges-boutons' => 'Badges boutons personnalisés', 'vinyle-adhesif' => 'Vinyle adhésif imprimé', 'micro-perfore' => 'Micro-perforé pour vitrines', 'drapeaux-plume' => 'Drapeaux plume publicitaires',
+    'backdrop-mur-image' => "Backdrop et mur d'image", 'tasses-expresso' => 'Tasses à expresso personnalisées', 'guirlandes-fanions' => 'Guirlandes de fanions personnalisées', 'bracelets-evenementiels' => 'Bracelets événementiels personnalisés',
+];
+/** Rubriques : titre de page écrit avec les mots cherchés (les autres rubriques gardent « Nom à Abidjan, Côte d'Ivoire »). */
+const CAT_TITLE = [
+    'impression-commerciale' => 'Impression commerciale à Abidjan : flyers, cartes, brochures', 'grand-format' => 'Impression grand format à Abidjan : bâches et roll-up',
+    'autocollants-etiquettes' => 'Autocollants et étiquettes à Abidjan : impression sur mesure', 'objets-publicitaires' => 'Objets publicitaires personnalisés à Abidjan (goodies)',
+    'communication-evenementielle' => 'Stands, badges et supports événementiels à Abidjan', 'textiles' => 'T-shirts, polos et casquettes personnalisés à Abidjan', 'panneaux' => 'Panneaux publicitaires et posters à Abidjan',
+    'papeterie' => "Papeterie d'entreprise à Abidjan : en-tête, carnets, tampons", 'goodies' => 'Goodies personnalisés à Abidjan : porte-clés, clés USB…', 'mugs-bouteilles' => 'Mugs et bouteilles personnalisés à Abidjan',
+    'sacs-stylos' => 'Sacs et stylos personnalisés à Abidjan', 'cadeaux-affaires' => "Cadeaux d'affaires personnalisés à Abidjan", 'stickers' => 'Stickers et autocollants personnalisés à Abidjan',
+];
+/** Rubriques : grand titre de la page quand le nom seul ne dit pas ce qu'on y trouve. */
+const CAT_LEAD = ['grand-format' => 'Impression grand format', 'textiles' => 'Textiles personnalisés', 'objets-publicitaires' => 'Objets publicitaires personnalisés', 'panneaux' => 'Panneaux et posters', 'papeterie' => "Papeterie d'entreprise"];
+
+/** Début de titre d'une fiche : « Impression de flyers », « Tampons et cachets personnalisés », sinon le nom du produit. */
+function product_lead(array $p): string {
+    $slug = (string) ($p['slug'] ?? ''); $n = trim((string) ($p['name'] ?? ''));
+    if (isset(SEO_LEAD[$slug])) return SEO_LEAD[$slug];
+    if (!in_array($slug, SEO_PRINT, true) || $n === '') return $n;
+    return 'Impression ' . (preg_match('/^[aeiouyhàâäéèêëîïôöùûü]/iu', $n) ? "d'" : 'de ') . mb_strtolower(mb_substr($n, 0, 1)) . mb_substr($n, 1);
+}
+/** Titre de page d'une fiche : « Impression de flyers à Abidjan : dès 15 000 FCFA ». Le prix n'apparaît que s'il est parlant (100 000 FCFA au plus :
+ *  au-delà il correspond à une grande quantité et tromperait sans elle) ; un produit sur devis l'annonce. 62 signes au plus avant « | Symo Print ». */
+function product_title(array $p): string {
+    $n = trim((string) ($p['name'] ?? '')); $from = (float) ($p['price_from'] ?? 0);
+    $tails = [price_on_request($p) ? ' : sur devis' : ($from <= 100000 ? ' : dès ' . money($from) : ' : prix en FCFA'), ''];
+    foreach ($tails as $tail) foreach (array_unique([product_lead($p), $n]) as $lead) foreach ([" à Abidjan, Côte d'Ivoire", ' à Abidjan'] as $geo)
+        if (mb_strlen($lead . $geo . $tail) <= 62) return $lead . $geo . $tail;
+    return seo_title_for($n);
+}
+/** Grand titre (h1) d'une fiche : « Impression de flyers à Abidjan ». Trop long (plus de 46 signes) : le nom du produit, avec la ville si elle tient. */
+function product_h1(array $p): string {
+    $n = trim((string) ($p['name'] ?? ''));
+    foreach (array_unique([product_lead($p), $n]) as $lead) if (mb_strlen($lead . ' à Abidjan') <= 46) return $lead . ' à Abidjan';
+    return $n;
+}
+/** Prix de départ dit en clair : « À partir de 15 000 FCFA pour 50 exemplaires » ; '' pour un produit sur devis. Même calcul que la question « quel est le prix ? ». */
+function product_from(array $p, array $x): string {
+    if (price_on_request($p)) return '';
+    $q = $x['qty'] ?? []; $presets = (array) ($q['presets'] ?? []); $for = $presets ? (int) min($presets) : (int) ($q['min'] ?? 1); $unit = trim((string) ($q['unit'] ?? ''));
+    $unit = $unit === 'ex.' ? 'exemplaires' : rtrim($unit, '.');
+    return 'À partir de ' . money($p['price_from']) . ($for > 1 && ($p['pricing_model'] ?? '') !== 'area' && $unit !== '' && !str_contains($unit, '(') ? ' pour ' . nb($for) . ' ' . $unit : '');
+}
+/** L'essentiel d'une fiche en trois lignes (prix de départ, délai, livraison) : ce que les clients demandent en premier, et ce qu'un assistant IA peut citer tel quel.
+ *  Chaque ligne : [icône, texte]. Tout vient des réglages de la fiche. */
+function product_facts(array $p, array $x): array {
+    $f = [];
+    $from = product_from($p, $x); $f[] = ['tag', $from !== '' ? $from : 'Prix sur devis, confirmé en FCFA avant toute production'];
+    $ds = array_values(array_filter((array) ($x['delays'] ?? []), fn($d) => !empty($d['days'])));
+    if ($ds) { $std = $ds[0]; $fast = array_filter(array_slice($ds, 1), fn($d) => (int) ($d['days'][1] ?? $d['days'][0]) < (int) ($std['days'][1] ?? $std['days'][0]));
+        $f[] = ['clock', 'Fabrication en ' . days_label((array) $std['days']) . ($fast && feature('customization') && !price_on_request($p) ? ', express possible' : '')]; }
+    $f[] = ['truck', "Livraison partout en Côte d'Ivoire, retrait gratuit à Abobo"];
+    return $f;
+}
+/** Grand titre (h1) d'une rubrique : « Impression grand format à Abidjan », « Flyers et dépliants à Abidjan » ; le nom seul s'il est déjà long. */
+function cat_h1(array $c): string {
+    $lead = CAT_LEAD[(string) ($c['slug'] ?? '')] ?? trim((string) ($c['name'] ?? ''));
+    return mb_strlen($lead . ' à Abidjan') <= 46 ? $lead . ' à Abidjan' : $lead;
+}
 /** Fil d'Ariane structuré (Google demande l'adresse de chaque étape sauf la dernière) : Accueil > … > page courante. */
 function breadcrumb_jsonld(array $crumbs): array {
     $all = array_merge([['Accueil', '/']], $crumbs); $items = [];
@@ -267,12 +382,41 @@ function breadcrumb_jsonld(array $crumbs): array {
     return ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items];
 }
 
+// ---------------------------------------------------------------- robots.txt
+/** Robots nommés un par un : moteurs de recherche, puis robots des assistants IA (recherche en direct et lecture à la demande d'un utilisateur).
+ *  Mêmes règles que pour tous les autres. Les nommer rend l'autorisation explicite pour ceux qui cherchent leur propre nom. */
+const ROBOTS_NAMED = ['Googlebot', 'Bingbot', 'Applebot', 'DuckDuckBot', 'OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User',
+    'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'meta-externalagent', 'MistralAI-User', 'Amazonbot'];
+/** Contenu de /robots.txt : tout le site public est ouvert ; seules les zones privées ou sans intérêt pour un moteur sont fermées.
+ *  Deux groupes aux règles identiques : « * » (tous les robots), puis les robots nommés (un lecteur simpliste ne lit que le groupe qui porte son nom). */
+function robots_txt(): string {
+    $rules = ['Allow: /', 'Disallow: /admin', 'Disallow: /compte', 'Disallow: /panier', 'Disallow: /commande', 'Disallow: /api', 'Disallow: /recherche', 'Disallow: /favoris', 'Disallow: /go'];
+    $L = ['# ' . shop('shop_name') . ' : site ouvert aux moteurs de recherche et aux assistants IA.', '# Présentation en texte simple pour les assistants : ' . abs_url('/llms.txt'), '', 'User-agent: *', ...$rules, ''];
+    foreach (ROBOTS_NAMED as $r) $L[] = 'User-agent: ' . $r;
+    array_push($L, ...$rules);
+    $L[] = ''; $L[] = 'Sitemap: ' . abs_url('/sitemap.xml');
+    return implode("\n", $L) . "\n";
+}
+/** Pages de contenu actives à déclarer aux moteurs : [adresse, priorité]. Pages utiles aux acheteurs, puis pages légales. */
+function content_page_urls(): array {
+    $prio = ['livraison' => '0.4', 'guide-fichiers' => '0.4', 'guide-papiers' => '0.4', 'cgv' => '0.2', 'remboursement' => '0.2', 'confidentialite' => '0.2', 'mentions-legales' => '0.2'];
+    $out = []; $have = array_column(DB::all('SELECT slug FROM pages WHERE active=1'), 'slug');
+    foreach ($prio as $slug => $p) if (in_array($slug, $have, true)) $out[] = ['/' . $slug, $p];
+    return $out;
+}
+/** Liste structurée des produits affichés sur une page de rubrique (schema.org ItemList) : nom et adresse de chaque fiche, dans l'ordre affiché. */
+function itemlist_jsonld(string $name, array $rows): array {
+    $items = []; foreach (array_values($rows) as $i => $p) $items[] = ['@type' => 'ListItem', 'position' => $i + 1, 'name' => (string) $p['name'], 'url' => abs_url('/p/' . $p['slug'])];
+    return ['@context' => 'https://schema.org', '@type' => 'ItemList', 'name' => $name, 'numberOfItems' => count($items), 'itemListElement' => $items];
+}
+
 // ---------------------------------------------------------------- IndexNow : prévenir Bing (et les moteurs partenaires, dont ceux qu'utilisent Copilot et ChatGPT) des pages nouvelles ou modifiées
 /** Clé publique IndexNow (32 caractères hexadécimaux), dérivée de la clé de l'application : stable, rien à stocker. Ce n'est pas un secret : elle est publiée à /indexnow-key.txt. */
 function indexnow_key(): string { return substr(hash_hmac('sha256', 'indexnow|symoprint', app_key()), 0, 32); }
 /** Adresses publiques du site (mêmes que le plan du site). */
 function public_urls(): array {
-    $u = ['/', '/catalogue', '/prix', '/produits-a-z', '/contact', '/faq', '/a-propos', '/nos-services'];
+    $u = ['/', '/catalogue', '/prix', '/produits-a-z', '/devis', '/contact', '/faq', '/a-propos', '/nos-services'];
+    foreach (content_page_urls() as [$path]) $u[] = $path;
     foreach (DB::all('SELECT slug FROM categories WHERE active=1 ORDER BY id') as $c) $u[] = '/c/' . $c['slug'];
     foreach (DB::all('SELECT slug FROM products WHERE active=1 ORDER BY id') as $p) $u[] = '/p/' . $p['slug'];
     return array_map('abs_url', $u);

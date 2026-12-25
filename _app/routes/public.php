@@ -25,7 +25,7 @@ route('GET', '/', function () {
     $tests = DB::all('SELECT * FROM testimonials WHERE active=1 ORDER BY sort, id LIMIT 6');
     $vitrine = vitrine_products();
     $ld = [business_jsonld(), ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => shop('shop_name'), 'url' => abs_url('/'), 'inLanguage' => 'fr']];   // WebSite : nom du site affiché par Google
-    page('shop/home', compact('banners', 'cats', 'best', 'pop', 'promo', 'new', 'tests', 'vitrine'), ['title' => "Imprimerie à Abidjan, Côte d'Ivoire : flyers, cartes de visite, bâches", 'jsonld' => $ld, 'body' => 'home', 'scripts' => []]);   // araignée 3D retirée à la demande du propriétaire (9 nov. 2026) ; fichiers conservés, inactifs
+    page('shop/home', compact('banners', 'cats', 'best', 'pop', 'promo', 'new', 'tests', 'vitrine'), ['title' => "Imprimerie à Abidjan (Abobo), Côte d'Ivoire", 'jsonld' => $ld, 'body' => 'home', 'scripts' => []]);   // araignée 3D retirée à la demande du propriétaire (9 nov. 2026) ; fichiers conservés, inactifs
 });
 
 route('GET', '/catalogue', function () {
@@ -50,7 +50,7 @@ route('GET', '/produits-a-z', function () {
     foreach (DB::all('SELECT name, slug FROM categories WHERE active=1') as $r) $items[] = ['name' => $r['name'], 'url' => '/c/' . $r['slug'], 'cat' => true];
     usort($items, fn($a, $b) => strcoll(mb_strtolower(strtr($a['name'], ['É' => 'E', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'â' => 'a', 'î' => 'i', 'ô' => 'o', 'û' => 'u', 'ç' => 'c'])), mb_strtolower(strtr($b['name'], ['É' => 'E', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'â' => 'a', 'î' => 'i', 'ô' => 'o', 'û' => 'u', 'ç' => 'c']))));
     $groups = []; foreach ($items as $it) $groups[az_letter($it['name'])][] = $it; ksort($groups);
-    page('shop/az', compact('groups'), ['title' => 'Tous nos produits de A à Z', 'desc' => "La liste complète des produits et rubriques Symo Print, classés par ordre alphabétique.", 'jsonld' => [breadcrumb_jsonld([['Catalogue', '/catalogue'], ['De A à Z', '']])]]);
+    page('shop/az', compact('groups'), ['title' => "Produits d'impression de A à Z à Abidjan", 'desc' => "La liste complète des produits et rubriques de l'imprimerie Symo Print à Abidjan, classés par ordre alphabétique, avec un lien vers chaque fiche.", 'jsonld' => [breadcrumb_jsonld([['Catalogue', '/catalogue'], ['De A à Z', '']])]]);
 });
 
 route('GET', '/c/{slug}', function ($a) {
@@ -62,32 +62,47 @@ route('GET', '/c/{slug}', function ($a) {
     [$w, $p] = filter_sql(); [$rows, $total, $pg, $pages] = product_list('category_id IN (' . DB::in($ids) . ') AND ' . $w, [...$ids, ...$p], get('sort'), (int) get('page', 1));
     $crumbs = [['Catalogue', '/catalogue']]; if ($parent) $crumbs[] = [$parent['name'], '/c/' . $parent['slug']]; $crumbs[] = [$c['name'], ''];
     $ld = [breadcrumb_jsonld($crumbs)];
+    if ($rows && $pg === 1 && !$sub && get('sort') === '' && get('max') === '' && !get('promo') && !get('new') && !get('best')) $ld[] = itemlist_jsonld((string) $c['name'], $rows);
     // colonne de rubriques : celles de la catégorie, ou ses rubriques sœurs quand on est déjà dans une rubrique
     $side = $subs ? ['title' => $c['name'], 'url' => '/c/' . $c['slug'], 'items' => $subs, 'current' => ''] : ($parent ? ['title' => $parent['name'], 'url' => '/c/' . $parent['slug'], 'items' => DB::all('SELECT * FROM categories WHERE parent_id=? AND active=1 ORDER BY sort, name', [$parent['id']]), 'current' => $c['slug']] : null);
     // guides de choix (formats, papiers) : seulement sur la 1re page non filtrée, calculés depuis les vrais produits de la catégorie
     $plain = $pg === 1 && !$sub && get('sort') === '' && get('max') === '' && !get('promo') && !get('new') && !get('best');
     $guides = $plain ? category_guides(DB::all('SELECT * FROM products WHERE active=1 AND category_id IN (' . DB::in($ids) . ') ORDER BY bestseller DESC, featured DESC, sort, name LIMIT 12', $ids)) : null;
-    $faqs = $plain ? DB::all('SELECT * FROM faqs WHERE active=1 ORDER BY sort, id LIMIT 4') : [];
+    $faqs = $plain ? help_rows(4) : [];
     $allIds = [(int) $c['id'], ...array_map(fn($s) => (int) $s['id'], $subs)];   // texte de rubrique : liens vers ses produits phares (maillage interne)
     $seoTxt = $plain && !has_owner_text($c) ? seo_text('c', (string) $c['slug']) : null;
     $catLinks = $seoTxt ? DB::all('SELECT name, slug FROM products WHERE active=1 AND category_id IN (' . DB::in($allIds) . ') ORDER BY bestseller DESC, featured DESC, sort, name LIMIT 10', $allIds) : [];
-    page('shop/list', ['seoTxt' => $seoTxt, 'catLinks' => $catLinks, 'title' => $c['name'], 'intro' => $c['short_desc'] ?: $c['description'], 'crumbs' => $crumbs, 'tiles' => $subs, 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => $c, 'subs' => $subs, 'sub' => $sub, 'base' => '/c/' . $c['slug'], 'side' => $side, 'guides' => $guides, 'faqs' => $faqs],
+    page('shop/list', ['seoTxt' => $seoTxt, 'catLinks' => $catLinks, 'title' => cat_h1($c), 'intro' => $c['short_desc'] ?: $c['description'], 'crumbs' => $crumbs, 'tiles' => $subs, 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => $c, 'subs' => $subs, 'sub' => $sub, 'base' => '/c/' . $c['slug'], 'side' => $side, 'guides' => $guides, 'faqs' => $faqs],
         ['title' => cat_meta_title($c), 'desc' => cat_meta_desc($c), 'jsonld' => $ld, 'og_image' => og_path('c', $c)]);
 });
 
 route('GET', '/recherche', function () {
-    $q = mb_substr(get('q'), 0, 80); $rows = []; $total = 0; $pg = 1; $pages = 1;
+    // recherche tolérante (lib/search.php) : accents, pluriels, mots collés, fautes de frappe, mots de liaison ignorés (25 déc. 2026)
+    $q = mb_substr(get('q'), 0, 80); $rows = []; $total = 0; $pg = 1; $pages = 1; $per = 12; $res = ['scores' => [], 'dropped' => [], 'loose' => false];
+    $filtered = get('max') !== '' || get('promo') || get('new') || get('best');
     if (mb_strlen($q) >= 2) {
-        $w = []; $p = []; foreach (preg_split('/\s+/', $q) as $t) { $t = '%' . str_replace(['%', '_'], ['\%', '\_'], $t) . '%'; $w[] = '(name LIKE ? OR short_desc LIKE ? OR keywords LIKE ?)'; array_push($p, $t, $t, $t); }
-        [$rows, $total, $pg, $pages] = product_list(implode(' AND ', $w), $p, get('sort'), (int) get('page', 1));
+        $res = search_products($q); $ids = array_keys($res['scores']);
+        if ($ids) {
+            [$w, $p] = filter_sql(); $where = 'id IN (' . DB::in($ids) . ') AND ' . $w; $args = [...$ids, ...$p];   // les filtres de la colonne s'appliquent aussi aux résultats
+            if (in_array(get('sort'), ['price_asc', 'price_desc', 'new', 'name'], true)) [$rows, $total, $pg, $pages] = product_list($where, $args, get('sort'), (int) get('page', 1), $per);
+            else {   // « Pertinence » : l'ordre de la recherche (nom, puis mots-clés, rubrique, résumé)
+                $all = DB::all("SELECT * FROM products p WHERE active=1 AND $where", $args); $sc = $res['scores'];
+                usort($all, fn($x, $y) => ($sc[(int) $y['id']] <=> $sc[(int) $x['id']]) ?: strcmp((string) $x['name'], (string) $y['name']));
+                $total = count($all); [$pg, $pages, $off] = pagination($total, $per, (int) get('page', 1)); $rows = array_slice($all, $off, $per);
+            }
+        }
     }
-    page('shop/list', ['title' => 'Recherche : ' . $q, 'intro' => $q === '' ? 'Saisissez un mot-clé.' : $total . ' résultat(s) pour « ' . $q . ' »', 'crumbs' => [['Recherche', '']], 'tiles' => [], 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => null, 'base' => '/recherche', 'search' => true], ['title' => 'Recherche', 'noindex' => true]);
+    $popular = (!$rows && !$filtered) ? DB::all('SELECT * FROM products WHERE active=1 AND bestseller=1 ORDER BY sort, name LIMIT 6') : [];   // rien trouvé : les produits les plus demandés, pour ne pas laisser la page vide
+    page('shop/list', ['title' => 'Recherche : ' . $q, 'intro' => $q === '' ? 'Saisissez un mot-clé.' : $total . ' résultat' . ($total > 1 ? 's' : '') . ' pour « ' . $q . ' »', 'crumbs' => [['Recherche', '']], 'tiles' => [], 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => null, 'base' => '/recherche',
+        'search' => true, 'sq' => $q, 'dropped' => $rows ? $res['dropped'] : [], 'loose' => $rows && $res['loose'], 'popular' => $popular, 'filtered' => $filtered], ['title' => 'Recherche', 'noindex' => true]);
 });
 
 route('GET', '/api/suggest', function () {
     $q = mb_substr(get('q'), 0, 60); if (mb_strlen($q) < 2) json_out([]);
-    $t = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
-    json_out(array_map(fn($r) => ['name' => $r['name'], 'url' => '/p/' . $r['slug'], 'price' => money($r['price_from'])], DB::all('SELECT name, slug, price_from FROM products WHERE active=1 AND (name LIKE ? OR keywords LIKE ?) ORDER BY bestseller DESC, name LIMIT 6', [$t, $t])));
+    $ids = array_slice(array_keys(search_products($q)['scores']), 0, 6); if (!$ids) json_out([]);
+    $by = []; foreach (DB::all('SELECT id, name, slug, price_from FROM products WHERE active=1 AND id IN (' . DB::in($ids) . ')', $ids) as $r) $by[(int) $r['id']] = $r;
+    $out = []; foreach ($ids as $id) if (isset($by[$id])) $out[] = ['name' => $by[$id]['name'], 'url' => '/p/' . $by[$id]['slug'], 'price' => price_on_request($by[$id]) ? 'Sur devis' : money($by[$id]['price_from'])];   // jamais « 0 FCFA » pour un produit sur devis
+    json_out($out);
 });
 
 route('GET', '/p/{slug}', function ($a) {
@@ -97,6 +112,11 @@ route('GET', '/p/{slug}', function ($a) {
     if (!empty($_SESSION['edit_cfg'][$p['id']])) $cfg = array_replace($cfg, $_SESSION['edit_cfg'][$p['id']]);
     $q = Pricing::quote($p, $cfg); $cat = DB::find('categories', (int) $p['category_id']); $parent = $cat && $cat['parent_id'] ? DB::find('categories', (int) $cat['parent_id']) : null;
     $related = DB::all('SELECT * FROM products WHERE active=1 AND category_id=? AND id<>? ORDER BY bestseller DESC, name LIMIT 4', [$p['category_id'], $p['id']]);
+    if (count($related) < 4 && $parent) {   // rubrique peu fournie (« Flyers et dépliants » : 2 produits) : on complète avec les plus demandés de la même famille, jamais une carte seule sur la ligne
+        $sib = array_map('intval', array_column(DB::all('SELECT id FROM categories WHERE parent_id=? AND active=1 AND id<>?', [$parent['id'], $cat['id']]), 'id'));
+        $have = array_merge([(int) $p['id']], array_map(fn($r) => (int) $r['id'], $related));
+        if ($sib) $related = array_merge($related, DB::all('SELECT * FROM products WHERE active=1 AND category_id IN (' . DB::in($sib) . ') AND id NOT IN (' . DB::in($have) . ') ORDER BY bestseller DESC, featured DESC, sort, name LIMIT ' . (4 - count($related)), [...$sib, ...$have]));
+    }
     $crumbs = [['Catalogue', '/catalogue']]; if ($parent) $crumbs[] = [$parent['name'], '/c/' . $parent['slug']]; if ($cat) $crumbs[] = [$cat['name'], '/c/' . $cat['slug']]; $crumbs[] = [$p['name'], ''];
     $img = ($pn = product_photo($p)) !== '' ? 'assets/img/produits/' . $pn . '.webp' : null;   // vraie photo, sinon visuel 3D
     $ld = [['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $p['name'], 'description' => $p['short_desc'], 'sku' => 'SP-' . $p['id'], 'brand' => ['@type' => 'Brand', 'name' => shop('shop_name')],
@@ -108,7 +128,7 @@ route('GET', '/p/{slug}', function ($a) {
     if (($real = product_real($p)) !== '') $gal = array_values(array_unique(array_merge([$real], feature('catalog.gallery') ? product_real_more($p) : [], $gal)));   // nouvelles photos du propriétaire en premier (la 1re, puis -2, -3…) ; les anciennes photos restent ensuite dans la galerie (demandes du 30 nov. et du 16 déc. 2026)
     if (!$gal && !isset(PRODUCT_VISUALS[$p['slug']]) && ($r3d = product_render($p)) !== '') $gal = [$r3d];   // produit sans photo : visuel 3D de présentation
     $seen = recent_products((int) $p['id']); recent_seen((int) $p['id']);
-    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq'), ['title' => $p['seo_title'] ?: seo_title_for((string) $p['name']), 'desc' => product_meta_desc($p), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'mobbar' => feature('customization') && !price_on_request($p), 'scripts' => feature('customization') ? ['js/product.js', 'js/configurator.js'] : ['js/product.js'], 'body' => feature('customization') ? 'has-mob' : '', ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
+    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq'), ['title' => $p['seo_title'] ?: product_title($p), 'desc' => product_meta_desc($p), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'wa_msg' => 'Bonjour Symo Print, j\'ai une question sur : ' . $p['name'] . ' (' . abs_url('/p/' . $p['slug']) . ').', 'mobbar' => feature('customization') && !price_on_request($p), 'scripts' => feature('customization') ? ['js/product.js', 'js/configurator.js'] : ['js/product.js'], 'body' => feature('customization') ? 'has-mob' : '', ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
 });
 
 // ---------------- API : prix (calcul serveur), fichiers, favoris
@@ -135,6 +155,14 @@ route('POST', '/api/upload/supprimer', function () {
     if ($f && hash_equals((string) $f['owner_token'], Cart::token()) && !$f['order_id'] && !$f['quote_id']) { @unlink(Files::path($f)); DB::del('files', $id); } // nosemgrep: php.lang.security.injection.tainted-filename.tainted-filename (chemin issu de la base, validé par Files::path : format généré par le serveur)
     json_out(['ok' => true]);
 });
+// Favoris sans compte (25 déc. 2026) : la liste du visiteur est gardée dans SON navigateur ; l'adresse /favoris?ids=… affiche la sélection et peut être envoyée (WhatsApp, devis).
+// Rien n'est enregistré sur le serveur. Avec un compte, les favoris restent ceux de l'espace client.
+route('GET', '/favoris', function () {
+    $u = user(); if ($u && get('ids') === '') redirect('/compte/favoris');
+    $ids = fav_ids((string) get('ids')); $rows = [];
+    if ($ids) { $by = []; foreach (DB::all('SELECT * FROM products WHERE active=1 AND id IN (' . DB::in($ids) . ')', $ids) as $r) $by[(int) $r['id']] = $r; foreach ($ids as $id) if (isset($by[$id])) $rows[] = $by[$id]; }
+    page('shop/favs', ['rows' => $rows, 'ids' => array_map(fn($r) => (int) $r['id'], $rows)], ['title' => 'Mes favoris', 'desc' => 'Les produits Symo Print que vous avez gardés avec le cœur.', 'noindex' => true]);
+});
 route('POST', '/api/favori', function () {
     $u = user(); if (!$u) json_out(['ok' => false, 'login' => true, 'error' => 'Connectez-vous pour utiliser les favoris.'], 401);
     $id = (int) (body_json()['id'] ?? 0); if (!DB::find('products', $id)) json_out(['ok' => false], 404);
@@ -152,7 +180,8 @@ route('POST', '/newsletter', function () {
 foreach (['a-propos', 'nos-services', 'guide-fichiers', 'guide-papiers', 'cgv', 'livraison', 'remboursement', 'confidentialite', 'mentions-legales'] as $slug) {
     route('GET', "/$slug", function () use ($slug) {
         $pg = DB::row('SELECT * FROM pages WHERE slug=? AND active=1', [$slug]); if (!$pg) abort(404);
-        page('shop/page', ['pg' => $pg], ['title' => $pg['title'], 'desc' => $pg['seo_desc'], 'jsonld' => [...(in_array($slug, ['a-propos', 'nos-services'], true) ? [business_jsonld()] : []), breadcrumb_jsonld([[$pg['title'], '']])]]);   // pages qui présentent l'entreprise : même fiche que l'accueil ; fil d'Ariane identique à celui affiché
+        $pg['content'] = truth_html((string) $pg['content']);
+        page('shop/page', ['pg' => $pg], ['title' => page_meta_title($pg), 'desc' => page_meta_desc($pg), 'jsonld' => [...(in_array($slug, ['a-propos', 'nos-services'], true) ? [business_jsonld()] : []), breadcrumb_jsonld([[$pg['title'], '']])]]);   // pages qui présentent l'entreprise : même fiche que l'accueil ; fil d'Ariane identique à celui affiché
     });
 }
 route('GET', '/credits-photos', function () {
@@ -160,12 +189,12 @@ route('GET', '/credits-photos', function () {
 });
 
 route('GET', '/faq', function () {
-    $faqs = DB::all('SELECT * FROM faqs WHERE active=1 ORDER BY sort, id');
+    $faqs = help_rows();
     $ld = [['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => array_map(fn($f) => ['@type' => 'Question', 'name' => $f['question'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => strip_tags($f['answer'])]], $faqs)], breadcrumb_jsonld([['Aide', '']])];
     $themes = []; foreach ($faqs as $f) $themes[help_theme((string) $f['question'])][] = $f;
-    page('shop/faq', compact('faqs', 'themes'), ['scripts' => ['js/help.js'], 'title' => 'Aide et questions fréquentes', 'desc' => 'Réponses aux questions fréquentes : commande, paiement, fichiers, délais, livraison, devis.', 'jsonld' => $ld]);
+    page('shop/faq', compact('faqs', 'themes'), ['scripts' => ['js/help.js'], 'title' => 'Questions fréquentes : prix, délais, fichiers, livraison', 'desc' => "Les réponses de l'imprimerie Symo Print (Abidjan) aux questions fréquentes : comment commander, paiement, fichiers, délais, livraison et devis.", 'jsonld' => $ld]);
 });
-route('GET', '/contact', fn() => page('shop/contact', [], ['title' => 'Contact', 'desc' => 'Contactez Symo Print à Abidjan : WhatsApp, téléphone, adresse. Réponse rapide.', 'jsonld' => [business_jsonld(), breadcrumb_jsonld([['Contact', '']])]]));
+route('GET', '/contact', fn() => page('shop/contact', [], ['title' => 'Contacter Symo Print, imprimerie à Abidjan : WhatsApp, téléphone', 'desc' => contact_meta_desc(), 'jsonld' => [business_jsonld(), breadcrumb_jsonld([['Contact', '']])]]));
 route('POST', '/contact', function () {
     $ts = (int) post('ts'); $ok = empty($_POST['website']) && time() - intdiv($ts, 1000) >= 3;
     if (!$ok) { flash('error', 'Formulaire envoyé trop vite. Réessayez.'); redirect('/contact'); }
@@ -178,7 +207,7 @@ route('POST', '/contact', function () {
     flash('ok', 'Merci ! Votre message a bien été envoyé. Nous vous répondons très vite.'); redirect('/contact');
 });
 route('GET', '/go/whatsapp', function () {
-    $m = mb_substr((string) get('m'), 0, 300); $from = (string) (parse_url((string) ($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) ?: '');
+    $m = mb_substr((string) get('m'), 0, WA_MSG_MAX); $from = (string) (parse_url((string) ($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) ?: '');
     stats_track('whatsapp', 0, $from !== '' ? $from : 'lien direct');
     header('Cache-Control: no-store'); header('X-Robots-Tag: noindex'); redirect(wa_link($m));   // destination fixe : wa.me + numéro de la boutique (pas de redirection ouverte)
 });
@@ -195,7 +224,7 @@ route('GET', '/og/{kind}/{file}', function ($a) {   // image d'aperçu d'un prod
     header('Content-Type: image/jpeg'); header('Cache-Control: public, max-age=604800'); header('Content-Length: ' . filesize($f)); readfile($f); exit;
 });
 route('GET', '/robots.txt', function () {
-    header('Content-Type: text/plain; charset=utf-8'); echo "User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /compte\nDisallow: /panier\nDisallow: /commande\nDisallow: /api\nDisallow: /recherche\nDisallow: /go\n\nSitemap: " . abs_url('/sitemap.xml') . "\n"; exit;
+    header('Content-Type: text/plain; charset=utf-8'); echo robots_txt(); exit;
 });
 route('GET', '/llms.txt', function () {   // présentation en texte simple pour les assistants IA (format llmstxt.org) : uniquement des données réelles du site
     header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: public, max-age=3600'); echo llms_txt(); exit;
@@ -203,7 +232,7 @@ route('GET', '/llms.txt', function () {   // présentation en texte simple pour 
 route('GET', '/indexnow-key.txt', function () { header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: public, max-age=86400'); echo indexnow_key(); exit; });   // fichier de clé IndexNow (public par nature)
 route('GET', '/sitemap.xml', function () {
     header('Content-Type: application/xml; charset=utf-8'); $u = [['/', '1.0'], ['/catalogue', '0.9'], ['/prix', '0.8'], ['/produits-a-z', '0.6'], ['/devis', '0.8'], ['/contact', '0.5'], ['/faq', '0.5'], ['/a-propos', '0.4'], ['/nos-services', '0.6']];
-    foreach (DB::all("SELECT slug FROM pages WHERE active=1 AND slug IN ('livraison', 'guide-fichiers', 'guide-papiers')") as $pg) $u[] = ['/' . $pg['slug'], '0.4'];   // pages utiles aux acheteurs (absentes avant le 13 déc. 2026)
+    foreach (content_page_urls() as $pg) $u[] = $pg;   // pages utiles aux acheteurs, puis pages légales
     foreach (DB::all('SELECT slug FROM categories WHERE active=1') as $c) $u[] = ['/c/' . $c['slug'], '0.8'];
     foreach (DB::all('SELECT * FROM products WHERE active=1') as $p) { $pn = product_photo($p); $d = substr((string) ($p['updated_at'] ?: $p['created_at']), 0, 10); $u[] = ['/p/' . $p['slug'], '0.7', preg_match('/^\d{4}-\d\d-\d\d$/', $d) ? $d : '', $pn !== '' ? [abs_url('assets/img/produits/' . $pn . '.webp'), $p['name']] : null]; }
     echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">';

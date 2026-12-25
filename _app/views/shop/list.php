@@ -15,11 +15,18 @@
   </form></aside>
   <section aria-labelledby="prod-h">
     <h2 class="sr" id="prod-h">Produits</h2>
-    <div class="toolbar"><span class="muted"><?= (int) $total ?> produit(s)</span>
+    <?php $nores = !empty($search) && !$rows && empty($filtered); /* recherche sans résultat : pas de compteur ni de tri, le message suffit */ ?>
+    <div class="toolbar"<?= $nores ? ' hidden' : '' ?>><span class="muted"><?= (int) $total ?> produit<?= $total > 1 ? 's' : '' ?></span>
       <form method="get" action="<?= e($base) ?>"><?php foreach (['q', 'sub', 'max', 'promo', 'new', 'best'] as $k) if (get($k) !== '') echo '<input type="hidden" name="' . e($k) . '" value="' . e(get($k)) . '">'; ?><label class="sr" for="sort">Trier par</label>
         <select id="sort" name="sort" data-autosubmit><?= select_opts(['' => 'Pertinence', 'price_asc' => 'Prix croissant', 'price_desc' => 'Prix décroissant', 'new' => 'Nouveautés', 'name' => 'Nom (A-Z)'], get('sort')) ?></select></form></div>
+    <?php if ($rows && !empty($dropped)): ?><p class="snote" role="status">Aucun produit ne correspond à « <?= e(implode(' », « ', $dropped)) ?> » : voici les résultats pour le reste de votre recherche.</p><?php elseif ($rows && !empty($loose)): ?><p class="snote" role="status">Aucun produit ne contient tous vos mots : voici les plus proches.</p><?php endif; ?>
     <?php if ($rows): $top = empty($tiles) || !empty($search); /* sans rubriques au-dessus, les premières cartes sont visibles dès l'ouverture */ ?><div class="grid g3"><?php foreach ($rows as $i => $p) echo pcard($p, $top && $i < 3 ? ['eager' => true, 'high' => $i < 2] : []); ?></div>
     <?php if ($pages > 1): ?><nav class="pager" aria-label="Pagination"><?php for ($i = 1; $i <= $pages; $i++): ?><?= $i === $pg ? '<span class="on">' . $i . '</span>' : '<a href="' . e($base . qs(['page' => $i > 1 ? $i : ''])) . '">' . $i . '</a>' ?><?php endfor; ?></nav><?php endif; ?>
+    <?php elseif (!empty($search) && empty($filtered)): /* recherche sans résultat : on ne laisse pas la page vide (25 déc. 2026) */ ?>
+      <div class="panel center nores"><?php if (($sq ?? '') === ''): ?><h2>Que cherchez-vous ?</h2><p class="muted">Tapez le nom d'un produit dans la barre de recherche, par exemple « flyers », « bâche » ou « t-shirt ».</p>
+        <?php else: ?><h2>Aucun produit trouvé pour « <?= e($sq) ?> »</h2><p class="muted">Vérifiez l'orthographe ou essayez un mot plus simple, par exemple « flyers », « bâche » ou « t-shirt ». Vous ne trouvez pas ? Écrivez-nous : notre équipe vous dit si nous pouvons le réaliser.</p>
+        <div class="nores-act"><a class="btn btn-a" href="<?= e(wa_go('Bonjour Symo Print, je cherche : ' . $sq . '. Pouvez-vous le réaliser ?')) ?>" rel="noopener"><?= ic('wa') ?>Demander sur WhatsApp</a><?php if (feature('quotes')): ?><a class="btn btn-o" href="/devis">Demander un devis</a><?php endif; ?><a class="btn btn-g" href="/catalogue">Voir tout le catalogue</a></div><?php endif; ?></div>
+      <?php if (!empty($popular)): ?><h2 class="nores-h">Les produits les plus demandés</h2><div class="grid g3"><?php foreach ($popular as $p) echo pcard($p); ?></div><?php endif; ?>
     <?php else: ?><div class="panel center"><h2>Aucun produit trouvé</h2><p class="muted">Modifiez vos filtres<?= feature('quotes') ? ' ou demandez-nous un devis pour un produit sur mesure' : '' ?>.</p><?php if (feature('quotes')): ?><a class="btn btn-a" href="/devis">Demander un devis</a><?php endif; ?></div><?php endif; ?>
   </section>
 </div>

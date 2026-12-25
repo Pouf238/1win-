@@ -6,7 +6,7 @@ const ICONS = [
     'phone' => '<path d="M5 4h4l2 5-2.500 1.500a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A15 15 0 013 6a2 2 0 012-2z"/>', 'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
     'pin' => '<path d="M12 21s7-6.200 7-11a7 7 0 00-14 0c0 4.800 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>', 'truck' => '<path d="M2.500 6h11v10h-11zM13.500 9h4l3 3v4h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
     'shield' => '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>', 'check' => '<path d="M5 12.500l4.500 4.500L19 7.500"/>', 'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'share' => '<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.3 10.7l7.4-4.3M8.3 13.3l7.4 4.3"/>', 'print' => '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="1.6"/><path d="M7 14h10v6.5H7z"/>', 'help' => '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4"/><path d="M12 16.8h.01"/>',
-    'menu' => '<path d="M4 7h16M4 12h16M4 17h16"/>', 'close' => '<path d="M6 6l12 12M18 6L6 18"/>', 'plus' => '<path d="M12 5v14M5 12h14"/>', 'arrow' => '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    'menu' => '<path d="M4 7h16M4 12h16M4 17h16"/>', 'close' => '<path d="M6 6l12 12M18 6L6 18"/>', 'plus' => '<path d="M12 5v14M5 12h14"/>', 'arrow' => '<path d="M5 12h14M13 6l6 6-6 6"/>', 'send' => '<path d="M21 3L10 14"/><path d="M21 3l-6.500 18-4.500-7-7-4.500z"/>',
     'file' => '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>', 'upload' => '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>',
     'star' => '<path d="M12 3l2.600 5.600 6.100.7-4.500 4.200 1.200 6L12 16.500 6.600 19.500l1.200-6L3.300 9.300l6.100-.7z"/>', 'box' => '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
     'palette' => '<path d="M12 3a9 9 0 100 18c1.500 0 2-1 1.500-2.200-.6-1.400.3-2.800 1.800-2.800H18a3 3 0 003-3c0-5-4-10-9-10z"/><circle cx="7.500" cy="11" r="1"/><circle cx="10" cy="7.500" r="1"/><circle cx="15" cy="7.500" r="1"/>',
@@ -29,6 +29,8 @@ function crumbs(array $items): string {
     return $h . '</nav>';
 }
 function user_favs(): array { static $f = null; if ($f === null) { $u = user(); $f = $u ? array_map('intval', array_column(DB::all('SELECT product_id FROM favorites WHERE user_id=?', [$u['id']]), 'product_id')) : []; } return $f; }
+/** Liste de produits reçue dans une adresse (« 12,5,40 ») → identifiants entiers, sans doublon, 30 au plus (favoris sans compte, sélection envoyée par WhatsApp). */
+function fav_ids(string $raw): array { $out = []; foreach (preg_split('/[^0-9]+/', mb_substr($raw, 0, 400), -1, PREG_SPLIT_NO_EMPTY) as $x) { $n = (int) $x; if ($n > 0 && $n < 100000000 && !in_array($n, $out, true)) $out[] = $n; if (count($out) >= 30) break; } return $out; }
 /** Produit sans prix fixé (prix « à partir de » à 0) : affiché « Sur devis », jamais « 0 FCFA ». */
 function price_on_request(array $p): bool { return (float) ($p['price_from'] ?? 0) <= 0; }
 /** Carte produit. $img : options de la photo (voir photo_tag : 'eager' / 'high' pour les premières cartes visibles dès l'ouverture). */
@@ -37,7 +39,7 @@ function pcard(array $p, array $img = []): string {
     if ($p['promo_label']) $tags .= '<span class="tag">' . e($p['promo_label']) . '</span>'; if ($p['is_new']) $tags .= '<span class="tag t-p">Nouveau</span>'; if ($p['bestseller']) $tags .= '<span class="tag t-n">Best-seller</span>';
     $url = '/p/' . $p['slug'];
     return '<article class="pcard"><a class="pic" href="' . e($url) . '" aria-label="' . e($p['name']) . '">' . product_img($p, '', $img) . '</a><div class="tags">' . $tags . '</div>'
-        . '<button class="fav' . ($fav ? ' on' : '') . '" type="button" data-fav="' . (int) $p['id'] . '" aria-label="Ajouter aux favoris" title="Favoris">' . ic('heart') . '</button>'
+        . '<button class="fav' . ($fav ? ' on' : '') . '" type="button" data-fav="' . (int) $p['id'] . '" aria-pressed="' . ($fav ? 'true' : 'false') . '" aria-label="' . ($fav ? 'Retirer des favoris' : 'Ajouter aux favoris') . '" title="Favoris">' . ic('heart') . '</button>'
         . '<div class="body"><h3><a href="' . e($url) . '">' . e($p['name']) . '</a></h3><p class="sd">' . e($p['short_desc']) . '</p>'
         . (price_on_request($p) ? '<div class="pr"><div><small>Prix</small><strong>Sur devis</strong></div><a class="btn btn-p btn-sm" href="' . e($url) . '">Voir</a></div>' : '<div class="pr"><div><small>À partir de</small><strong>' . money($p['price_from']) . '</strong>' . pfor($p) . ($p['pricing_status'] === 'demo' ? '<div class="demo-tag">Tarif indicatif</div>' : '') . '</div><a class="btn btn-p btn-sm" href="' . e($url) . '">Configurer</a></div>') . '</div></article>';
 }

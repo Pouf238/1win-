@@ -192,7 +192,7 @@ module.exports = async function (X) {
     fh('setfeatures', '{"quotes":true}'); const out = [];
     for (const u of ['/catalogue', '/c/affiches', '/p/depliants', '/devis', '/contact', '/faq', '/a-propos', '/nos-services']) {
       const r = await new Client().r('GET', u); const b = r.body;
-      const ok = r.status === 200 && /<body class="[^"]*\bm5\b/.test(b) && /class="n5-logo/.test(b) && /<form class="search"/.test(b) && /href="\/compte\/favoris"/.test(b) && /class="mega"/.test(b)
+      const ok = r.status === 200 && /<body class="[^"]*\bm5\b/.test(b) && /class="n5-logo/.test(b) && /<form class="search"/.test(b) && /href="\/favoris" data-favlink/.test(b) && /class="mega"/.test(b)   // visiteur sans compte : page publique « Mes favoris » (25 déc. 2026)
         && /class="n5-weave n5-weave-ft"/.test(b) && (/class="prefoot n5-pf"[\s\S]*class="n5-seal"/.test(b) || /class="prefoot/.test(b) === false);
       out.push(u + (ok ? '' : ' !'));
     }
@@ -245,7 +245,7 @@ module.exports = async function (X) {
     const nav = b.slice(b.indexOf('<nav class="navbar"'), b.indexOf('</nav>'));
     const withKids = (nav.match(/class="tg"/g) || []).length, subs = (nav.match(/<ul class="sub">/g) || []).length;
     const order = b.indexOf('data-burger') > 0 && b.indexOf('data-burger') < b.indexOf('class="logo"');
-    const parts = /data-nav-close/.test(nav) && /class="dr-close"/.test(nav) && /<div class="scrim" data-nav-close/.test(b) && /href="\/faq"/.test(nav) && /href="\/compte\/favoris"/.test(nav) && /href="tel:/.test(nav) && /aria-controls="navbar"/.test(b);
+    const parts = /data-nav-close/.test(nav) && /class="dr-close"/.test(nav) && /<div class="scrim" data-nav-close/.test(b) && /href="\/faq"/.test(nav) && /href="\/favoris" data-favlink/.test(nav) && /href="\/prix"/.test(nav) && /href="tel:/.test(nav) && /aria-controls="navbar"/.test(b);
     const css = fs.readFileSync(path.join(ROOT, 'assets/css/site.css'), 'utf8'); const m = css.match(/@media \(max-width:1200px\)\{\s*\/\* le flou[^*]*\*\/\s*\.header\{([^}]*)\}/);
     const guard = !!m && /backdrop-filter:none/.test(m[1]) && /\.header \.navbar\{[^}]*position:fixed[^}]*top:0;bottom:0/.test(css);
     const sw = fs.readFileSync(path.join(ROOT, 'assets/js/app.js'), 'utf8'); const js = /Escape/.test(sw) && /data-nav-close/.test(sw) && /nav-lock/.test(sw);

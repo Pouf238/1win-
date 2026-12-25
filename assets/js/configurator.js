@@ -31,6 +31,11 @@
     $('#b-errors').innerHTML = (r.errors || []).map(function (e) { return '<div class="alert a-warn">' + esc(e) + '</div>'; }).join('');
     $('#b-from').textContent = r.delay.from; $('#b-to').textContent = r.delay.to;
     var q = $('#qty'); if (r.qty && +q.value !== r.qty && document.activeElement !== q) q.value = r.qty;
+    var wa = $('#b-wa'); if (wa && r.summary) {   // même message que wa_product_msg() côté serveur : produit, adresse, quantité, options, prix affiché
+      var max = +wa.getAttribute('data-max') || 700, head = 'Bonjour Symo Print, je souhaite commander : ' + wa.getAttribute('data-name') + ' (' + wa.getAttribute('data-url') + '). Quantité : ' + r.qty + '. ', tail = ' Prix affiché sur le site : ' + r.total_fmt + '.';
+      var opts = r.summary.map(function (l) { return l[0] + ' : ' + l[1]; }).join(' ; '), room = max - head.length - tail.length - 1; if (opts.length > room) opts = opts.slice(0, Math.max(0, room - 1)) + '…';
+      wa.setAttribute('href', '/go/whatsapp?m=' + encodeURIComponent(head + opts + (opts ? '.' : '') + tail));
+    }
     var t = $('#qtable'); if (t && r.presets) { t.querySelector('tbody').innerHTML = r.presets.map(function (p) { return '<tr class="q' + (p.qty === r.qty ? ' on' : '') + '" data-qty="' + p.qty + '"><td>' + p.qty.toLocaleString('fr-FR') + '</td><td>' + esc(p.unit_fmt) + '</td><td>' + esc(p.total_fmt) + '</td></tr>'; }).join(''); }
   }
   function recalc() {

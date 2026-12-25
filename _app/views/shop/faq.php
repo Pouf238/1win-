@@ -18,6 +18,6 @@ $order = array_merge(array_keys(HELP_THEMES), ['autres']); $guides = [
   </div>
   <section class="hc-guides" id="aide-guides" aria-labelledby="hcg"><h2 id="hcg">Guides pratiques</h2>
     <div class="hc-cards"><?php foreach ($guides as [$u, $i, $t, $d]): ?><a class="hc-card" href="<?= e($u) ?>"><span class="hc-ic"><?= ic($i) ?></span><b><?= e($t) ?></b><span><?= e($d) ?></span></a><?php endforeach; ?></div></section>
-  <section class="hc-contact" id="aide-contact" aria-labelledby="hcc"><div><h2 id="hcc">Vous n'avez pas trouvé ?</h2><p>Notre équipe vous répond<?= shop('hours') ? ' (' . e(shop('hours')) . ')' : '' ?>. WhatsApp est le canal le plus rapide.</p></div>
+  <section class="hc-contact" id="aide-contact" aria-labelledby="hcc"><div><h2 id="hcc">Vous n'avez pas trouvé ?</h2><p>Notre équipe vous répond<?php $hl = array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) shop('hours'))))); /* une virgule entre les lignes d'horaires (elles étaient collées) */ ?><?= $hl ? ' (' . e(mb_strtolower(implode(', ', $hl))) . ')' : '' ?>. WhatsApp est le canal le plus rapide.</p></div>
     <div class="hc-act"><a class="btn btn-a" href="<?= e(wa_go('Bonjour Symo Print, j\'ai une question : ')) ?>" rel="noopener"><?= ic('wa') ?>WhatsApp</a><a class="btn btn-ghost" href="tel:<?= e(preg_replace('/\s+/', '', shop('phone'))) ?>"><?= ic('phone') ?><?= e(shop('phone')) ?></a><a class="btn btn-ghost" href="/contact"><?= ic('mail') ?>Nous écrire</a></div></section>
 </div>

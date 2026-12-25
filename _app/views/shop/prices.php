@@ -14,6 +14,7 @@ $qte = fn(array $i): string => $i['min'] > 1 ? nb($i['min']) . ($i['unit'] !== '
 <div class="wrap prices">
   <nav class="pr-idx" aria-label="Familles de produits"><?php foreach ($svc as $s): ?><a href="#prix-<?= e($s['slug']) ?>"><?= e($s['name']) ?> <small><?= (int) $s['count'] ?></small></a><?php endforeach; ?></nav>
   <p class="pr-note"><?= ic('tag') ?><span>Prix indicatifs « à partir de » avec les options de base, en FCFA ; le prix définitif est confirmé par notre équipe avant la production. Livraison : <?= e(str_replace(' · ', ' ; ', delivery_label())) ?>.<?php if ($maj !== ''): ?> Catalogue mis à jour le <?= e($maj) ?>.<?php endif; ?></span></p>
+  <p class="pr-share noprint"><a href="<?= e('https://wa.me/?text=' . rawurlencode("Prix d'impression " . shop('shop_name') . ' (' . shop('city') . ') : ' . abs_url('/prix'))) ?>" rel="noopener" target="_blank"><?= ic('wa') ?>Envoyer cette liste de prix par WhatsApp</a></p>
   <?php foreach ($svc as $s): $sid = 'prix-' . $s['slug']; ?>
   <section class="pr-g" id="<?= e($sid) ?>" aria-labelledby="<?= e($sid) ?>-h">
     <div class="pr-gh"><h2 id="<?= e($sid) ?>-h"><a href="/c/<?= e($s['slug']) ?>"><?= e($s['name']) ?></a></h2><p><?= (int) $s['count'] ?> produits<?= $s['from'] > 0 ? ' · à partir de ' . e(money($s['from'])) : '' ?></p></div>

@@ -184,7 +184,7 @@ $tel = preg_replace('/\s+/', '', (string) shop('phone'));
     </div>
     <div class="n5-visit">
       <div><h3><?= ic('pin') ?>Venir à l'atelier</h3><p class="n5-addr"><?= e((string) shop('address')) ?><br><?= e(trim(shop('city') . ', ' . shop('country'), ', ')) ?></p><?php if ($maps !== ''): ?><a class="n5-lnk" href="<?= e($maps) ?>" rel="noopener" target="_blank">Ouvrir dans Google Maps<?= ic('arrow') ?></a><?php endif; ?></div>
-      <?php if ($hours): ?><div><h3><?= ic('clock') ?>Horaires</h3><p><?= implode('<br>', array_map('e', $hours)) ?></p></div><?php endif; ?>
+      <?php if ($hours): ?><div><h3><?= ic('clock') ?>Horaires</h3><p><?php if (($ob = open_badge()) !== ''): ?><?= $ob ?><br><?php endif; ?><?= implode('<br>', array_map('e', $hours)) ?></p></div><?php endif; ?>
       <div><h3><?= ic('phone') ?>Nous joindre</h3><p><a href="<?= e(wa_go('Bonjour Symo Print, ')) ?>" rel="noopener">WhatsApp : <?= e((string) shop('phone2')) ?></a><br><a href="tel:<?= e($tel) ?>">Téléphone : <?= e((string) shop('phone')) ?></a><?php if (filter_var((string) shop('email'), FILTER_VALIDATE_EMAIL)): ?><br><a href="mailto:<?= e((string) shop('email')) ?>"><?= e((string) shop('email')) ?></a><?php endif; ?></p></div>
     </div>
   </div>

@@ -201,7 +201,8 @@ route('POST', '/devis/depuis-produit', function () {
 });
 route('GET', '/devis', function () {
     $items = $_SESSION['quote_items'] ?? []; $u = user(); $prods = DB::all('SELECT id, name FROM products WHERE active=1 ORDER BY name');
-    page('shop/quote', compact('items', 'u', 'prods'), ['scripts' => ['js/quote.js'], 'title' => 'Demande de devis gratuit', 'desc' => 'Demandez un devis gratuit à Symo Print : décrivez votre projet d\'impression, joignez vos fichiers, recevez une réponse rapide.', 'noindex' => false, 'jsonld' => [breadcrumb_jsonld([['Demande de devis', '']])]]);
+    $pref = ''; if ($l = fav_ids((string) get('liste'))) { $n = array_column(DB::all('SELECT name FROM products WHERE active=1 AND id IN (' . DB::in($l) . ') ORDER BY name', $l), 'name'); if ($n) $pref = 'Produits qui m\'intéressent : ' . implode(', ', $n) . '.'; }   // sélection venue de la page « Mes favoris » : seuls de vrais noms de produits
+    page('shop/quote', compact('items', 'u', 'prods', 'pref'), ['scripts' => ['js/quote.js'], 'title' => "Devis d'impression gratuit à Abidjan : réponse rapide", 'desc' => 'Demandez un devis gratuit à Symo Print, imprimerie à Abidjan : décrivez votre projet d\'impression, joignez vos fichiers, recevez une réponse rapide.', 'noindex' => false, 'jsonld' => [breadcrumb_jsonld([['Demande de devis', '']])]]);
 });
 route('POST', '/devis/retirer', function () { $i = (int) post('i'); if (isset($_SESSION['quote_items'][$i])) { unset($_SESSION['quote_items'][$i]); $_SESSION['quote_items'] = array_values($_SESSION['quote_items']); } redirect('/devis'); });
 route('POST', '/devis', function () {
