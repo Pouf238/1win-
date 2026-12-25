@@ -16,6 +16,8 @@
   var SESSION_KEY = "amas_g_session", GUARD_KEY = "amas_g_guard";
   var SESSION_HOURS = 12, MAX_FAILS = 5, LOCK_STEPS = [1, 5, 15, 60];
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var LINK_BAD = "Ce lien n'est plus valable : il a déjà servi ou il a expiré. Demandez-en un nouveau avec « Mot de passe oublié ? ».";
+  var resetAsked = {};   // dernière demande de lien par adresse (une par minute)
   var FUELS = ["Essence", "Diesel", "Hybride", "Électrique"];
 
   function fail(message, field) { var e = new Error(message); e.user = true; e.field = field || null; return e; }
@@ -579,6 +581,8 @@
   var GDB = {
     mode: "demo", engine: Demo, engines: { demo: Demo }, data: null, me: null, locked: false, ready: false,
     notice: "", // message à montrer une fois sur l'écran de connexion (session fermée par le serveur)
+    noticeKind: "", // "ok" : bonne nouvelle (mot de passe modifié) ; sinon avertissement
+    recovery: null, // lien « Mot de passe oublié ? » ouvert : { email, needsCode } tant que le nouveau mot de passe n'est pas choisi
     FUELS: FUELS, RENEW_WINDOW: RENEW_WINDOW,
     fail: fail, normClient: normClient, normVehicle: normVehicle, saleTerms: saleTerms, repriseTerms: repriseTerms, checkPassword: checkPassword,
 
@@ -601,7 +605,17 @@
         return GDB.engine.load();
       }).then(function () {
         GDB.ready = true;
-        return GDB.engine.restore ? GDB.engine.restore() : GDB._restore();
+        return GDB.engine.recoveryState ? GDB.engine.recoveryState() : null;
+      }).then(function (rec) {
+        var R = global.SB && global.SB.recovery;
+        GDB.recovery = rec && !rec.expired ? rec : null;
+        if (rec && rec.expired) GDB.notice = LINK_BAD;
+        // Lien de récupération ouvert : le nouveau mot de passe d'abord, rien d'autre ne s'ouvre
+        if (GDB.recovery) return null;
+        return Promise.resolve(GDB.engine.restore ? GDB.engine.restore() : GDB._restore()).then(function (u) {
+          if (!u && !GDB.notice && GDB.mode === "sb" && R && R.badLink) GDB.notice = LINK_BAD;
+          return u;
+        });
       });
     },
     _restore: function () {
@@ -671,6 +685,57 @@
           throw e;
         }));
       });
+    },
+    /* ---------------------------------------------------- Mot de passe oublié */
+    // Envoie par e-mail un lien pour choisir un nouveau mot de passe. La réponse est la même
+    // que l'adresse corresponde ou non à un compte : on ne révèle pas qui en possède un.
+    requestPasswordReset: function (email) {
+      var key = String(email || "").trim().toLowerCase();
+      return new Promise(function (res) {
+        if (!EMAIL_RE.test(key)) throw fail("Saisissez votre adresse e-mail.", "email");
+        var left = Math.ceil(((resetAsked[key] || 0) + 60000 - Date.now()) / 1000);
+        if (left > 0) throw fail("Un e-mail vient d'être demandé pour cette adresse. Patientez " + left + " s avant de recommencer.", "email");
+        if (!GDB.engine.requestReset) return res({ demo: true });
+        res(GDB.engine.requestReset(key).then(function () { resetAsked[key] = Date.now(); return { sent: true }; }));
+      });
+    },
+    // Compte protégé par un code de sécurité : il est demandé avant le nouveau mot de passe
+    recoveryVerify: function (code) {
+      return new Promise(function (res) {
+        var rec = GDB.recovery;
+        if (!rec) throw fail(LINK_BAD, "session");
+        code = String(code || "").replace(/\D/g, "");
+        if (code.length !== 6) throw fail("Saisissez le code à 6 chiffres de votre application.", "code");
+        var key = "recover:" + String(rec.email || "").toLowerCase();
+        guardCheck(key);
+        res(GDB.engine.recoveryVerify(code).then(function (ok) {
+          if (!ok) { guardFail(key); throw fail("Code incorrect ou expiré.", "code"); }
+          guardClear(key); rec.needsCode = false;
+          return true;
+        }, function (e) { if (e && e.field === "session") GDB.recovery = null; throw e; }));
+      });
+    },
+    recoveryFinish: function (password, again) {
+      return new Promise(function (res) {
+        var rec = GDB.recovery;
+        if (!rec) throw fail(LINK_BAD, "session");
+        var pb = checkPassword(password, rec.email);
+        if (pb) throw fail(pb, "password");
+        if (String(password) !== String(again == null ? "" : again)) throw fail("Les deux saisies ne sont pas identiques.", "again");
+        res(GDB.engine.recoveryFinish(password).then(function () {
+          GDB.recovery = null;
+          GDB.notice = "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe."; GDB.noticeKind = "ok";
+          return true;
+        }, function (e) {
+          if (e && e.field === "code") rec.needsCode = true;
+          if (e && e.field === "session") GDB.recovery = null;
+          throw e;
+        }));
+      });
+    },
+    recoveryCancel: function () {
+      GDB.recovery = null;
+      return GDB.engine.recoveryCancel ? GDB.engine.recoveryCancel() : Promise.resolve();
     },
     logout: function () {
       var eng = GDB.engine;
@@ -907,7 +972,7 @@
         need("team");
         var u = GDB.engine.findStaff(id);
         if (!u || !GSel.isStaff(u)) throw fail("Compte introuvable.");
-        if (!GDB.engine.setPassword || GDB.mode !== "demo") throw fail("En production, le collaborateur réinitialise lui-même son mot de passe depuis l'écran de connexion.");
+        if (!GDB.engine.setPassword || GDB.mode !== "demo") throw fail("En production, chacun gère son mot de passe : le collaborateur clique sur « Mot de passe oublié ? » à l'écran de connexion et reçoit un lien par e-mail.");
         var pb = checkPassword(password, u.email);
         if (pb) throw fail(pb, "password");
         res(GDB.engine.setPassword(u, password, true));

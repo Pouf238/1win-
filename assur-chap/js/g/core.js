@@ -318,7 +318,7 @@
   function setTitle(t) { var h = document.getElementById("g-title"); if (h) h.textContent = t; document.title = t + " — Amas Assurances"; }
 
   function render(keepScroll) {
-    if (!GDB.me) return renderLogin(takeNotice());
+    if (!GDB.me) return GDB.recovery ? renderRecovery() : renderLogin(takeNotice());
     stale = false;
     if (!document.getElementById("g-app")) { root.innerHTML = shell(); bindSearch(); if (G.autoMail) setTimeout(G.autoMail, 400); }
     route = parseHash();
@@ -446,12 +446,13 @@
         '<div class="row"><button type="button" class="btn btn-soft btn-sm" data-demo="admin">' + icon("briefcase", 17) + 'Entrer comme gérant</button><button type="button" class="btn btn-ghost btn-sm" data-demo="agent">' + icon("user", 17) + "Entrer comme agent</button></div></div>" : "") +
       '<div class="g-login-links"><a href="app.html#login">' + icon("user", 17) + 'Vous êtes client ? Espace client</a><a href="verify.html">' + icon("qr", 17) + 'Vérifier une attestation</a><a href="index.html">' + icon("home", 17) + "Accueil Amas Assurances</a></div>" +
       "</div></main></div>";
-    var step = document.getElementById("g-login-step");
+    var step = document.getElementById("g-login-step"), kind = GDB.noticeKind === "ok" ? "ok" : "warn";
+    GDB.noticeKind = "";
     function formStep() {
       step.innerHTML = "<h2>Espace de gestion</h2><p class=\"sub\">Réservé à l'équipe Amas Assurances.</p>" +
-        (message ? alertBox("warn", esc(message)) + '<div style="height:14px"></div>' : "") +
+        (message ? alertBox(kind, esc(message)) + '<div style="height:14px"></div>' : "") +
         '<form class="g-stack" novalidate>' + field({ name: "email", label: "Adresse e-mail", type: "email", auto: "username", ph: "prenom@amas-assurances.com", mode: "email" }) +
-        passField("password", "Mot de passe") + formError() +
+        passField("password", "Mot de passe") + '<div class="g-forgot"><button type="button" class="g-link-btn" data-forgot>Mot de passe oublié ?</button></div>' + formError() +
         '<button type="submit" class="btn btn-primary btn-block btn-lg">' + icon("lock", 19) + "Se connecter</button></form>" +
         '<div class="g-secure">' + icon("shieldCheck", 16) + "<span>Connexion protégée : blocage après 5 essais, verrouillage automatique en cas d'inactivité.</span></div>";
       var form = step.querySelector("form");
@@ -460,6 +461,29 @@
         var d = readForm(form);
         busy(form.querySelector("button[type=submit]"), form, function () { return GDB.login(d.email, d.password).then(after); });
       });
+      form.querySelector("[data-forgot]").addEventListener("click", function () { forgotStep(readForm(form).email); });
+    }
+    // Mot de passe oublié : un lien est envoyé par e-mail (jamais de mot de passe en clair)
+    function forgotStep(prefill) {
+      step.innerHTML = "<h2>Mot de passe oublié</h2><p class=\"sub\">Saisissez l'adresse e-mail de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.</p>" +
+        '<form class="g-stack" novalidate>' + field({ name: "email", label: "Adresse e-mail", type: "email", auto: "username", ph: "prenom@amas-assurances.com", mode: "email", value: prefill || "" }) + formError() +
+        '<button type="submit" class="btn btn-primary btn-block btn-lg">' + icon("send", 19) + 'Recevoir le lien</button><button type="button" class="btn btn-ghost btn-block" data-back>Retour à la connexion</button></form>';
+      var form = step.querySelector("form"), input = form.querySelector("input");
+      form.querySelector("[data-back]").addEventListener("click", function () { message = ""; formStep(); });
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var email = String(readForm(form).email || "").trim();
+        busy(form.querySelector("button[type=submit]"), form, function () { return GDB.requestPasswordReset(email).then(function (r) { if (r) sentStep(email, r); }); });
+      });
+      if (input) input.focus();
+    }
+    function sentStep(email, r) {
+      step.innerHTML = '<span class="g-sent">' + icon("mail", 26) + "</span><h2>Consultez votre boîte de réception</h2>" +
+        (r.demo ? '<p class="sub">Démonstration : aucun e-mail n\'est envoyé. En production, un lien arrive dans votre boîte pour choisir un nouveau mot de passe.</p>'
+          : '<p class="sub">Si un compte de l\'équipe correspond à <b>' + esc(email) + "</b>, un e-mail contenant un lien vient de lui être envoyé. Le lien est valable une heure et ne sert qu'une fois.</p>" +
+            '<p class="g-small g-soft">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables, ou demandez à votre gérant de vérifier l\'adresse de votre compte.</p>') +
+        '<button type="button" class="btn btn-primary btn-block btn-lg" data-back style="margin-top:20px">Retour à la connexion</button>';
+      step.querySelector("[data-back]").addEventListener("click", function () { message = ""; formStep(); });
     }
     function codeStep() {
       step.innerHTML = "<h2>Code de sécurité</h2><p class=\"sub\">Saisissez le code à 6 chiffres affiché par votre application d'authentification.</p>" +
@@ -494,6 +518,62 @@
       });
     });
     formStep();
+  }
+
+  /* ----------------------------------- Nouveau mot de passe (lien reçu par e-mail) */
+  function renderRecovery() {
+    current = null; clearLock();
+    document.title = "Nouveau mot de passe — Amas Assurances";
+    root.innerHTML = '<div class="g-login">' + loginAside() + '<main class="g-login-main"><div class="g-login-card">' +
+      '<div class="g-mlogo">' + UI.logo("index.html") + '</div><div id="g-login-step"></div></div></main></div>';
+    var step = document.getElementById("g-login-step"), rec = GDB.recovery || {};
+    function leave() { root.innerHTML = ""; renderLogin(takeNotice()); }
+    // Lien devenu inutilisable en cours de route : retour à la connexion, avec l'explication
+    function gone(e) {
+      if (!e || !e.user || e.field !== "session") return false;
+      GDB.notice = e.message;
+      GDB.recoveryCancel().then(leave, leave);
+      return true;
+    }
+    function cancelBtn(form) {
+      form.querySelector("[data-cancel]").addEventListener("click", function (e) { busy(e.currentTarget, form, function () { return GDB.recoveryCancel().then(leave, leave); }); });
+    }
+    function codeStep(note) {
+      step.innerHTML = "<h2>Code de sécurité</h2><p class=\"sub\">Ce compte est protégé : saisissez le code à 6 chiffres de votre application d'authentification avant de choisir un nouveau mot de passe.</p>" +
+        (note ? alertBox("warn", esc(note)) + '<div style="height:14px"></div>' : "") +
+        '<form class="g-stack" novalidate><div class="g-field" data-f="code"><label for="g-code">Code à usage unique</label><input class="input g-code" id="g-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" /><span class="err" role="alert"></span></div>' +
+        formError() + '<button type="submit" class="btn btn-primary btn-block btn-lg">Valider</button><button type="button" class="btn btn-ghost btn-block" data-cancel>Annuler</button></form>';
+      var form = step.querySelector("form");
+      form.querySelector("#g-code").focus();
+      cancelBtn(form);
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        busy(form.querySelector("button[type=submit]"), form, function () {
+          return GDB.recoveryVerify(readForm(form).code).then(function () { passStep(); }, function (err) { if (!gone(err)) throw err; });
+        });
+      });
+    }
+    function passStep() {
+      step.innerHTML = "<h2>Nouveau mot de passe</h2><p class=\"sub\">" + (rec.email ? "Compte <b>" + esc(rec.email) + "</b>. " : "") + "Choisissez un mot de passe que vous n'utilisez nulle part ailleurs.</p>" +
+        '<form class="g-stack" novalidate>' + passField("password", "Nouveau mot de passe", "new-password") + passField("again", "Confirmez le mot de passe", "new-password") +
+        '<p class="g-small g-soft">Au moins 10 caractères, avec des lettres et des chiffres.</p>' + formError() +
+        '<button type="submit" class="btn btn-primary btn-block btn-lg">' + icon("lock", 19) + 'Enregistrer le mot de passe</button><button type="button" class="btn btn-ghost btn-block" data-cancel>Annuler</button></form>';
+      var form = step.querySelector("form");
+      form.querySelector("input").focus();
+      cancelBtn(form);
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var d = readForm(form);
+        busy(form.querySelector("button[type=submit]"), form, function () {
+          return GDB.recoveryFinish(d.password, d.again).then(leave, function (err) {
+            if (gone(err)) return;
+            if (err && err.user && err.field === "code") return codeStep(err.message);
+            throw err;
+          });
+        });
+      });
+    }
+    if (rec.needsCode) codeStep(); else passStep();
   }
 
   /* ------------------------------------------------------------ Verrouillage */
@@ -584,7 +664,7 @@
     root.innerHTML = '<div class="g-boot"><div><span class="spinner" style="font-size:1.6rem"></span><p style="margin-top:12px">Ouverture de l\'application…</p></div></div>';
     GDB.init().then(function () {
       GDB.on(function (why) {
-        if (!GDB.me) { closeModals(); root.innerHTML = ""; return renderLogin(takeNotice()); }
+        if (!GDB.me) { closeModals(); root.innerHTML = ""; return GDB.recovery ? renderRecovery() : renderLogin(takeNotice()); }
         // Relevé d'arrière-plan : les compteurs suivent tout de suite, l'écran dès qu'il est libre
         if (why === "sync" && editing()) { stale = true; return updateBadges(); }
         refresh();

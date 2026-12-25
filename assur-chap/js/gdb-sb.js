@@ -30,6 +30,7 @@
   var BUSY = "Trop de tentatives. Réessayez dans quelques minutes.";
   var STEP = "Par sécurité, reconnectez-vous avec votre code de sécurité.";
   var REMOVED = "Votre accès à l'espace de gestion a été retiré. Contactez votre gérant.";
+  var LINK_GONE = "Ce lien n'est plus valable. Demandez-en un nouveau avec « Mot de passe oublié ? ».";
   // Messages bruts de la base ou du serveur : jamais montrés tels quels
   var RAW = /^(duplicate key|new row|insert or update|update or delete|permission denied|null value|value too long|invalid input|relation |function |column |canceling|could not|more than one|no rows|jwt|jws|schema cache|operator |syntax error|record |cannot |unrecognized|there is no|missing |failed to|unexpected)/i;
 
@@ -310,7 +311,10 @@
     role_modifie: function (d) { return ["staff.update", { nom: d.compte, role: GConf.ROLES[d.apres] || (d.apres === "client" ? "accès retiré" : d.apres) }]; },
     compte_desactive: function (d) { return ["staff.update", { nom: d.compte, actif: false }]; },
     compte_reactive: function (d) { return ["staff.update", { nom: d.compte, role: "compte réactivé" }]; },
-    connexion_refusee: function (d) { return ["connexion.refusee", d]; }
+    connexion_refusee: function (d) { return ["connexion.refusee", d]; },
+    mot_de_passe_modifie: function (d) { return ["staff.password", { nom: d.compte }]; },
+    code_active: function (d) { return ["staff.2fa.on", { nom: d.compte }]; },
+    code_desactive: function (d) { return ["staff.2fa.off", { nom: d.compte }]; }
   };
   function mAudit(r) {
     var d = obj(r.detail), f = AUDIT_MAP[r.action], m = f ? f(d) : [r.action, d];
@@ -502,6 +506,13 @@
     localAudit(action, detail);
     return p;
   }
+  // Code de sécurité activé ou retiré : la base vérifie puis consigne ; le gérant voit la ligne tout de suite
+  function logSecurity(on) {
+    var p = rpc("log_event", { p_action: on ? "code_active" : "code_desactive", p_detail: null }).then(function () {}, function () { /* le journal ne bloque jamais l'action */ });
+    lastLog = Promise.all([lastLog, p]).then(function () {}, function () {});
+    localAudit(on ? "staff.2fa.on" : "staff.2fa.off", { nom: GDB.me ? GDB.me.name : "" });
+    return p;
+  }
   function wait(p, ms) { return Promise.race([p, new Promise(function (res) { setTimeout(res, ms); })]); }
 
   /* ------------------------------------------------------------------ E-mails */
@@ -611,6 +622,65 @@
         });
       }, function (e) { if (e && e.user) throw e; throw fail(NET, "network"); });
     },
+    /* ---------------------------------------------------- Mot de passe oublié */
+    // Demande le lien par e-mail. Le serveur répond de la même façon que l'adresse existe ou non.
+    requestReset: function (email) {
+      var back = String((global.SB && global.SB.appUrl) || "").replace(/\/$/, "") + "/gestion.html";
+      return sb().auth.resetPasswordForEmail(email, { redirectTo: back }).then(function (r) {
+        if (!r.error) return true;
+        if (isNet(r.error)) throw fail(NET, "network");
+        if (isBusy(r.error)) throw fail("Un e-mail vient d'être demandé. Patientez une minute avant de recommencer.", "email");
+        if (+r.error.status >= 500) throw fail("L'e-mail n'a pas pu être envoyé pour le moment. Réessayez dans quelques minutes.", "email");
+        return true;
+      }, function () { throw fail(NET, "network"); });
+    },
+    // Un lien de récupération a-t-il été ouvert sur ce poste ? { email, needsCode }, { expired: true } ou null
+    recoveryState: function () {
+      var R = global.SB && global.SB.recovery;
+      if (!R || !R.pending()) return Promise.resolve(null);
+      return sb().auth.getSession().then(function (s) {
+        var sess = s && s.data ? s.data.session : null;
+        if (!sess || !sess.user) { R.clear(); return null; }
+        if (Date.now() - R.startedAt() > R.MAX_MS) { R.clear(); return quietSignOut().then(function () { return { expired: true }; }); }
+        return stepUpNeeded().then(function (step) { return { email: sess.user.email || "", needsCode: !!step }; });
+      }, function () { return null; });
+    },
+    // Compte protégé par un code de sécurité : le lien reçu par e-mail ne suffit pas
+    recoveryVerify: function (code) {
+      return verifiedFactors().then(function (f) {
+        if (!f.length) return true;
+        return sb().auth.mfa.challengeAndVerify({ factorId: f[0].id, code: String(code || "").replace(/\D/g, "") }).then(function (v) {
+          if (!v.error) return true;
+          if (isNet(v.error)) throw fail(NET, "network");
+          if (isBusy(v.error)) throw fail(BUSY, "locked");
+          if (isGone(v.error)) throw fail(LINK_GONE, "session");
+          return false;
+        }, function (e) { if (e && e.user) throw e; throw fail(NET, "network"); });
+      });
+    },
+    // Enregistre le nouveau mot de passe puis referme la session du lien : la connexion
+    // se fait ensuite par le chemin habituel (mot de passe, puis code de sécurité).
+    recoveryFinish: function (password) {
+      return sb().auth.updateUser({ password: String(password) }).then(function (r) {
+        if (r.error) {
+          var m = String(r.error.message || ""), c = String(r.error.code || "");
+          if (isNet(r.error)) throw fail(NET, "network");
+          if (c === "insufficient_aal" || /aal2/i.test(m)) throw fail("Saisissez d'abord votre code de sécurité.", "code");
+          if (c === "same_password" || /different from the old/i.test(m)) throw fail("Choisissez un mot de passe différent de l'ancien.", "password");
+          if (c === "weak_password" || /weak|pwned|should contain|at least/i.test(m)) throw fail("Ce mot de passe est trop faible ou trop répandu : choisissez-en un autre.", "password");
+          if (isBusy(r.error)) throw fail(BUSY, "locked");
+          if (isGone(r.error) || r.error.status === 401 || r.error.status === 403) throw fail(LINK_GONE, "session");
+          throw fail("Le mot de passe n'a pas pu être enregistré. Réessayez.", "password");
+        }
+        if (global.SB && global.SB.recovery) global.SB.recovery.clear();
+        return quietSignOut().then(function () { return true; });
+      }, function (e) { if (e && e.user) throw e; throw fail(NET, "network"); });
+    },
+    recoveryCancel: function () {
+      if (global.SB && global.SB.recovery) global.SB.recovery.clear();
+      return quietSignOut();
+    },
+
     // Vérifie le mot de passe sans toucher à la session en cours : la tentative ouvre
     // une session jetable, refermée aussitôt.
     verifyPassword: function (user, password) {
@@ -868,8 +938,9 @@
           throw oops(r.error, "Le mot de passe n'a pas pu être changé. Réessayez.");
         }
         u.mustChange = false; u.passwordAt = nowIso();
+        localAudit("staff.password", { nom: u.name });        // la base consigne elle-même le changement
         return u;
-      }, function () { throw fail(NET, "network"); });
+      }, function (e) { if (e && e.user) throw e; throw fail(NET, "network"); });
     },
     // Double authentification : Supabase garde le secret, l'application ne le stocke pas
     newTotp: function () {
@@ -895,8 +966,9 @@
           throw fail("Code incorrect : vérifiez l'heure de votre téléphone et réessayez.", "code");
         }
         GDB.me.twoFactor = { enabled: true, enabledAt: nowIso() };
+        logSecurity(true);
         return GDB.me;
-      }, function () { throw fail(NET, "network"); });
+      }, function (e) { if (e && e.user) throw e; throw fail(NET, "network"); });
     },
     disableTotp: function () {
       var mfa = sb().auth.mfa;
@@ -913,6 +985,7 @@
         return chain;
       }).then(function () {
         GDB.me.twoFactor = { enabled: false };
+        logSecurity(false);
         // Le jeton en cours porte encore l'ancien niveau : on en demande un neuf
         return Promise.resolve(sb().auth.refreshSession ? sb().auth.refreshSession() : null).then(function () { return GDB.me; }, function () { return GDB.me; });
       });

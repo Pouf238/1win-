@@ -306,6 +306,8 @@ button.g-row { cursor: pointer; }
 .g-demo .row { flex-wrap: wrap; gap: 8px; }
 .g-login-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border); font-size: .88rem; }
 .g-login-links a { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; min-height: 32px; }
+.g-forgot { margin-top: 8px; text-align: right; font-size: .86rem; }
+.g-sent { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--brand-50); color: var(--brand); margin-bottom: 16px; }
 .g-secure { display: flex; align-items: center; gap: 8px; font-size: .78rem; color: var(--text-muted); margin-top: 14px; }
 .g-code { letter-spacing: .5em; text-align: center; font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; padding-left: .5em; }
 .g-lock { position: fixed; inset: 0; z-index: 5000; display: grid; place-items: center; isolation: isolate; overflow: hidden; padding: 20px; background: var(--grad-ink); color: var(--ink-text); }
