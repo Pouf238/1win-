@@ -253,6 +253,7 @@ button.g-row { cursor: pointer; }
 .g-lines { font-size: .88rem; }
 .g-lines > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--border); }
 .g-lines > div:last-child { border-bottom: 0; }
+.g-lines .sub { font-weight: 650; }
 .g-lines .tot { font-weight: 700; color: var(--brand); border-top: 1px solid var(--border-strong); border-bottom: 0; margin-top: 2px; padding-top: 9px; }
 .g-msg { background: #E7F8E1; color: #10301C; border-radius: 4px 16px 16px 16px; padding: 12px 14px; font-size: .92rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #CDEBC3; }
 [data-theme="dark"] .g-msg { background: #0F3B2A; color: #DDF5E6; border-color: #1B5A40; }
@@ -454,6 +455,37 @@ button.g-row { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .g-body *, .g-body *::before, .g-body *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
 
 /* ----------------------------------------------------------------- Impression */
+/* ---- Grilles tarifaires ---- */
+.g-table tbody th { font: 600 .88rem/1.3 var(--font); letter-spacing: 0; text-transform: none; color: var(--text); background: none; white-space: nowrap; padding: 11px 16px; border-bottom: 1px solid var(--border); border-radius: 0; }
+.g-table tbody tr:last-child th { border-bottom: 0; }
+.g-table.g-tarif td { white-space: nowrap; padding: 11px 12px; }
+.g-table.g-tarif thead th { white-space: nowrap; padding: 11px 12px; }
+.g-table tr.is-total th, .g-table tr.is-total td { font-weight: 700; background: var(--brand-50); color: var(--brand); }
+[data-theme="dark"] .g-table tr.is-total th, [data-theme="dark"] .g-table tr.is-total td { color: var(--text); }
+
+/* ---- E-mails et demandes des clients ---- */
+.g-chip { display: inline-flex; align-items: center; gap: 7px; }
+.g-mail { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; font-size: .9rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 46vh; overflow: auto; color: var(--text); }
+.g-quote { background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 0 12px 12px 0; padding: 12px 14px; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.g-quote.is-reply { border-left-color: var(--g-ok); }
+.g-sched { display: grid; gap: 12px; margin-top: 14px; }
+.g-sched .k { display: block; font: 600 .7rem/1.2 var(--font-cond); letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
+.g-step { display: inline-flex; align-items: center; justify-content: center; min-width: 46px; height: 30px; padding: 0 10px; border-radius: 9px; background: var(--g-month-bg); color: var(--g-month); font: 700 .8rem/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-step.is-today { background: var(--g-today-bg); color: var(--g-today); }
+.g-step.is-late { background: var(--g-late-bg); color: var(--g-late); }
+.g-toggle { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; border: 0; background: var(--border-strong); cursor: pointer; transition: background .18s; }
+.g-toggle i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .18s; }
+.g-toggle.is-on { background: var(--g-ok); }
+.g-toggle.is-on i { transform: translateX(18px); }
+.g-toggle:focus-visible { outline: none; box-shadow: var(--ring); }
+.g-toggle[disabled] { opacity: .45; cursor: not-allowed; }
+.g-day { flex: none; width: 46px; height: 46px; border-radius: 12px; background: var(--bg-alt); border: 1px solid var(--border); display: grid; place-items: center; align-content: center; font: 600 .66rem/1.1 var(--font-cond); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+.g-day b { font: 700 1.05rem/1 var(--font-display); color: var(--text); letter-spacing: 0; }
+.g-row.is-btn .e { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
+.g-row.is-btn { border: 0; background: none; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .g-toggle, .g-toggle i { transition: none; } }
+
+
 @media print {
   .g-side, .g-top, .g-tabbar, .g-banner, .g-scrim, .g-noprint, .toast-wrap, .g-toolbar, .g-tabs, .g-head .g-actions, .g-back { display: none !important; }
   .g-app { display: block; } .g-page { padding: 0; max-width: none; }

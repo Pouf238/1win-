@@ -84,6 +84,14 @@
     if (v.year) bits.push(v.year);
     return bits.filter(Boolean).join(" · ");
   }
+  var PILL = { success: "is-ok", warning: "is-today", danger: "is-late", brand: "is-month", sky: "is-week" };
+  function pill(label, tone, ic) { return '<span class="g-pill ' + (PILL[tone] || "") + (ic ? " plain" : "") + '">' + (ic ? icon(ic, 13) : "") + esc(label) + "</span>"; }
+  // Carte chiffre : { label, value (HTML), unit, sub (HTML), icon, cls, href }
+  function kpi(o) {
+    var tag = o.href ? "a" : "div";
+    return "<" + tag + ' class="g-kpi ' + (o.cls || "") + '"' + (o.href ? ' href="' + esc(o.href) + '"' : "") + '><div class="k"><span class="ic">' + icon(o.icon || "chart", 16) + "</span>" + esc(o.label) +
+      '</div><div class="v">' + o.value + (o.unit ? "<small>" + esc(o.unit) + "</small>" : "") + "</div>" + (o.sub ? '<div class="s">' + o.sub + "</div>" : "") + "</" + tag + ">";
+  }
   function empty(ic, title, text, action) {
     return '<div class="g-empty">' + icon(ic, 34) + "<b>" + esc(title) + "</b>" + (text ? "<span>" + esc(text) + "</span>" : "") + (action ? '<div style="margin-top:14px">' + action + "</div>" : "") + "</div>";
   }
@@ -224,6 +232,7 @@
   var NAV = [
     { t: "Pilotage", items: [{ r: "accueil", l: "Tableau de bord", i: "grid" }, { r: "echeances", l: "Échéances", i: "alarm", badge: "due" }] },
     { t: "Portefeuille", items: [{ r: "clients", l: "Clients", i: "users" }, { r: "contrats", l: "Contrats", i: "file" }, { r: "sinistres", l: "Sinistres", i: "warning", badge: "claims" }] },
+    { t: "Relation client", items: [{ r: "demandes", l: "Demandes clients", i: "headset", badge: "requests", perm: "requests" }, { r: "emails", l: "E-mails", i: "mail", perm: "emails" }] },
     { t: "Finances", items: [{ r: "caisse", l: "Caisse", i: "cash" }, { r: "reversements", l: "Reversements", i: "bank", perm: "remit" }] },
     { t: "Outils", items: [{ r: "tarifs", l: "Tarifs", i: "tag" }] },
     { t: "Administration", items: [{ r: "equipe", l: "Équipe", i: "userPlus", perm: "team" }, { r: "journal", l: "Journal d'activité", i: "history", perm: "audit" }, { r: "parametres", l: "Paramètres", i: "settings", perm: "settings" }] }
@@ -249,7 +258,8 @@
   function badges() {
     var me = GDB.me, rc = GSel.renewalCounts(me), todo = GSel.todo(me).length;
     return { due: rc.late + rc.today, dueAlert: rc.late + rc.today > 0, todo: todo,
-      claims: GSel.inScope(me, GDB.data.claims).filter(function (c) { return GConf.CLAIM_CLOSED.indexOf(c.status) < 0; }).length };
+      claims: GSel.inScope(me, GDB.data.claims).filter(function (c) { return GConf.CLAIM_CLOSED.indexOf(c.status) < 0; }).length,
+      requests: global.GMsg ? global.GMsg.requestCounts(me).open : 0 };
   }
   function shell() {
     var me = GDB.me, b = badges(), caps = GDB.caps();
@@ -303,7 +313,7 @@
 
   function render(keepScroll) {
     if (!GDB.me) return renderLogin();
-    if (!document.getElementById("g-app")) { root.innerHTML = shell(); bindSearch(); }
+    if (!document.getElementById("g-app")) { root.innerHTML = shell(); bindSearch(); if (G.autoMail) setTimeout(G.autoMail, 400); }
     route = parseHash();
     var v = views[route.name], host = document.getElementById("g-view"), y = global.scrollY;
     current = v || null;
@@ -392,7 +402,11 @@
     if (row && !e.target.closest("a,button,input,select,label")) go(row.getAttribute("data-go"));
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" || e.key === " ") { var r = e.target.closest && e.target.closest("tr[data-go]"); if (r && e.target === r) { e.preventDefault(); go(r.getAttribute("data-go")); } }
+    if (e.key === "Enter" || e.key === " ") {
+      var r = e.target.closest && e.target.closest("tr[data-go]"); if (r && e.target === r) { e.preventDefault(); go(r.getAttribute("data-go")); }
+      // lignes cliquables : même geste au clavier qu'à la souris
+      var a = e.target.matches && e.target.matches("tr[data-act][tabindex]") ? e.target : null; if (a) { e.preventDefault(); a.click(); }
+    }
     if (e.key === "/" && GDB.me && !GDB.locked && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !document.querySelector(".modal-backdrop")) {
       var q = document.getElementById("g-q"); if (q) { e.preventDefault(); actions["search-open"](); }
     }
@@ -530,6 +544,6 @@
     esc: esc, icon: icon, avatar: avatar, money: money, num: num, plate: plate, duePill: duePill, dueClass: dueClass, statePill: statePill,
     contractPill: contractPill, vehIcon: vehIcon, vehSpec: vehSpec, empty: empty, alert: alertBox, dl: dl, head: head, tone: tone,
     field: field, passField: passField, readForm: readForm, clearErrors: clearErrors, showError: showError, formError: formError, busy: busy,
-    showLock: showLock, formModal: formModal, exportCsv: exportCsv, savePdf: savePdf, navId: 0
+    showLock: showLock, formModal: formModal, exportCsv: exportCsv, savePdf: savePdf, pill: pill, kpi: kpi, navId: 0
   };
 })(window);

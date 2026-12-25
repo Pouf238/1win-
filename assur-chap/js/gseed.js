@@ -160,7 +160,9 @@
         address: "", idType: "", idNumber: "", profession: "", rccm: "", ncc: "", notes: "", noReminder: false,
         origin: "agence", userId: null, createdBy: base.agentId, createdAt: iso(firstSale), updatedAt: iso(firstSale)
       }, base);
-      if (opts.email) c.email = CI.fold((c.type === "entreprise" ? "contact@" + c.company.split(" ").slice(0, 2).join("") : c.firstName.split(" ")[0] + "." + c.lastName).replace(/[^A-Za-z@.]/g, "")) + (c.type === "entreprise" ? ".ci" : "@exemple.ci");
+      // Adresses fictives (domaine réservé example.com) : environ deux clients sur trois en ont une
+      if (opts.email || c.type === "entreprise" || seq.c % 3 !== 0)
+        c.email = CI.fold((c.type === "entreprise" ? "contact." + c.company.split(" ").slice(0, 2).join("") : c.firstName.split(" ")[0] + "." + c.lastName).replace(/[^A-Za-z.]/g, "")) + "@example.com";
       if (c.type === "particulier") { c.idType = opts.idType || "cni"; c.idNumber = (c.idType === "cni" ? "CI00" : "CC") + pad(Math.floor(rnd() * 9999999), 7); }
       if (opts.note) c.notes = opts.note;
       c.name = CI.clientName(c);

@@ -173,6 +173,13 @@
       h = (GConf.KINDS[i.kind] || "Note") + (i.channel ? " · " + (GConf.CHANNELS[i.channel] || i.channel) : "") + (out ? " · " + out.label : "");
       x = (i.note || "") + (i.followUpAt ? (i.note ? "\n" : "") + (i.doneAt ? "Rappel du " + CI.fdate(i.followUpAt) + " traité." : "Rappel prévu le " + CI.fdate(i.followUpAt) + ".") : "");
       who = GSel.staffName(i.createdBy);
+    } else if (e.type === "email") {
+      var em = e.email, kd = (global.GMsg.KINDS[em.kind] || {});
+      cls = kd.group === "echeance" ? "sky" : ""; ic = "mail"; h = "E-mail · " + (kd.label || "Message"); x = em.subject; who = em.auto ? "Automatique" : GSel.staffName(em.sentBy);
+      return '<div class="g-tl-i ' + cls + '"><span class="b">' + icon(ic, 13) + '</span><div class="h">' + esc(h) + '</div><div class="w">' + esc(CI.fstamp(e.at)) + " · " + esc(who) + '</div><div class="x"><button type="button" class="g-link-btn" data-act="email-open" data-id="' + esc(em.id) + '">' + esc(x) + "</button></div></div>";
+    } else if (e.type === "request") {
+      var rq = e.request, rs = global.GMsg.REQUEST_STATUS[rq.status] || {};
+      cls = rq.status === "traitee" ? "ok" : "warn"; ic = "headset"; h = "Demande du client · " + rq.type + (rs.label ? " · " + rs.label : ""); x = rq.message + (rq.reply ? "\nRéponse : " + rq.reply : ""); who = "Espace client";
     } else if (e.type === "claim") { cls = "warn"; ic = "warning"; h = "Sinistre déclaré · " + (e.claim.type || ""); x = e.claim.status || ""; who = e.claim.declaredBy ? GSel.staffName(e.claim.declaredBy) : "Espace client"; }
     else { ic = "userPlus"; h = "Fiche client créée"; x = e.client.origin === "import" ? "Import du portefeuille" : e.client.origin === "en_ligne" ? "Inscription en ligne" : ""; who = e.client.createdBy ? GSel.staffName(e.client.createdBy) : ""; }
     return '<div class="g-tl-i ' + cls + '"><span class="b">' + icon(ic, 13) + '</span><div class="h">' + esc(h) + '</div><div class="w">' + esc(CI.fstamp(e.at)) + (who ? " · " + esc(who) : "") + "</div>" + (x ? '<div class="x">' + esc(x) + "</div>" : "") + "</div>";
@@ -196,6 +203,7 @@
       '<div class="g-quick">' + extBtn("call", "phone", "Appeler", CI.phone.tel(c.phone), "Appeler " + c.name, CI.phone.format(c.phone)) +
       extBtn("wa", "whatsapp", "WhatsApp", CI.phone.wa(wa), "WhatsApp — " + c.name, CI.phone.format(wa)) +
       extBtn("", "sms", "SMS", CI.phone.sms(c.phone), "SMS — " + c.name, CI.phone.format(c.phone)) +
+      (G.can("emails") && global.GMsg && global.GMsg.emailOf(c) ? '<button type="button" class="g-qbtn" data-act="email" data-id="' + esc(c.id) + '">' + icon("mail", 18) + "E-mail</button>" : "") +
       (G.can("sale") ? '<a class="g-qbtn" href="' + G.href("vente", [], { c: c.id }) + '">' + icon("plus", 18) + "Nouvelle vente</a>" : "") +
       '<a class="g-qbtn" href="' + G.href("clients", [c.id, "modifier"]) + '">' + icon("edit", 18) + "Modifier</a></div></div></div>";
 
@@ -262,6 +270,7 @@
         (admin ? F({ name: "agentId", label: "Gestionnaire du client", type: "select", value: c.agentId || me.id, options: GSel.team().filter(function (u) { return u.active !== false; }).map(function (u) { return [u.id, u.name + " (" + GConf.ROLES[u.role] + ")"]; }) }) : "") +
         F({ name: "notes", label: "Notes", type: "textarea", value: c.notes, max: 2000, full: true, opt: true, rows: 3, ph: "Informations utiles pour le suivi du client." }) + "</div>" +
       '<label class="row" style="gap:10px;cursor:pointer;align-items:flex-start"><input type="checkbox" name="noReminder"' + (c.noReminder ? " checked" : "") + ' style="width:20px;height:20px;margin-top:2px;accent-color:var(--brand)" /><span><span class="g-strong">Ne plus relancer ce client</span><br><span class="g-small g-soft">À cocher s\'il a demandé à ne plus être contacté.</span></span></label>' +
+      '<label class="row" style="gap:10px;cursor:pointer;align-items:flex-start"><input type="checkbox" name="noEmail"' + (c.noEmail ? " checked" : "") + ' style="width:20px;height:20px;margin-top:2px;accent-color:var(--brand)" /><span><span class="g-strong">Ne pas lui envoyer d\'e-mails</span><br><span class="g-small g-soft">Ni rappel automatique ni message d\'information. Il reste joignable par téléphone.</span></span></label>' +
       G.formError() + '<div class="row" style="gap:10px;flex-wrap:wrap"><button type="submit" class="btn btn-primary btn-lg">' + icon("check", 18) + (cur ? "Enregistrer" : "Créer le client") + '</button><a class="btn btn-ghost btn-lg" href="' + esc(back[0]) + '">Annuler</a></div>' +
       "</div></form>";
     var form = host.querySelector("#cf"), type = form.elements.type, dup = form.querySelector("#cf-dup");
@@ -401,6 +410,7 @@
     },
     note: function () { noteForm(G.route().args[0]); },
     "tl-more": function () { tlShown += 20; G.refresh(); },
+    "email-open": function (el) { G.showEmail(el.getAttribute("data-id")); },
     "followup-done": function (el) { G.busy(el, null, function () { return GDB.doneFollowUp(el.getAttribute("data-id")).then(function () { UI.toast("Rappel classé.", "success"); G.refresh(); }); }); },
     "toggle-reminder": function (el) {
       var c = GSel.client(G.route().args[0]); if (!c) return;

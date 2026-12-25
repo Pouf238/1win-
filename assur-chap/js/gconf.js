@@ -10,13 +10,14 @@
      admin = Gérant (tout) ; agent = Agent (clients, ventes, relances, sinistres,
      ses propres encaissements). Tout ce qui n'est pas listé est refusé. */
   var ROLES = { admin: "Gérant", agent: "Agent" };
-  var AGENT_PERMS = ["clients.view", "clients.edit", "vehicles.edit", "sale", "relance", "claims", "cash.own", "tarifs"];
+  var AGENT_PERMS = ["clients.view", "clients.edit", "vehicles.edit", "sale", "relance", "claims", "cash.own", "tarifs", "emails", "requests"];
   var ADMIN_ONLY = {
     "clients.delete": "supprimer un client", "clients.reassign": "changer le gestionnaire d'un client",
     "contracts.cancel": "annuler un contrat", "contracts.reprise": "enregistrer un contrat existant sans encaissement",
     "cash.all": "voir toute la caisse", "remit": "gérer les reversements", "team": "gérer l'équipe",
     "audit": "consulter le journal d'activité", "settings": "modifier les paramètres",
-    "export": "exporter des données", "import": "importer un portefeuille", "vehicles.unlock": "modifier un véhicule assuré"
+    "export": "exporter des données", "import": "importer un portefeuille", "vehicles.unlock": "modifier un véhicule assuré",
+    "emails.admin": "régler les e-mails automatiques et envoyer un message d'information"
   };
   function can(user, perm) {
     if (!user || user.active === false) return false;
@@ -74,13 +75,16 @@
     return {
       agency: { name: "Amas Assurances", tagline: "Assurance automobile", phone: "", whatsapp: "", email: "",
         address: "Abidjan, Côte d'Ivoire", rccm: "", ncc: "", agrement: "" },
-      company: { name: "" },
+      company: { name: "", showOnDocs: false },
       commissionRate: 0.10,
       remitDays: 30,
       reminderDays: [30, 15, 7, 3, 1],
       lockMinutes: 10,
       agentScope: "all",
-      templates: JSON.parse(JSON.stringify(TEMPLATES))
+      templates: JSON.parse(JSON.stringify(TEMPLATES)),
+      email: { auto: true, senderName: "Amas Assurances", replyTo: "", signature: "L'équipe Amas Assurances",
+        beforeDays: [30, 15, 7, 1], afterDays: [3, 15, 30], events: { echeance: true, contrat: true, sinistre: true, bienvenue: true } },
+      emailTemplates: {}
     };
   }
   function mergeSettings(s) {
@@ -93,7 +97,16 @@
       reminderDays: Array.isArray(s.reminderDays) && s.reminderDays.length ? s.reminderDays : d.reminderDays,
       lockMinutes: s.lockMinutes == null ? d.lockMinutes : +s.lockMinutes,
       agentScope: s.agentScope === "own" ? "own" : "all",
-      templates: Object.assign(d.templates, s.templates || {})
+      templates: Object.assign(d.templates, s.templates || {}),
+      email: (function (e) {
+        var o = Object.assign({}, d.email, e || {});
+        o.events = Object.assign({}, d.email.events, (e && e.events) || {});
+        o.beforeDays = Array.isArray(o.beforeDays) && o.beforeDays.length ? o.beforeDays : d.email.beforeDays;
+        o.afterDays = Array.isArray(o.afterDays) ? o.afterDays : d.email.afterDays;
+        o.auto = o.auto !== false;
+        return o;
+      })(s.email),
+      emailTemplates: Object.assign({}, s.emailTemplates || {})
     };
   }
 
@@ -117,6 +130,7 @@
       telephone: CI.phone.format(a.phone || a.whatsapp || ""),
       agent: ctx.agent ? ctx.agent.name : ""
     };
+    if (ctx.extra) Object.keys(ctx.extra).forEach(function (k) { map[k] = ctx.extra[k] == null ? "" : String(ctx.extra[k]); });
     return String(tpl || "").replace(/\{(\w+)\}/g, function (m, k) { return map[k] != null ? map[k] : m; })
       .replace(/\s+\(\)/g, "").replace(/ {2,}/g, " ").trim();
   }
@@ -142,16 +156,17 @@
     "remittance.create": "Reversement enregistré", "settings.update": "Paramètres modifiés",
     "staff.create": "Compte créé", "staff.update": "Compte modifié", "staff.password": "Mot de passe changé",
     "staff.2fa.on": "Double authentification activée", "staff.2fa.off": "Double authentification désactivée",
-    export: "Export de données", impression: "Impression", import: "Import de clients"
+    export: "Export de données", impression: "Impression", import: "Import de clients",
+    email: "E-mail envoyé", "email.auto": "E-mails automatiques", "email.info": "Message d'information", "request.update": "Demande client traitée"
   };
   // Familles d'actions pour le filtre du journal
   var AUDIT_GROUPS = [["", "Toutes les actions"], ["acces", "Connexions et verrouillages"], ["client", "Clients et véhicules"], ["contrat", "Ventes et contrats"],
-    ["relance", "Relances et notes"], ["sinistre", "Sinistres"], ["finance", "Reversements"], ["admin", "Équipe et paramètres"], ["donnees", "Exports, impressions, imports"]];
+    ["relance", "Relances, e-mails et demandes"], ["sinistre", "Sinistres"], ["finance", "Reversements"], ["admin", "Équipe et paramètres"], ["donnees", "Exports, impressions, imports"]];
   function auditGroup(action) {
     if (/^(connexion|deconnexion|verrouillage)$/.test(action)) return "acces";
     if (/^(client|vehicle)\./.test(action)) return "client";
     if (/^(vente|reprise)$|^contract\./.test(action)) return "contrat";
-    if (/^(relance|note)$/.test(action)) return "relance";
+    if (/^(relance|note|email|email\.auto|email\.info|request\.update)$/.test(action)) return "relance";
     if (/^claim\./.test(action)) return "sinistre";
     if (/^remittance\./.test(action)) return "finance";
     if (/^(staff|settings)\./.test(action)) return "admin";
@@ -180,6 +195,10 @@
       case "verrouillage": return d.automatique ? "automatique (inactivité)" : "manuel";
       case "export": case "impression": return [d.objet, d.lignes != null ? d.lignes + " ligne(s)" : "", d.periode].filter(Boolean).join(" · ");
       case "import": return [d.clients != null ? d.clients + " client(s)" : "", d.vehicules != null ? d.vehicules + " véhicule(s)" : "", d.contrats != null ? d.contrats + " contrat(s)" : ""].filter(Boolean).join(" · ");
+      case "email": return [d.client, d.type, d.objet].filter(Boolean).join(" · ");
+      case "email.info": return [d.destinataires != null ? d.destinataires + " destinataire(s)" : "", d.cible, d.objet].filter(Boolean).join(" · ");
+      case "email.auto": return [d.envoyes != null ? d.envoyes + " rappel(s) d'échéance" : "", d.mode].filter(Boolean).join(" · ");
+      case "request.update": return [d.client, d.demande, d.etat].filter(Boolean).join(" · ");
       default: return "";
     }
   }

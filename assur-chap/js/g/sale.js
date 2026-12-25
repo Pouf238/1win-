@@ -23,7 +23,8 @@
   /* ------------------------------------------------- Documents (partagés) */
   function docOpts() {
     var s = settings();
-    return { agency: s.agency, company: s.company && s.company.name, agent: GDB.me ? GDB.me.name : "", demo: GDB.mode === "demo" };
+    // La compagnie partenaire n'est imprimée sur les documents remis au client que si l'agence l'a choisi
+    return { agency: s.agency, company: s.company && s.company.showOnDocs ? s.company.name : "", agent: GDB.me ? GDB.me.name : "", demo: GDB.mode === "demo" };
   }
   function person(c) { return { name: c.name, phone: CI.phone.format(c.phone), email: c.email, createdAt: c.createdAt }; }
   G.docOpts = docOpts;

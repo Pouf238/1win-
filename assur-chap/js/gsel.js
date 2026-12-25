@@ -156,15 +156,23 @@
      après l'expiration, J+1, J+7, J+15, J+30 et J+60. Une relance faite depuis le
      dernier seuil franchi suffit ; un rappel programmé fait foi tant qu'il existe. */
   var LATE_STEPS = [1, 7, 15, 30, 60];
-  function relanceStep(days) {
-    var th = (settings().reminderDays || [30, 15, 7, 3, 1]).slice().sort(function (a, b) { return a - b; });
+  // Seuils utiles pour un contrat : on ne relance pas à J-30 un contrat d'un mois
+  function stepsFor(contract, list) {
+    list = (list || []).slice();
+    if (!contract || !list.length) return list;
+    var total = Math.max(1, Math.round((new Date(contract.endDate) - new Date(contract.startDate)) / CI.DAY) + 1);
+    var ok = list.filter(function (t) { return t * 3 <= total; });
+    return ok.length ? ok : [Math.min.apply(null, list)];
+  }
+  function relanceStep(days, contract) {
+    var th = stepsFor(contract, settings().reminderDays || [30, 15, 7, 3, 1]).sort(function (a, b) { return a - b; });
     if (days >= 0) { for (var i = 0; i < th.length; i++) if (days <= th[i]) return th[i]; return null; }
     var s = null; LATE_STEPS.forEach(function (t) { if (-days >= t) s = -t; }); return s;
   }
   function relanceDue(r, now) {
     if (!r || r.client.noReminder || r.contract.lost) return false;
     if (r.followUp) return CI.daysLeft(r.followUp.followUpAt, now) <= 0;
-    var step = relanceStep(r.days);
+    var step = relanceStep(r.days, r.contract);
     if (step == null) return false;
     var crossed = CI.addDays(CI.startOfDay(r.contract.endDate), -step);
     return !r.last || new Date(r.last.createdAt) < crossed;
@@ -369,7 +377,7 @@
     paymentOfContract: paymentOfContract, interactionsOf: interactionsOf, claimsOf: claimsOf, vehicleLabel: vehicleLabel,
     lastContract: lastContract, cover: cover, inForce: inForce, contractState: contractState, successor: successor,
     clientState: clientState, relancesOf: relancesOf, pendingFollowUp: pendingFollowUp,
-    renewals: renewals, renewalCounts: renewalCounts, todo: todo, relanceStep: relanceStep, relanceDue: relanceDue, dueRelances: dueRelances,
+    renewals: renewals, renewalCounts: renewalCounts, todo: todo, stepsFor: stepsFor, relanceStep: relanceStep, relanceDue: relanceDue, dueRelances: dueRelances,
     paid: paid, cash: cash, rowsOf: rowsOf, commissionOf: commissionOf, production: production, productionByAgent: productionByAgent,
     monthRange: monthRange, stats: stats, expiryWeeks: expiryWeeks, cashDays: cashDays,
     search: search, duplicates: duplicates, plateOwner: plateOwner, timeline: timeline

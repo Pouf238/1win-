@@ -32,7 +32,7 @@
       Math.floor(1000 + Math.random() * 8999);
   }
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  function defaultPrefs() { return { whatsapp: true, email: true, autoRenew: true }; }
+  function defaultPrefs() { return { whatsapp: true, email: true, news: true, autoRenew: true }; }
 
   // Filleuls de démonstration du compte démo (code AWA2048)
   function demoReferrals(now) {
@@ -230,6 +230,7 @@
       };
       this.db.users.push(u); this.db.session = u.id; this._save();
       this.notify(u.id, "Bienvenue sur Amas Assurances 👋", "Votre compte est prêt. Ajoutez un véhicule pour commencer.", "shield", "#vehicle-add");
+      this.mail("bienvenue", u.id);
       if (sponsor) this.notify(sponsor.id, "Nouveau filleul 🎁", u.name + " s'est inscrit avec votre code " + sponsor.referralCode + ".", "gift", "#referral");
       return { user: u };
     },
@@ -315,6 +316,7 @@
       this._save();
       this.notify(this.db.session, "Paiement réussi", "Paiement de " + Math.round(c.price).toLocaleString("fr-FR") + " FCFA confirmé.", "wallet", "#payments");
       this.notify(this.db.session, "Contrat généré 📄", "Votre contrat " + c.number + " est disponible.", "file", "#contract/" + c.id);
+      this.mail("contrat", this.db.session, { contractId: c.id });
       return c;
     },
     // Renouvellement : un NOUVEAU contrat prend la suite (l'ancien reste dans l'historique).
@@ -342,6 +344,7 @@
       this.db.counters.contracts += 1;
       this._save();
       this.notify(old.userId, "Contrat renouvelé", "Votre véhicule est assuré jusqu'au " + new Date(c.endDate).toLocaleDateString("fr-FR") + " inclus.", "refresh", "#contract/" + c.id);
+      this.mail("contrat", old.userId, { contractId: c.id });
       return c;
     },
 
@@ -366,7 +369,42 @@
       }, data);
       this.db.claims.push(c); this._save();
       this.notify(this.db.session, "Sinistre déclaré", "Votre dossier de sinistre a bien été enregistré.", "warning", "#claims");
+      this.mail("sinistre", this.db.session, { claimId: c.id, status: c.status });
       return c;
+    },
+
+    /* ---- Demandes à l'équipe (être rappelé, question, réclamation) ---- */
+    requests: function (userId) {
+      userId = userId || this.db.session;
+      return (this.db.requests || []).filter(function (r) { return r.userId === userId; })
+        .sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
+    },
+    addRequest: function (data) {
+      var me = this.currentUser();
+      if (!me) return { error: "Connectez-vous pour envoyer une demande." };
+      var type = String((data && data.type) || "").trim().slice(0, 60);
+      var message = String((data && data.message) || "").replace(/\r\n?/g, "\n").trim().slice(0, 1500);
+      if (!type) return { error: "Choisissez l'objet de votre demande." };
+      if (message.length < 10) return { error: "Décrivez votre demande en une phrase au moins." };
+      var open = this.requests(me.id).filter(function (r) { return r.status !== "traitee"; });
+      if (open.length >= 5) return { error: "Vous avez déjà 5 demandes en cours : notre équipe vous répond au plus vite." };
+      if (!Array.isArray(this.db.requests)) this.db.requests = [];
+      var client = (this.db.clients || []).filter(function (c) { return c.userId === me.id; })[0];
+      var ct = data.contractId ? byId(this.db.contracts, data.contractId) : null;
+      var r = { id: uid("rq"), userId: me.id, clientId: client ? client.id : "c_" + me.id, type: type, message: message,
+        contractId: ct && ct.userId === me.id ? ct.id : null, phone: String(data.phone || me.phone || "").trim().slice(0, 30),
+        status: "nouvelle", reply: "", createdAt: iso(new Date()), updates: [] };
+      this.db.requests.push(r); this._save();
+      this.notify(me.id, "Demande envoyée", "Nous avons bien reçu votre demande « " + type + " ». Notre équipe vous répond rapidement.", "headset", "#help");
+      return r;
+    },
+    // E-mail à envoyer à la suite d'un événement de l'espace client (traité par le serveur ;
+    // en démonstration, tracé dans le journal des e-mails de l'application de gestion)
+    mail: function (kind, userId, data) {
+      if (!Array.isArray(this.db.outbox)) this.db.outbox = [];
+      this.db.outbox.push(Object.assign({ id: uid("ob"), kind: kind, userId: userId, at: iso(new Date()) }, data || {}));
+      if (this.db.outbox.length > 200) this.db.outbox.splice(0, this.db.outbox.length - 200);
+      this._save();
     },
 
     /* ---- Notifications ---- */

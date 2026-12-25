@@ -39,7 +39,7 @@
       idType: CI.ID_TYPES.some(function (t) { return t.id === input.idType; }) ? input.idType : "",
       idNumber: line(input.idNumber, 40).toUpperCase(), profession: line(input.profession, 80),
       rccm: line(input.rccm, 40).toUpperCase(), ncc: line(input.ncc, 40).toUpperCase(), source: line(input.source, 60),
-      notes: text(input.notes, 2000), noReminder: !!input.noReminder, agentId: input.agentId || null
+      notes: text(input.notes, 2000), noReminder: !!input.noReminder, noEmail: !!input.noEmail, agentId: input.agentId || null
     };
     if (type === "entreprise") { if (!c.company) throw fail("Indiquez la raison sociale de l'entreprise.", "company"); }
     else if (!c.lastName) throw fail("Indiquez le nom du client.", "lastName");
@@ -107,6 +107,28 @@
     if (!s.agency.name) throw fail("Indiquez le nom de l'agence.", "agency.name");
     if (s.agency.email && !EMAIL_RE.test(s.agency.email)) throw fail("E-mail de l'agence invalide.", "agency.email");
     s.company.name = line(s.company.name, 120);
+    s.company.showOnDocs = !!s.company.showOnDocs && !!s.company.name;
+    if (patch && patch.email) { s.email = Object.assign({}, current.email, patch.email); s.email.events = Object.assign({}, current.email && current.email.events, patch.email.events || {}); }
+    if (patch && patch.emailTemplates) s.emailTemplates = Object.assign({}, current.emailTemplates, patch.emailTemplates);
+    s.email.auto = s.email.auto !== false;
+    s.email.senderName = line(s.email.senderName, 60) || s.agency.name;
+    s.email.replyTo = line(s.email.replyTo, 120).toLowerCase();
+    if (s.email.replyTo && !EMAIL_RE.test(s.email.replyTo)) throw fail("Adresse de réponse des e-mails invalide.", "email.replyTo");
+    s.email.signature = line(s.email.signature, 120);
+    ["beforeDays", "afterDays"].forEach(function (k) {
+      var seen = {};
+      (s.email[k] || []).forEach(function (d) { d = Math.round(+d); if (d >= 1 && d <= 60) seen[d] = 1; });
+      s.email[k] = Object.keys(seen).map(Number).sort(function (a, b) { return k === "beforeDays" ? b - a : a - b; }).slice(0, 6);
+    });
+    if (!s.email.beforeDays.length) throw fail("Gardez au moins un rappel par e-mail avant l'échéance.", "email.beforeDays");
+    Object.keys(s.email.events).forEach(function (k) { s.email.events[k] = s.email.events[k] !== false; });
+    Object.keys(s.emailTemplates).forEach(function (k) {
+      var d = GConf.EMAIL_TEMPLATES && GConf.EMAIL_TEMPLATES[k], t = s.emailTemplates[k] || {};
+      if (!d) { delete s.emailTemplates[k]; return; }
+      var subject = line(t.subject, 150), body = text(t.body, 4000);
+      if (!subject || !body || (subject === d.subject && body === d.body)) delete s.emailTemplates[k];
+      else s.emailTemplates[k] = { subject: subject, body: body };
+    });
     if (!(s.commissionRate >= 0 && s.commissionRate <= 0.5)) throw fail("Le taux de commission doit être compris entre 0 et 50 %.", "commissionRate");
     s.commissionRate = Math.round(s.commissionRate * 10000) / 10000;
     s.remitDays = Math.round(s.remitDays);
@@ -452,7 +474,7 @@
   // Met la base de démonstration au niveau de l'application de gestion (sans rien effacer)
   function ensure(db) {
     var changed = false;
-    ["clients", "interactions", "remittances", "audit"].forEach(function (k) { if (!Array.isArray(db[k])) { db[k] = []; changed = true; } });
+    ["clients", "interactions", "remittances", "audit", "emails", "requests", "outbox"].forEach(function (k) { if (!Array.isArray(db[k])) { db[k] = []; changed = true; } });
     if (!db.settings) changed = true;
     db.settings = GConf.mergeSettings(db.settings);
     db.counters = db.counters || { contracts: 0 };

@@ -113,7 +113,8 @@
     var cl = r.client, v = r.vehicle, s = GSel.settings(), wa = cl.whatsapp || cl.phone, mobile = CI.phone.isMobile(wa);
     var ctx = { client: cl, vehicle: v, contract: r.contract, days: r.days, price: r.price, months: r.months, settings: s, agent: GDB.me };
     var chans = [["whatsapp", "WhatsApp", !!CI.phone.wa(wa)], ["appel", "Appel", !!CI.phone.tel(cl.phone)], ["sms", "SMS", !!CI.phone.sms(cl.phone)]];
-    if (cl.email) chans.push(["email", "E-mail", true]);
+    var mailOk = !!(global.GMsg && G.can("emails") && !global.GMsg.block(cl, "rappel_avant"));
+    if (mailOk) chans.push(["email", "E-mail", true]);
     var state = { ch: mobile && chans[0][2] ? "whatsapp" : "appel", out: "", msgs: {} };
     var OUT = { whatsapp: ["envoye", "promesse", "rappeler", "refus"], sms: ["envoye", "promesse", "rappeler", "refus"], email: ["envoye", "promesse", "rappeler", "refus"], appel: ["joint", "promesse", "rappeler", "injoignable", "refus"] };
     var FOLLOW = { envoye: 3, joint: 0, injoignable: 1, promesse: 2, rappeler: 1, refus: 0 };
@@ -137,12 +138,12 @@
         var msg = form.elements.msg, openBtn = form.querySelector("[data-open]"), outs = form.querySelector("[data-outs]"), num = form.querySelector("[data-num]"), len = form.querySelector("[data-len]"), follow = form.elements.followUpAt, touched = false;
         var foot = bd.querySelector(".modal-foot");
         if (foot && G.can("sale")) foot.insertAdjacentHTML("afterbegin", '<a class="btn btn-ghost" href="' + G.href("vente", [], { c: cl.id, v: v.id }) + '" data-close style="margin-right:auto">' + icon("refresh", 17) + "Renouveler maintenant</a>");
+        function mailDraft() { var k = r.days < 0 ? "rappel_apres" : r.days === 0 ? "rappel_jour" : "rappel_avant"; var m = global.GMsg.fill(k, global.GMsg.ctxFor(cl, r.contract)); m.kind = k; return m; }
         function urlFor(ch) {
           var text = msg.value.trim();
           if (ch === "whatsapp") return CI.phone.wa(wa, text);
           if (ch === "sms") return CI.phone.sms(cl.phone, text);
           if (ch === "appel") return CI.phone.tel(cl.phone);
-          if (ch === "email") return "mailto:" + encodeURIComponent(cl.email).replace(/%40/g, "@") + "?subject=" + encodeURIComponent("Votre assurance automobile — " + ((s.agency && s.agency.name) || "Amas Assurances")) + "&body=" + encodeURIComponent(text);
           return "";
         }
         function paintOuts() {
@@ -158,9 +159,11 @@
           Array.prototype.forEach.call(form.querySelectorAll("[data-ch]"), function (b) { var on = b.getAttribute("data-ch") === ch; b.classList.toggle("is-active", on); b.setAttribute("aria-checked", on ? "true" : "false"); });
           var call = ch === "appel";
           form.querySelector('[data-zone="msg"]').hidden = call; form.querySelector('[data-zone="call"]').hidden = !call;
-          if (!call) msg.value = state.msgs[ch] != null ? state.msgs[ch] : GConf.relanceMessage(ctx, ch);
+          if (!call) msg.value = state.msgs[ch] != null ? state.msgs[ch] : ch === "email" ? mailDraft().body : GConf.relanceMessage(ctx, ch);
+          msg.rows = ch === "email" ? 12 : 6;
           openBtn.className = "g-qbtn " + (ch === "whatsapp" ? "wa" : "call");
-          openBtn.innerHTML = icon(CH_ICON[ch], 18) + (ch === "whatsapp" ? "Ouvrir WhatsApp" : ch === "sms" ? "Ouvrir le SMS" : ch === "email" ? "Ouvrir l'e-mail" : "Appeler");
+          openBtn.innerHTML = icon(CH_ICON[ch], 18) + (ch === "whatsapp" ? "Ouvrir WhatsApp" : ch === "sms" ? "Ouvrir le SMS" : ch === "email" ? "Envoyé à l'enregistrement" : "Appeler");
+          openBtn.disabled = ch === "email"; openBtn.hidden = ch === "email";
           num.textContent = ch === "email" ? cl.email : CI.phone.format(ch === "whatsapp" ? wa : cl.phone);
           setOut(call ? "" : "envoye"); count();
         }
@@ -180,7 +183,12 @@
       },
       submit: function (d) {
         if (!state.out) throw GDB.fail(state.ch === "appel" ? "Indiquez le résultat de l'appel." : "Indiquez le résultat de la relance.", "outcome");
-        return GDB.addInteraction({ clientId: cl.id, contractId: r.contract.id, kind: "relance", channel: state.ch, outcome: state.out, note: d.note, followUpAt: d.followUpAt || null });
+        var log = function () { return GDB.addInteraction({ clientId: cl.id, contractId: r.contract.id, kind: "relance", channel: state.ch, outcome: state.out, note: d.note, followUpAt: d.followUpAt || null }); };
+        if (state.ch !== "email" || state.out !== "envoye") return log();
+        // E-mail : le message part par l'application, puis la relance est notée
+        var k = r.days < 0 ? "rappel_apres" : r.days === 0 ? "rappel_jour" : "rappel_avant";
+        var subject = global.GMsg.fill(k, global.GMsg.ctxFor(cl, r.contract)).subject;
+        return GDB.sendEmail({ clientId: cl.id, kind: k, subject: subject, body: d.msg, contractId: r.contract.id }).then(log);
       },
       done: function () {
         UI.toast("Relance enregistrée.", "success"); G.refresh();
