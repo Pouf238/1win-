@@ -127,7 +127,11 @@ Deno.serve(withCors("guichet-vente", async (req) => {
     }
   }
 
-  const limited = await rateLimit(`guichet:${staff.id}`, 120, 3600, "Trop de ventes enregistrées en une heure. Réessayez plus tard.");
+  // Ventes : 120 par heure et par personne. Reprises (gérant) : compteur à part et plus large,
+  // pour que l'import d'un portefeuille existant ne bloque pas le guichet.
+  const limited = mode === "reprise"
+    ? await rateLimit(`guichet-reprise:${staff.id}`, 3000, 3600, "Trop de contrats repris en une heure. Reprenez l'import un peu plus tard.")
+    : await rateLimit(`guichet:${staff.id}`, 120, 3600, "Trop de ventes enregistrées en une heure. Réessayez plus tard.");
   if (limited) return limited;
 
   // ------------------------------------------------- client, portée, véhicule

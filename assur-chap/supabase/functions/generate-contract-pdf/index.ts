@@ -182,7 +182,7 @@ Deno.serve(withCors("generate-contract-pdf", async (req) => {
     ["Garantie", c.coverage_name ?? COVERAGE.name],
     ["Assuré", insured.name],
     ["Téléphone", insured.phone],
-    ["Véhicule", `${v?.brand ?? ""} ${v?.model ?? ""} (${v?.year ?? ""})`],
+    ["Véhicule", [v?.brand, v?.model].filter(Boolean).join(" ") + (v?.year ? ` (${v.year})` : "")],
     ["Immatriculation", v?.plate ?? ""],
     ["N° de châssis", v?.vin ?? "-"],
     tariff?.categoryLabel ? ["Catégorie", tariff.categoryLabel] : null,

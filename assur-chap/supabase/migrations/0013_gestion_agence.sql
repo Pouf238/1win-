@@ -27,8 +27,20 @@
 --  est relu dans la grille officielle, jamais transmis par le navigateur. Un
 --  agent n'a donc aucun droit d'écriture directe sur contracts et payments.
 --
---  Migration rejouable : chaque instruction peut être exécutée plusieurs fois.
+--  Migration rejouable : chaque instruction peut être exécutée plusieurs fois,
+--  tant que la migration 0016 n'est pas appliquée.
 -- ============================================================================
+
+-- Garde-fou : la migration 0016 renforce plusieurs fonctions définies ici
+-- (droits de l'équipe, journal). Rejouer ce fichier après elle rétablirait
+-- leurs anciennes versions : on refuse plutôt que d'affaiblir la base.
+do $$
+begin
+  if to_regprocedure('public.mfa_ok()') is not null then
+    raise exception 'Migration 0013 déjà dépassée : la base est en version 0016 ou plus. Ne rejouez pas ce fichier (rejouez la dernière migration si besoin).'
+      using errcode = 'P0001';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------- 1) comptes
 -- Un compte désactivé garde son historique mais perd tous les droits d'équipe.
