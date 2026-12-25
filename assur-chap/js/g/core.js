@@ -670,7 +670,11 @@
         refresh();
       });
       // navId distingue une vraie navigation d'un simple réaffichage (utile aux assistants)
-      global.addEventListener("hashchange", function () { G.navId++; if (GDB.me) render(); });
+      global.addEventListener("hashchange", function () {
+        // Lien reçu par e-mail ouvert dans l'onglet déjà affiché : la page est relue pour que la session du lien soit prise en compte
+        if (GDB.mode === "sb" && /^#(access_token|error|error_code|error_description)=/.test(global.location.hash)) return global.location.reload();
+        G.navId++; if (GDB.me) render();
+      });
       watchIdle();
       root.innerHTML = "";
       render();

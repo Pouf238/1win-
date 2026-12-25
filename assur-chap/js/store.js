@@ -32,6 +32,8 @@
       Math.floor(1000 + Math.random() * 8999);
   }
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var EASY_PASSWORDS = ["12345678", "123456789", "1234567890", "87654321", "password", "password1", "motdepasse", "azertyui", "azertyuiop",
+    "qwertyui", "qwertyuiop", "abcdefgh", "iloveyou", "jetaime1", "assurance", "amasassurances", "abidjan225"];
   function defaultPrefs() { return { whatsapp: true, email: true, news: true, autoRenew: true }; }
   // Le renouvellement s'ouvre 60 jours avant l'échéance (même règle en ligne et à l'agence)
   var RENEW_WINDOW = 60;
@@ -236,7 +238,8 @@
       var email = String(data.email || "").trim().toLowerCase();
       if (!String(data.name || "").trim()) return { error: "Indiquez votre nom complet." };
       if (!EMAIL_RE.test(email)) return { error: "Adresse e-mail invalide." };
-      if (String(data.password || "").length < 6) return { error: "Le mot de passe doit contenir au moins 6 caractères." };
+      var pb = this.passwordProblem(data.password, email);
+      if (pb) return { error: pb };
       if (this.db.users.some(function (u) { return String(u.email).toLowerCase() === email; }))
         return { error: "Un compte existe déjà avec cet e-mail. Connectez-vous." };
       var code = String(data.referredBy || "").trim().toUpperCase();
@@ -255,6 +258,27 @@
       return { user: u };
     },
     logout: function () { this.db.session = null; this._save(); },
+    // Règles d'un nouveau mot de passe côté client (le serveur garde le dernier mot)
+    passwordProblem: function (pw, email) {
+      pw = String(pw == null ? "" : pw);
+      if (pw.length < 8) return "Le mot de passe doit contenir au moins 8 caractères.";
+      if (pw.length > 72) return "Le mot de passe est trop long (72 caractères au plus).";
+      if (/^(.)\1+$/.test(pw) || EASY_PASSWORDS.indexOf(pw.toLowerCase()) > -1) return "Ce mot de passe est trop facile à deviner : choisissez-en un autre.";
+      var local = String(email || "").split("@")[0].toLowerCase();
+      if (local.length >= 4 && pw.toLowerCase().indexOf(local) > -1) return "Le mot de passe ne doit pas contenir votre adresse e-mail.";
+      return "";
+    },
+    changePassword: function (current, next) {
+      var u = this.currentUser(); if (!u) return { error: "Session expirée : reconnectez-vous." };
+      if (String(current == null ? "" : current) !== String(u.password || "")) return { error: "Mot de passe actuel incorrect.", field: "current" };
+      var pb = this.passwordProblem(next, u.email);
+      if (pb) return { error: pb, field: "next" };
+      if (String(next) === String(u.password)) return { error: "Choisissez un mot de passe différent de l'ancien.", field: "next" };
+      u.password = String(next); this._save();
+      return { ok: true };
+    },
+    // Le compte d'essai n'est pré-rempli à la connexion que tant que son mot de passe n'a pas été changé
+    demoPasswordUntouched: function () { var u = byId(this.db.users, "u_demo"); return !!u && u.password === "demo"; },
     updateProfile: function (d) {
       var u = this.currentUser(); if (!u) return { error: "Session expirée : reconnectez-vous." };
       var name = String(d.name || "").trim(), email = String(d.email || "").trim().toLowerCase();

@@ -10,6 +10,55 @@
   var demo = global.Store;            // store local (repli)
   var SBX = global.SB || { enabled: false, ready: Promise.resolve(false) };
   var BAD_CODE = "Code incorrect. Vérifiez que l'heure de votre téléphone est à jour, puis réessayez.";
+  var NET_MSG = "Connexion au serveur impossible. Vérifiez votre accès à Internet, puis réessayez.";
+  var BUSY_MSG = "Trop de tentatives. Patientez quelques minutes, puis réessayez.";
+  var GONE_MSG = "Session expirée : reconnectez-vous.";
+  var LINK_BAD = "Ce lien n'est plus valable : il a déjà servi ou il a expiré. Demandez-en un nouveau avec « Mot de passe oublié ? ».";
+  var EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  function isNetErr(e) { return !!e && (e.name === "AuthRetryableFetchError" || (!e.status && !e.code && /fetch|network|load failed/i.test(String(e.message || "")))); }
+  function isBusyErr(e) { return !!e && (e.status === 429 || /rate limit|too many requests|only request this after/i.test(String(e.message || "")) || /^over_.*rate_limit$/.test(String(e.code || ""))); }
+  function isGoneErr(e) {
+    return !!e && (e.name === "AuthSessionMissingError" || /^(session_not_found|session_expired|bad_jwt|user_not_found|refresh_token_not_found|PGRST301)$/.test(String(e.code || ""))
+      || /jwt expired|session (missing|not found|expired)|invalid (jwt|refresh token)/i.test(String(e.message || "")));
+  }
+  // Refus du service de connexion : une phrase claire, jamais le message technique
+  function authMsg(e, fallback) {
+    var m = String((e && e.message) || ""), c = String((e && e.code) || "");
+    if (isNetErr(e)) return NET_MSG;
+    if (c === "invalid_credentials" || /invalid login credentials/i.test(m)) return "E-mail ou mot de passe incorrect.";
+    if (c === "email_not_confirmed" || /email not confirmed/i.test(m)) return "Votre adresse e-mail n'est pas encore confirmée : ouvrez le lien reçu par e-mail, puis reconnectez-vous.";
+    if (c === "user_already_exists" || c === "email_exists" || /already (been )?registered/i.test(m)) return "Un compte existe déjà avec cette adresse e-mail. Connectez-vous, ou utilisez « Mot de passe oublié ? ».";
+    if (c === "same_password" || /different from the old/i.test(m)) return "Choisissez un mot de passe différent de l'ancien.";
+    if (c === "weak_password" || /password should|at least \d+ characters|weak|pwned|longer than/i.test(m)) return "Ce mot de passe n'est pas accepté : choisissez-en un autre, plus long ou moins répandu.";
+    if (isBusyErr(e)) return BUSY_MSG;
+    if (c === "reauthentication_needed" || /reauthentication/i.test(m)) return "Par sécurité, déconnectez-vous, reconnectez-vous, puis recommencez.";
+    if (c === "insufficient_aal" || /aal2/i.test(m)) return "Saisissez d'abord votre code de sécurité.";
+    if (c === "user_banned" || /banned/i.test(m)) return "Ce compte est suspendu. Contactez Amas Assurances.";
+    if (c === "signup_disabled" || /signups? (not allowed|disabled)/i.test(m)) return "La création de compte est momentanément fermée. Réessayez plus tard.";
+    if (c === "email_address_invalid" || c === "validation_failed" || /unable to validate email|invalid email|email address .* invalid/i.test(m)) return "Adresse e-mail invalide.";
+    if (/phone/i.test(c) || /phone (logins|signups|provider).*(disabled|not supported)|unsupported phone/i.test(m)) return "La connexion par numéro de téléphone n'est pas activée : utilisez votre adresse e-mail.";
+    if (c === "provider_disabled" || /provider is not enabled|unsupported provider/i.test(m)) return "Cette méthode de connexion n'est pas encore activée.";
+    if (isGoneErr(e)) return GONE_MSG;
+    return fallback || "Une erreur est survenue. Réessayez.";
+  }
+  // Refus de la base : les phrases qu'elle écrit elle-même (en français) sont montrées telles
+  // quelles ; un message technique est remplacé par une phrase claire.
+  function dbMsg(e, fallback) {
+    var m = String((e && e.message) || "");
+    if (isNetErr(e) || /failed to fetch|networkerror|load failed/i.test(m)) return NET_MSG;
+    if (isGoneErr(e)) return GONE_MSG;
+    if (!m || /violates|constraint|row-level|permission denied|PGRST|duplicate key|invalid input|relation |column |function |syntax|schema cache|JSON|timeout/i.test(m)) return fallback;
+    return m;
+  }
+  // Refus du stockage des photos (ses messages sont techniques : jamais montrés tels quels)
+  function fileMsg(e) {
+    var m = String((e && e.message) || "");
+    if (isNetErr(e) || /failed to fetch|networkerror|load failed/i.test(m)) return NET_MSG;
+    if (isGoneErr(e)) return GONE_MSG;
+    if (/too large|exceeded|payload|size/i.test(m)) return "La photo est trop lourde : choisissez une image plus légère.";
+    if (/mime|not supported|invalid/i.test(m)) return "Ce format d'image n'est pas accepté : utilisez une photo JPEG ou PNG.";
+    return "Vérifiez votre connexion, puis réessayez.";
+  }
   function R(v) { return Promise.resolve(v); }
   function toB64(blob) {
     return new Promise(function (resolve, reject) {
@@ -129,6 +178,19 @@
       },
       logout: function () { demo.logout(); return R(); },
 
+      /* ---- Mot de passe ---- */
+      // Démonstration : aucun e-mail ne part, l'écran explique ce qui se passe en production
+      requestPasswordReset: function (email) {
+        return R(EMAIL_OK.test(String(email || "").trim()) ? { demo: true } : { error: "Saisissez votre adresse e-mail." });
+      },
+      recovery: function () { return null; },
+      recoveryVerify: function () { return R({ error: LINK_BAD, gone: true }); },
+      recoveryFinish: function () { return R({ error: LINK_BAD, gone: true }); },
+      recoveryCancel: function () { return R(); },
+      takeNotice: function () { return null; },
+      passwordManaged: function () { return true; },
+      changePassword: function (current, next) { return R(demo.changePassword(current, next)); },
+
       /* ---- Double authentification (TOTP) ---- */
       twoFactorEnabled: function () { var u = me(); return !!(u && u.twoFactor && u.twoFactor.enabled); },
       twoFactorStart: function () {
@@ -188,7 +250,9 @@
   function supaLayer() {
     var sb = function () { return SBX.client; };
     var cache = { user: null, users: [], vehicles: [], contracts: [], payments: [], claims: [], notifications: [],
-      referrals: [], companies: [], requests: [], agency: null, mfa: false };
+      referrals: [], companies: [], requests: [], agency: null, mfa: false, recovery: null, pwAccount: true };
+    var notice = null;       // message à montrer une fois sur l'écran de connexion : { text, kind }
+    var badLinkTold = false, asked = {};
 
     async function token() { var s = await sb().auth.getSession(); return s.data.session ? s.data.session.access_token : null; }
     async function callFn(name, body, useAuth) {
@@ -243,16 +307,73 @@
       cache.user = nUser(r.data, au.data.user.user_metadata) || { id: au.data.user.id, name: au.data.user.email, email: au.data.user.email, prefs: {} };
       var f = await sb().auth.mfa.listFactors();
       cache.mfa = !!(f.data && f.data.totp && f.data.totp.length);
+      // Compte créé avec Google ou Apple seulement : pas de mot de passe à gérer ici
+      var prov = (au.data.user.app_metadata && au.data.user.app_metadata.providers) || [];
+      cache.pwAccount = !prov.length || prov.indexOf("email") > -1 || prov.indexOf("phone") > -1;
       return cache.user;
     }
-    // Après le mot de passe : un 2e facteur est-il exigé ?
-    async function needsSecondFactor() {
+    // Après le mot de passe : un 2e facteur est-il exigé ? « known » : facteurs relus à l'instant
+    // (une session ouverte avant l'activation du code sur un autre appareil ne le sait pas encore).
+    async function needsSecondFactor(known) {
       var a = await sb().auth.mfa.getAuthenticatorAssuranceLevel();
-      return !!(a.data && a.data.nextLevel === "aal2" && a.data.currentLevel !== "aal2");
+      if (a.data && a.data.currentLevel === "aal2") return false;
+      return !!(a.data && a.data.nextLevel === "aal2") || known === true;
     }
     async function verifiedFactor() {
       var f = await sb().auth.mfa.listFactors();
       return f.data && f.data.totp && f.data.totp[0];
+    }
+    // Un lien « Mot de passe oublié ? » a-t-il été ouvert sur cet appareil ?
+    async function recoveryState() {
+      var rc = SBX.recovery;
+      if (!rc || !rc.pending()) return null;
+      var s = await sb().auth.getSession(), sess = s.data ? s.data.session : null;
+      if (!sess || !sess.user) {
+        rc.clear();
+        // Lien ouvert à l'instant mais sans session : il avait déjà servi ou il a expiré
+        if (rc.fromLink) notice = { text: LINK_BAD, kind: "warn" };
+        return null;
+      }
+      if (Date.now() - rc.startedAt() > rc.MAX_MS) {
+        await leaveRecovery();
+        notice = { text: LINK_BAD, kind: "warn" };
+        return null;
+      }
+      var f = await sb().auth.mfa.listFactors(), a = await sb().auth.mfa.getAuthenticatorAssuranceLevel();
+      var prot = !!(f.data && f.data.totp && f.data.totp.length);
+      return { email: sess.user.email || "", needsCode: prot && !(a.data && a.data.currentLevel === "aal2") };
+    }
+    // Ferme la session. Si le serveur ne répond pas, la session enregistrée sur cet appareil est
+    // effacée quand même : après « Déconnexion », personne ne doit pouvoir la reprendre ici.
+    async function signOutHere(scope) {
+      var failed = false;
+      try { var r = await sb().auth.signOut({ scope: scope }); failed = !!(r && r.error); } catch (e) { failed = true; }
+      if (failed && SBX.dropSession) SBX.dropSession();
+    }
+    async function leaveRecovery() {
+      cache.recovery = null; cache.user = null;
+      if (SBX.recovery) SBX.recovery.clear();
+      await signOutHere("local");
+    }
+    // Vérifie le mot de passe actuel sans toucher à la session en cours : la tentative ouvre
+    // une session jetable, refermée aussitôt. true, false ou { error }.
+    async function checkPassword(u, password) {
+      var cfg = global.AC_CONFIG || {}, url = String(cfg.SUPABASE_URL || "").replace(/\/$/, "");
+      var headers = { "Content-Type": "application/json", apikey: cfg.SUPABASE_ANON_KEY || "" };
+      var who = u.email ? { email: u.email } : u.phone ? { phone: u.phone } : null;
+      if (!who || !password || !url) return false;
+      var res;
+      try {
+        res = await fetch(url + "/auth/v1/token?grant_type=password", { method: "POST",
+          headers: Object.assign({ Authorization: "Bearer " + (cfg.SUPABASE_ANON_KEY || "") }, headers), body: JSON.stringify(Object.assign({ password: String(password) }, who)) });
+      } catch (e) { return { error: NET_MSG }; }
+      if (res.status === 429) return { error: BUSY_MSG };
+      if (res.status >= 500) return { error: NET_MSG };
+      var d = await res.json().catch(function () { return {}; });
+      var t = res.ok && d && typeof d.access_token === "string" ? d.access_token : "";
+      if (!t) return false;
+      try { await fetch(url + "/auth/v1/logout?scope=local", { method: "POST", headers: Object.assign({ Authorization: "Bearer " + t }, headers) }); } catch (e) { /* jeton jetable : il expire seul */ }
+      return true;
     }
 
     // pipeline d'achat : initiation paiement -> webhook -> contrat (+PDF+notifs)
@@ -281,9 +402,14 @@
       async bootstrap() {
         var ok = await SBX.ready;
         if (!ok || !SBX.client) return offline();
+        // Lien « Mot de passe oublié ? » ouvert : le nouveau mot de passe d'abord, rien d'autre ne s'ouvre
+        cache.recovery = await recoveryState();
+        if (cache.recovery) { cache.user = null; return; }
         await loadProfile();
-        if (cache.user && await needsSecondFactor()) cache.user = null;
+        if (cache.user && await needsSecondFactor(cache.mfa)) cache.user = null;
         if (cache.user) await reload();
+        else if (!badLinkTold && !notice && SBX.recovery && SBX.recovery.badLink) notice = { text: LINK_BAD, kind: "warn" };
+        badLinkTold = true;
       },
       async bootstrapAdmin() {
         var ok = await SBX.ready;
@@ -324,24 +450,32 @@
       /* ---- Connexion ---- */
       async login(id, pw) {
         var isEmail = id.indexOf("@") > -1;
+        if (!id || !pw) return { error: "Saisissez votre e-mail et votre mot de passe." };
         var r = await sb().auth.signInWithPassword(isEmail ? { email: id, password: pw } : { phone: id.replace(/\s/g, ""), password: pw });
-        if (r.error) return { error: r.error.message };
+        if (r.error) return { error: authMsg(r.error, "Connexion impossible pour le moment. Réessayez.") };
         if (await needsSecondFactor()) return { pending2fa: true };
         await this.bootstrap();
         return { user: cache.user };
       },
       async register(d) {
-        var r = await sb().auth.signUp({ email: d.email, password: d.password,
-          options: { data: { full_name: d.name, phone: d.phone, referral_code: d.referredBy || null } } });
-        if (r.error) return { error: r.error.message };
-        if (!r.data.session) return { error: "Vérifiez votre e-mail pour confirmer votre compte." };
+        var email = String(d.email || "").trim().toLowerCase();
+        if (!String(d.name || "").trim()) return { error: "Indiquez votre nom complet." };
+        if (!EMAIL_OK.test(email)) return { error: "Adresse e-mail invalide." };
+        var pb = global.Store.passwordProblem(d.password, email);
+        if (pb) return { error: pb };
+        var r = await sb().auth.signUp({ email: email, password: d.password,
+          options: { emailRedirectTo: String(SBX.appUrl || "").replace(/\/$/, "") + "/app.html",
+            data: { full_name: String(d.name).trim(), phone: d.phone, referral_code: d.referredBy || null } } });
+        if (r.error) return { error: authMsg(r.error, "Le compte n'a pas pu être créé. Réessayez.") };
+        // Adresse à confirmer : un lien vient d'être envoyé, le compte s'ouvrira après le clic
+        if (!r.data.session) return { confirmEmail: email };
         await this.bootstrap();
         return { user: cache.user };
       },
       async loginDemo() { return this.login("demo@amas-assurances.com", "demo"); },
       async signInWithProvider(provider) {
         var r = await sb().auth.signInWithOAuth({ provider: provider, options: { redirectTo: SBX.appUrl + "/app.html#dashboard" } });
-        return r.error ? { error: r.error.message } : { redirecting: true };
+        return r.error ? { error: authMsg(r.error, "Cette méthode de connexion n'est pas disponible pour le moment.") } : { redirecting: true };
       },
       async verifySecondFactor(pending, code) {
         var f = await verifiedFactor();
@@ -351,13 +485,90 @@
         await this.bootstrap();
         return { user: cache.user };
       },
-      async logout() { await sb().auth.signOut(); cache.user = null; },
+      // Ferme la session sur tous les appareils du compte (utile après un passage sur un poste partagé)
+      async logout() { cache.user = null; await signOutHere("global"); },
+
+      /* ---- Mot de passe ---- */
+      // Lien envoyé par e-mail. Même réponse que l'adresse ait un compte ou non.
+      async requestPasswordReset(email) {
+        email = String(email || "").trim().toLowerCase();
+        if (!EMAIL_OK.test(email)) return { error: "Saisissez votre adresse e-mail." };
+        var left = Math.ceil(((asked[email] || 0) + 60000 - Date.now()) / 1000);
+        if (left > 0) return { error: "Un e-mail vient d'être demandé pour cette adresse. Patientez " + left + " s avant de recommencer." };
+        var r = await sb().auth.resetPasswordForEmail(email, { redirectTo: String(SBX.appUrl || "").replace(/\/$/, "") + "/app.html" });
+        if (r.error) {
+          if (isNetErr(r.error)) return { error: NET_MSG };
+          if (isBusyErr(r.error)) return { error: "Un e-mail vient d'être demandé. Patientez une minute avant de recommencer." };
+          if (+r.error.status >= 500) return { error: "L'e-mail n'a pas pu être envoyé pour le moment. Réessayez dans quelques minutes." };
+        }
+        asked[email] = Date.now();
+        return { sent: true };
+      },
+      recovery() { return cache.recovery; },
+      // Compte protégé par un code : le lien reçu par e-mail ne suffit pas
+      async recoveryVerify(code) {
+        var rec = cache.recovery;
+        if (!rec) return { error: LINK_BAD, gone: true };
+        code = String(code || "").replace(/\D/g, "");
+        if (code.length !== 6) return { error: "Saisissez les 6 chiffres du code." };
+        var f = await verifiedFactor();
+        if (!f) { rec.needsCode = false; return { ok: true }; }
+        var v = await sb().auth.mfa.challengeAndVerify({ factorId: f.id, code: code });
+        if (v.error) {
+          if (isNetErr(v.error)) return { error: NET_MSG };
+          if (isBusyErr(v.error)) return { error: BUSY_MSG };
+          if (isGoneErr(v.error)) { await leaveRecovery(); notice = { text: LINK_BAD, kind: "warn" }; return { error: LINK_BAD, gone: true }; }
+          return { error: BAD_CODE };
+        }
+        rec.needsCode = false;
+        return { ok: true };
+      },
+      // Enregistre le nouveau mot de passe puis referme la session du lien : la connexion
+      // se fait ensuite par le chemin habituel.
+      async recoveryFinish(password, again) {
+        var rec = cache.recovery;
+        if (!rec) return { error: LINK_BAD, gone: true };
+        var pb = global.Store.passwordProblem(password, rec.email);
+        if (pb) return { error: pb, field: "password" };
+        if (String(password) !== String(again == null ? "" : again)) return { error: "Les deux saisies ne sont pas identiques.", field: "again" };
+        var r = await sb().auth.updateUser({ password: String(password) });
+        if (r.error) {
+          var c = String(r.error.code || ""), m = String(r.error.message || "");
+          if (c === "insufficient_aal" || /aal2/i.test(m)) { rec.needsCode = true; return { error: "Saisissez d'abord votre code de sécurité.", needsCode: true }; }
+          if (!isNetErr(r.error) && (isGoneErr(r.error) || r.error.status === 401 || r.error.status === 403)) {
+            await leaveRecovery(); notice = { text: LINK_BAD, kind: "warn" };
+            return { error: LINK_BAD, gone: true };
+          }
+          return { error: authMsg(r.error, "Le mot de passe n'a pas pu être enregistré. Réessayez."), field: "password" };
+        }
+        await leaveRecovery();
+        notice = { text: "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.", kind: "ok" };
+        return { ok: true };
+      },
+      async recoveryCancel() { await leaveRecovery(); },
+      takeNotice() { var n = notice; notice = null; return n; },
+      passwordManaged() { return cache.pwAccount !== false; },
+      // Depuis le profil : le mot de passe actuel est exigé
+      async changePassword(current, next) {
+        var au = await sb().auth.getUser(), u = au.data ? au.data.user : null;
+        if (!cache.user || !u) return { error: GONE_MSG };
+        if (!current) return { error: "Saisissez votre mot de passe actuel.", field: "current" };
+        var pb = global.Store.passwordProblem(next, u.email);
+        if (pb) return { error: pb, field: "next" };
+        if (String(next) === String(current)) return { error: "Choisissez un mot de passe différent de l'ancien.", field: "next" };
+        var ok = await checkPassword(u, current);
+        if (ok && ok.error) return ok;
+        if (!ok) return { error: "Mot de passe actuel incorrect.", field: "current" };
+        var r = await sb().auth.updateUser({ password: String(next) });
+        if (r.error) return { error: authMsg(r.error, "Le mot de passe n'a pas pu être enregistré. Réessayez."), field: "next" };
+        return { ok: true };
+      },
 
       /* ---- Double authentification (Supabase MFA) ---- */
       twoFactorEnabled() { return cache.mfa; },
       async twoFactorStart() {
         var r = await sb().auth.mfa.enroll({ factorType: "totp", friendlyName: "Amas Assurances " + Date.now() });
-        if (r.error) throw new Error(r.error.message);
+        if (r.error) throw new Error(authMsg(r.error, "La double authentification n'a pas pu être préparée. Réessayez."));
         return { factorId: r.data.id, secret: r.data.totp.secret, uri: r.data.totp.uri };
       },
       async twoFactorConfirm(state, code) {
@@ -372,7 +583,7 @@
         var v = await sb().auth.mfa.challengeAndVerify({ factorId: f.id, code: String(code || "").replace(/\D/g, "") });
         if (v.error) return { error: BAD_CODE };
         var u = await sb().auth.mfa.unenroll({ factorId: f.id });
-        if (u.error) return { error: u.error.message };
+        if (u.error) return { error: authMsg(u.error, "La double authentification n'a pas pu être désactivée. Réessayez.") };
         cache.mfa = false;
         return { ok: true };
       },
@@ -380,12 +591,12 @@
       /* ---- Profil ---- */
       async updateProfile(d) {
         var r = await sb().from("users").update({ full_name: d.name, phone: d.phone }).eq("id", cache.user.id).select().single();
-        if (r.error) return { error: r.error.message };
+        if (r.error) return { error: dbMsg(r.error, "Votre profil n'a pas pu être enregistré. Vérifiez le nom et le téléphone, puis réessayez.") };
         cache.user = Object.assign(nUser(r.data), { prefs: cache.user.prefs });
         var email = String(d.email || "").trim().toLowerCase();
         if (email && email !== String(cache.user.email || "").toLowerCase()) {
           var a = await sb().auth.updateUser({ email: email });
-          if (a.error) return { error: a.error.message, user: cache.user };
+          if (a.error) return { error: authMsg(a.error, "L'adresse e-mail n'a pas pu être changée. Réessayez."), user: cache.user };
           return { user: cache.user, emailPending: email };
         }
         return { user: cache.user };
@@ -426,16 +637,16 @@
           if (!blob) continue;
           var path = uid + "/carte-grise-" + stamp + "-" + sides[i] + ".jpg";
           var up = await sb().storage.from("documents").upload(path, blob, { contentType: blob.type || "image/jpeg", upsert: false });
-          if (up.error) throw new Error("Envoi de la photo du " + sides[i] + " impossible : " + up.error.message);
+          if (up.error) throw new Error("Envoi de la photo du " + sides[i] + " impossible. " + fileMsg(up.error));
           row[sides[i] === "recto" ? "registration_doc_url" : "registration_doc_back_url"] = path;
         }
         var r = await sb().from("vehicles").insert(row).select().single();
-        if (r.error) throw new Error(r.error.message);
+        if (r.error) throw new Error(dbMsg(r.error, r.error.code === "23505" ? "Ce véhicule est déjà enregistré sur votre compte." : "Le véhicule n'a pas pu être enregistré. Vérifiez les informations saisies, puis réessayez."));
         var v = nVehicle(r.data); cache.vehicles.unshift(v); return v;
       },
       async removeVehicle(id) {
         var r = await sb().from("vehicles").delete().eq("id", id);
-        if (r.error) throw new Error(r.error.message);
+        if (r.error) throw new Error(dbMsg(r.error, "Ce véhicule ne peut pas être supprimé : il est lié à un contrat ou à un sinistre."));
         cache.vehicles = cache.vehicles.filter(function (v) { return v.id !== id; });
       },
       async createContract(offer, vehicleId, method) {
@@ -453,14 +664,14 @@
           var f = d.uploads[i];
           var path = uid + "/" + stamp + "-" + i + "." + (f.ext || "jpg");
           var up = await sb().storage.from("claims").upload(path, f.blob, { contentType: f.blob.type || "image/jpeg", upsert: false });
-          if (up.error) throw new Error("Envoi de la photo " + (i + 1) + " impossible : " + up.error.message);
+          if (up.error) throw new Error("Envoi de la photo " + (i + 1) + " impossible. " + fileMsg(up.error));
           media.push({ path: path, kind: f.kind || "image", name: f.name || "" });
         }
         var row = { user_id: uid, contract_id: d.contractId, vehicle_id: d.vehicleId || null,
           type: d.type, description: d.description, location: d.location,
           latitude: d.lat || null, longitude: d.lng || null, media_urls: media };
         var r = await sb().from("claims").insert(row).select().single();
-        if (r.error) throw new Error(r.error.message);
+        if (r.error) throw new Error(dbMsg(r.error, "La déclaration n'a pas pu être enregistrée. Vérifiez les informations saisies, puis réessayez."));
         var cl = nClaim(r.data); cache.claims.unshift(cl); return cl;
       },
 
@@ -469,7 +680,7 @@
         var row = { user_id: cache.user.id, type: String(d.type || ""), message: String(d.message || "").trim(),
           contract_id: d.contractId || null, phone: String(d.phone || cache.user.phone || "").trim() || null };
         var r = await sb().from("client_requests").insert(row).select().single();
-        if (r.error) throw new Error(/row-level|violates|check constraint/i.test(r.error.message) ? "Demande refusée : vérifiez l'objet et le message, puis réessayez." : r.error.message);
+        if (r.error) throw new Error(dbMsg(r.error, "Demande refusée : vérifiez l'objet et le message, puis réessayez."));
         var rq = nRequest(r.data); cache.requests.unshift(rq); return rq;
       },
 

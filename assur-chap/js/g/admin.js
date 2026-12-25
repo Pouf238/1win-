@@ -19,7 +19,12 @@
   }
 
   /* ----------------------------------------------------------------- Équipe */
-  function lastLogin(id) { var a = GDB.data.audit; for (var i = a.length - 1; i >= 0; i--) if (a[i].action === "connexion" && a[i].actor === id) return a[i].at; return null; }
+  // Dernière connexion : la date tenue par le service de connexion quand elle existe, sinon (ou si elle est plus récente) celle du journal
+  function lastLogin(id) {
+    var u = GSel.staff(id), best = u && u.lastSignInAt ? u.lastSignInAt : null, a = GDB.data.audit;
+    for (var i = a.length - 1; i >= 0; i--) if (a[i].action === "connexion" && a[i].actor === id) { if (!best || +new Date(a[i].at) > +new Date(best)) best = a[i].at; break; }
+    return best;
+  }
   function renderTeam(host) {
     var me = GDB.me, team = GSel.team().slice().sort(function (a, b) { return (a.role === b.role ? 0 : a.role === "admin" ? -1 : 1) || a.name.localeCompare(b.name); });
     var active = team.filter(function (u) { return u.active !== false; }).length, with2fa = team.filter(function (u) { return u.twoFactor && u.twoFactor.enabled; }).length;

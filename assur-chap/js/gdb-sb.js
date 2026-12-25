@@ -479,8 +479,11 @@
       return loadAll(me).then(function () { return { ok: true, user: me, twoFactor: false }; });
     });
   }
+  // Ferme la session de ce poste. Si le serveur ne répond pas, la session enregistrée ici est
+  // effacée quand même : après une déconnexion, personne ne doit pouvoir la reprendre sur ce poste.
   function quietSignOut() {
-    try { return sb().auth.signOut({ scope: "local" }).then(function () {}, function () {}); } catch (e) { return Promise.resolve(); }
+    var drop = function () { try { if (global.SB && global.SB.dropSession) global.SB.dropSession(); } catch (e) { /* stockage indisponible */ } };
+    try { return sb().auth.signOut({ scope: "local" }).then(function (r) { if (r && r.error) drop(); }, drop); } catch (e) { drop(); return Promise.resolve(); }
   }
   // La session n'est plus valable (expirée, révoquée, compte retiré) : retour à l'écran de connexion
   function expire(message) {
@@ -640,7 +643,8 @@
       if (!R || !R.pending()) return Promise.resolve(null);
       return sb().auth.getSession().then(function (s) {
         var sess = s && s.data ? s.data.session : null;
-        if (!sess || !sess.user) { R.clear(); return null; }
+        // Lien ouvert à l'instant mais sans session : il avait déjà servi ou il a expiré
+        if (!sess || !sess.user) { R.clear(); return R.fromLink ? { expired: true } : null; }
         if (Date.now() - R.startedAt() > R.MAX_MS) { R.clear(); return quietSignOut().then(function () { return { expired: true }; }); }
         return stepUpNeeded().then(function (step) { return { email: sess.user.email || "", needsCode: !!step }; });
       }, function () { return null; });

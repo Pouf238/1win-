@@ -1,7 +1,7 @@
 /* Amas Assurances — Service Worker (PWA, hors ligne)
    Réseau d'abord : la version en ligne est toujours servie quand elle est
    joignable ; le cache ne sert qu'en cas de coupure réseau. */
-var CACHE = "amas-v7";
+var CACHE = "amas-v8";
 var ASSETS = [
   "index.html", "app.html", "verify.html", "gestion.html",
   "css/theme.css", "css/components.css", "css/landing.css", "css/app.css", "css/gestion.css",

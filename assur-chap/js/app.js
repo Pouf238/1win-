@@ -14,6 +14,8 @@
   var wiz = null;                       // souscription en cours
   var pending2fa = null;                // connexion en attente du code à 6 chiffres
   var afterLogin = null;                // page demandée avant la connexion
+  var forgotPrefill = "";               // adresse déjà saisie à la connexion, reprise sur « Mot de passe oublié ? »
+  var AUTH_HASH = /^#(access_token|refresh_token|error|error_code|error_description|type|code)=/;   // retour d'un lien reçu par e-mail
   var chat = { turns: [], busy: false, controller: null, aiOff: false, gen: 0 };
 
   var METHODS = [
@@ -77,7 +79,12 @@
     return { route: parts[0] || "", param: param, query: query };
   }
   function nav(hash) { if (location.hash === hash) render(); else location.hash = hash; }
-  window.addEventListener("hashchange", render);
+  // Lien reçu par e-mail ouvert dans l'onglet déjà affiché : seule la fin de l'adresse change. La page
+  // est relue pour que la session portée par le lien soit prise en compte (jamais en démonstration).
+  window.addEventListener("hashchange", function () {
+    if (DB.mode !== "demo" && /^#(access_token|error|error_code|error_description)=/.test(location.hash)) return location.reload();
+    render();
+  });
 
   // Production : serveur injoignable. On l'annonce clairement, sans jamais montrer de données de démonstration.
   function viewOffline() {
@@ -90,12 +97,17 @@
 
   function render() {
     if (DB.offline) return viewOffline();
+    // Lien « Mot de passe oublié ? » ouvert : le nouveau mot de passe d'abord, rien d'autre ne s'affiche
+    var rec = DB.recovery();
+    if (rec) return viewRecovery(rec);
+    if (AUTH_HASH.test(location.hash)) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* adresse laissée telle quelle */ } }
     var r = parseHash();
     var user = DB.currentUser();
     if (pending2fa && !user) return viewTwoFactor();
     if (r.route === "demo") return user ? nav("#dashboard") : DB.mode === "demo" ? startDemo() : nav("#login");
     if (r.route === "" || r.route === "login") return user ? nav("#dashboard") : viewAuth("login", r);
     if (r.route === "signup") return user ? nav("#dashboard") : viewAuth("signup", r);
+    if (r.route === "forgot") return user ? nav("#dashboard") : viewForgot();
     if (r.route === "agent") { location.replace("gestion.html"); return; }   // l'équipe se connecte dans l'application de gestion
     if (!user) { afterLogin = location.hash; return viewAuth("login", r); }
 
@@ -122,10 +134,16 @@
   function handleLogin(r, welcome) {
     if (!r) return false;
     if (r.error) { UI.toast(r.error, "error"); return false; }
+    if (r.confirmEmail) {   // adresse à confirmer : le compte s'ouvre après le clic sur le lien reçu
+      viewMailSent("Confirmez votre adresse e-mail",
+        '<p class="muted">Nous venons d\'envoyer un e-mail à <b>' + esc(r.confirmEmail) + '</b>. Ouvrez le lien qu\'il contient pour activer votre compte, puis connectez-vous.</p>' +
+        '<p class="muted" style="font-size:.86rem">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables. Vous avez déjà un compte avec cette adresse ? Connectez-vous, ou utilisez « Mot de passe oublié ? ».</p>');
+      return true;
+    }
     if (r.pending2fa) { pending2fa = r; render(); return true; }
     pending2fa = null;
     UI.toast(welcome || ("Bon retour, " + firstName(r.user || DB.currentUser()) + " !"), "success");
-    var target = afterLogin && !/^#(login|signup|agent|demo)?(\?.*)?$/.test(afterLogin) ? afterLogin : "#dashboard";
+    var target = afterLogin && !/^#(login|signup|forgot|agent|demo)?(\?.*)?$/.test(afterLogin) ? afterLogin : "#dashboard";
     afterLogin = null;
     nav(target);
     return true;
@@ -266,9 +284,11 @@
   function viewAuth(mode, r) {
     var isSignup = mode === "signup";
     var ref = String((r && r.query && r.query.ref) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    var note = isSignup ? null : DB.takeNotice();   // message à montrer une fois (mot de passe modifié, lien expiré…)
     authLayout(
       '<div class="auth-head"><h1>' + (isSignup ? "Créez votre compte" : "Bon retour parmi nous") + '</h1>' +
         '<p class="muted">' + (isSignup ? "Quelques informations suffisent pour obtenir votre premier devis." : "Connectez-vous pour gérer vos contrats et vos attestations.") + '</p></div>' +
+      (note ? '<div class="note-card ' + (note.kind === "ok" ? "ok" : "warn") + '" role="status" style="margin-bottom:18px">' + I(note.kind === "ok" ? "checkCircle" : "warning", 18) + '<div>' + esc(note.text) + '</div></div>' : "") +
       '<div class="segment" style="margin-bottom:22px"><button type="button" data-m="login" class="' + (!isSignup ? "is-active" : "") + '">Se connecter</button>' +
       '<button type="button" data-m="signup" class="' + (isSignup ? "is-active" : "") + '">Créer un compte</button></div>' +
       (isSignup ? signupForm(ref) : loginForm()));
@@ -300,6 +320,7 @@
         busy(btn, true, spin("Connexion…"));
         DB.login(f.id.value.trim(), f.password.value).then(function (res) { busy(btn, false); handleLogin(res); }, function (err) { busy(btn, false); fail(err); });
       });
+      document.getElementById("forgotLink").addEventListener("click", function () { forgotPrefill = document.getElementById("liForm").id.value.trim(); });
       var demoBtn = document.getElementById("demoBtn");
       if (demoBtn) demoBtn.addEventListener("click", startDemo);
     }
@@ -312,10 +333,11 @@
   }
   function loginForm() {
     // Le compte d'essai n'est proposé (et pré-rempli) qu'en démonstration, jamais sur le site en production
-    var demo = DB.mode === "demo", id = demo ? "demo@amas-assurances.com" : "", pw = demo ? "demo" : "";
+    var demo = DB.mode === "demo", id = demo ? "demo@amas-assurances.com" : "", pw = demo && Store.demoPasswordUntouched() ? "demo" : "";
     return '<form id="liForm" class="stack" style="--gap:14px" novalidate>' +
       field("E-mail ou téléphone", '<input class="input" name="id" autocomplete="username" placeholder="vous@email.com" value="' + id + '" required />') +
       field("Mot de passe", pwField("password", pw, "", "current-password")) +
+      '<div class="auth-forgot"><a href="#forgot" class="link-btn" id="forgotLink">Mot de passe oublié ?</a></div>' +
       '<button type="submit" class="btn btn-primary btn-block btn-lg">Se connecter</button>' +
       (demo ? '<button type="button" class="btn btn-soft btn-block" id="demoBtn">' + I("bolt", 18) + ' Essayer la démo (compte pré-rempli)</button>' : "") +
       socialButtons() +
@@ -327,7 +349,7 @@
       field("Nom complet", '<input class="input" name="name" autocomplete="name" placeholder="Awa Traoré" required />') +
       field("E-mail", '<input class="input" name="email" type="email" autocomplete="email" placeholder="vous@email.com" required />') +
       field("Téléphone (WhatsApp)", '<input class="input" name="phone" type="tel" autocomplete="tel" placeholder="+225 07 00 00 00" />') +
-      field("Mot de passe (6 caractères minimum)", pwField("password", "", "••••••••", "new-password")) +
+      field("Mot de passe (8 caractères minimum)", pwField("password", "", "••••••••", "new-password")) +
       field("Code de parrainage (facultatif)", '<input class="input mono" name="ref" placeholder="AWA2048" value="' + esc(ref) + '" />') +
       (ref ? '<div class="note-card ok">' + I("gift", 18) + '<div>Code <b>' + esc(ref) + '</b> appliqué : votre parrain sera récompensé.</div></div>' : "") +
       '<button type="submit" class="btn btn-accent btn-block btn-lg">Créer mon compte</button>' +
@@ -336,6 +358,106 @@
   }
   function googleSvg() { return '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24c0-1.6-.1-2.8-.4-4H24v7.6h12c-.2 2-1.6 5-4.6 7l7 5.4C42.8 42 45 33.8 45 24z"/><path fill="#34A853" d="M24 46c6 0 11-2 14.6-5.4l-7-5.4c-2 1.4-4.6 2.2-7.6 2.2-5.8 0-10.8-3.9-12.6-9.2l-7.2 5.6C7.8 41 15.2 46 24 46z"/><path fill="#FBBC05" d="M11.4 28.2c-.5-1.4-.8-2.8-.8-4.2s.3-2.8.8-4.2l-7.2-5.6C2.8 17 2 20.4 2 24s.8 7 2.2 9.8l7.2-5.6z"/><path fill="#EA4335" d="M24 10.6c3.2 0 6.2 1.1 8.5 3.3l6.3-6.3C35 4 30 2 24 2 15.2 2 7.8 7 4.2 14.2l7.2 5.6C13.2 14.5 18.2 10.6 24 10.6z"/></svg>'; }
   function appleSvg() { return '<svg width="16" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.7c0-2.6 2.1-3.9 2.2-4-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9s-2-.9-3.3-.9C6 6.7 4.4 7.7 3.5 9.3c-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.3 2.5 1.3-.1 1.8-.8 3.4-.8s2 .8 3.4.8 2.3-1.2 3.2-2.4c1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.8-4.2zM14 4.4c.7-.9 1.2-2.1 1-3.4-1 .1-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.2.1 2.4-.6 3.1-1.4z"/></svg>'; }
+
+  /* ---------------------------------------------------- Mot de passe oublié */
+  // Écran « consultez votre boîte de réception » (lien de récupération, confirmation d'adresse)
+  function viewMailSent(title, html) {
+    authLayout('<div class="otp-head"><span class="icon-tile lg">' + I("mail", 26) + '</span><h2>' + title + '</h2>' + html + '</div>' +
+      '<button type="button" class="btn btn-primary btn-block btn-lg" id="mailBack">Revenir à la connexion</button>');
+    document.getElementById("mailBack").addEventListener("click", function () { nav("#login"); });
+  }
+  function viewForgot() {
+    var prefill = /@/.test(forgotPrefill) ? forgotPrefill : "";
+    forgotPrefill = "";
+    authLayout(
+      '<div class="otp-head"><span class="icon-tile lg">' + I("mail", 26) + '</span><h2>Mot de passe oublié</h2>' +
+      '<p class="muted">Saisissez l\'adresse e-mail de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.</p></div>' +
+      '<form id="fgForm" class="stack" style="--gap:14px" novalidate>' +
+        field("E-mail", '<input class="input" name="email" type="email" inputmode="email" autocomplete="username" placeholder="vous@email.com" value="' + esc(prefill) + '" required />') +
+        '<button type="submit" class="btn btn-primary btn-block btn-lg">' + I("send", 18) + ' Recevoir le lien</button>' +
+        '<a href="#login" class="btn btn-ghost btn-block">' + I("arrowLeft", 16) + ' Revenir à la connexion</a>' +
+      '</form>');
+    var form = document.getElementById("fgForm");
+    form.email.focus();
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = form.querySelector("[type=submit]"), email = form.email.value.trim();
+      busy(btn, true, spin("Envoi…"));
+      DB.requestPasswordReset(email).then(function (res) {
+        busy(btn, false);
+        if (res && res.error) { UI.toast(res.error, "error"); return form.email.focus(); }
+        if (res && res.demo) return viewMailSent("Consultez votre boîte de réception",
+          '<p class="muted">Démonstration : aucun e-mail n\'est envoyé. Sur le site en production, un lien arrive dans votre boîte pour choisir un nouveau mot de passe.</p>');
+        viewMailSent("Consultez votre boîte de réception",
+          '<p class="muted">Si un compte correspond à <b>' + esc(email) + '</b>, un e-mail contenant un lien vient de lui être envoyé. Le lien est valable une heure et ne sert qu\'une fois.</p>' +
+          '<p class="muted" style="font-size:.86rem">Rien reçu après quelques minutes ? Regardez dans les courriers indésirables, ou vérifiez l\'adresse saisie.</p>');
+      }, function (err) { busy(btn, false); fail(err); });
+    });
+  }
+  // Retour du lien reçu par e-mail : code de sécurité si le compte est protégé, puis nouveau mot de passe
+  function viewRecovery(rec) {
+    function leave() { if (location.hash === "#login") render(); else nav("#login"); }
+    function bindCancel(form) {
+      form.querySelector("[data-rc-cancel]").addEventListener("click", function (e) {
+        busy(e.currentTarget, true);
+        DB.recoveryCancel().then(leave, leave);
+      });
+    }
+    if (rec.needsCode) {
+      authLayout(
+        '<div class="otp-head"><span class="icon-tile lg">' + I("lock", 26) + '</span><h2>Code de sécurité</h2>' +
+        '<p class="muted">Ce compte est protégé : saisissez le code à 6 chiffres de votre application d\'authentification avant de choisir un nouveau mot de passe.</p></div>' +
+        '<form id="rcCode" class="stack" style="--gap:14px" novalidate>' +
+          '<input class="input otp-input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" aria-label="Code à 6 chiffres" required />' +
+          '<button type="submit" class="btn btn-primary btn-block btn-lg">Valider</button>' +
+          '<button type="button" class="btn btn-ghost btn-block" data-rc-cancel>Annuler</button>' +
+        '</form>');
+      var cf = document.getElementById("rcCode"), input = cf.code;
+      input.focus();
+      bindCancel(cf);
+      input.addEventListener("input", function () { input.value = input.value.replace(/[^\d ]/g, ""); });
+      cf.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var btn = cf.querySelector("[type=submit]");
+        if (digits(input.value).length !== 6) { UI.toast("Saisissez les 6 chiffres du code.", "error"); return input.focus(); }
+        busy(btn, true, spin("Vérification…"));
+        DB.recoveryVerify(input.value).then(function (res) {
+          busy(btn, false);
+          if (res && res.gone) return leave();
+          if (res && res.error) { UI.toast(res.error, "error"); input.value = ""; return input.focus(); }
+          render();
+        }, function (err) { busy(btn, false); fail(err); });
+      });
+      return;
+    }
+    authLayout(
+      '<div class="otp-head"><span class="icon-tile lg">' + I("lock", 26) + '</span><h2>Nouveau mot de passe</h2>' +
+      '<p class="muted">' + (rec.email ? 'Compte <b>' + esc(rec.email) + '</b>. ' : "") + 'Choisissez un mot de passe que vous n\'utilisez nulle part ailleurs.</p></div>' +
+      '<form id="rcForm" class="stack" style="--gap:14px" novalidate>' +
+        '<input type="text" name="username" autocomplete="username" value="' + esc(rec.email || "") + '" hidden />' +
+        field("Nouveau mot de passe (8 caractères minimum)", pwField("password", "", "••••••••", "new-password")) +
+        field("Confirmez le mot de passe", pwField("again", "", "••••••••", "new-password")) +
+        '<button type="submit" class="btn btn-primary btn-block btn-lg">' + I("lock", 18) + ' Enregistrer le mot de passe</button>' +
+        '<button type="button" class="btn btn-ghost btn-block" data-rc-cancel>Annuler</button>' +
+      '</form>');
+    var form = document.getElementById("rcForm");
+    bindPwToggles(form);
+    bindCancel(form);
+    form.password.focus();
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var btn = form.querySelector("[type=submit]");
+      busy(btn, true, spin("Enregistrement…"));
+      DB.recoveryFinish(form.password.value, form.again.value).then(function (res) {
+        busy(btn, false);
+        if (res && res.ok) return leave();
+        if (res && res.gone) return leave();
+        if (res && res.needsCode) { UI.toast(res.error, "error"); return render(); }
+        UI.toast((res && res.error) || "Le mot de passe n'a pas pu être enregistré. Réessayez.", "error");
+        (res && res.field === "again" ? form.again : form.password).focus();
+      }, function (err) { busy(btn, false); fail(err); });
+    });
+  }
 
   // Étape 2 de la connexion : code de l'application d'authentification
   function viewTwoFactor() {
@@ -1704,6 +1826,9 @@
           '<div class="muted" style="font-size:.84rem">' + (tfa ? "Activée : un code est demandé à chaque connexion." : "Un code de votre téléphone en plus du mot de passe.") + '</div></div>' +
           (tfa ? '<span class="badge badge-success"><span class="dot"></span>Activée</span>' : '<span class="badge">Désactivée</span>') + '</div>' +
           '<button type="button" class="btn ' + (tfa ? "btn-ghost" : "btn-primary") + ' btn-block" id="tfaBtn" style="margin-top:10px">' + I("lock", 17) + (tfa ? " Désactiver la double authentification" : " Activer la double authentification") + '</button>' +
+          (DB.passwordManaged()
+            ? '<button type="button" class="btn btn-ghost btn-block" id="pwBtn" style="margin-top:8px">' + I("shield", 17) + ' Changer mon mot de passe</button>'
+            : '<p class="muted" style="font-size:.84rem;margin-top:10px">Vous vous connectez avec Google ou Apple : aucun mot de passe à gérer ici.</p>') +
           (DB.mode === "demo" ? '<button type="button" class="btn btn-ghost btn-block" id="resetData" style="margin-top:8px">' + I("refresh", 17) + ' Réinitialiser les données de démo</button>' : "") +
           '<button type="button" class="btn btn-ghost btn-block" data-logout style="margin-top:8px">' + I("logout", 17) + ' Se déconnecter</button>' +
         '</div>' +
@@ -1732,6 +1857,8 @@
         });
       });
       document.getElementById("tfaBtn").addEventListener("click", function () { if (DB.twoFactorEnabled()) twoFactorDisable(); else twoFactorEnroll(user); });
+      var pwBtn = document.getElementById("pwBtn");
+      if (pwBtn) pwBtn.addEventListener("click", function () { changePasswordModal(user); });
       var rd = document.getElementById("resetData");
       if (rd) rd.addEventListener("click", function () {
         UI.confirm({ title: "Réinitialiser la démo ?", body: "<p>Véhicules, contrats, sinistres et préférences de démonstration seront remis à zéro. Vous serez déconnecté.</p>", okLabel: "Réinitialiser", danger: true })
@@ -1855,6 +1982,35 @@
         }
       });
     }, fail);
+  }
+  // Profil › Sécurité : le mot de passe actuel est exigé avant tout changement
+  function changePasswordModal(user) {
+    UI.modal({
+      title: "Changer mon mot de passe",
+      body: '<form id="pwForm" class="stack" style="--gap:14px" novalidate>' +
+        '<input type="text" name="username" autocomplete="username" value="' + esc(user.email || "") + '" hidden />' +
+        field("Mot de passe actuel", pwField("current", "", "••••••••", "current-password")) +
+        field("Nouveau mot de passe (8 caractères minimum)", pwField("next", "", "••••••••", "new-password")) +
+        field("Confirmez le nouveau mot de passe", pwField("again", "", "••••••••", "new-password")) +
+        (DB.mode === "demo" ? "" : '<p class="muted" style="font-size:.84rem">Vos autres appareils devront se reconnecter avec le nouveau mot de passe.</p>') +
+        '</form>',
+      foot: '<button type="button" class="btn btn-ghost" data-close style="flex:1">Annuler</button><button type="submit" form="pwForm" class="btn btn-primary" style="flex:1">Enregistrer</button>',
+      onMount: function (bd, close) {
+        var form = bd.querySelector("#pwForm"), go = bd.querySelector("[type=submit]");
+        bindPwToggles(bd);
+        form.current.focus();
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          if (form.next.value !== form.again.value) { UI.toast("Les deux saisies du nouveau mot de passe ne sont pas identiques.", "error"); return form.again.focus(); }
+          busy(go, true, spin());
+          DB.changePassword(form.current.value, form.next.value).then(function (res) {
+            busy(go, false);
+            if (res && res.error) { UI.toast(res.error, "error"); return (res.field === "current" ? form.current : form.next).focus(); }
+            close(); UI.toast("Mot de passe modifié", "success");
+          }, function (err) { busy(go, false); fail(err); });
+        });
+      }
+    });
   }
   function twoFactorDisable() {
     UI.modal({

@@ -62,7 +62,15 @@
         if (sel) sel.addEventListener("change", function () { cur = draft(sel.value); form.elements.subject.value = cur.mail.subject; form.elements.body.value = cur.mail.body; });
       },
       submit: function (d) { return GDB.sendEmail({ clientId: cl.id, kind: cur.kind, subject: d.subject, body: d.body, contractId: cur.kind === "libre" ? null : (ct && ct.id), requestId: o.requestId || null }); },
-      done: function (row) { UI.toast(GDB.mode === "demo" ? "E-mail tracé dans le journal (démonstration)." : "E-mail envoyé.", "success"); if (o.done) o.done(row); G.refresh(); }
+      done: function (row) {
+        // On n'annonce « envoyé » que si le message est réellement parti
+        var st = row && row.status;
+        if (GDB.mode === "demo") UI.toast("E-mail tracé dans le journal (démonstration).", "success");
+        else if (st === "en attente") UI.toast("E-mail enregistré : il partira dans quelques minutes.", "info");
+        else if (st === "échec") UI.toast("L'e-mail n'a pas pu partir. Consultez le journal des e-mails.", "error");
+        else UI.toast("E-mail envoyé.", "success");
+        if (o.done) o.done(row); G.refresh();
+      }
     });
   }
 
