@@ -26,6 +26,10 @@ verify_jwt = true
 # l'agence (rôle, activation et portée relus en base dans la fonction).
 [functions.guichet-vente]
 verify_jwt = true
+# Envoi des e-mails en attente dans la file : tâche planifiée, autre fonction,
+# ou membre actif de l'équipe (rôle et activation relus en base dans la fonction).
+[functions.send-email]
+verify_jwt = true
 
 # Fonctions internes (appelées par d'autres fonctions ou par le cron) : elles
 # refusent tout appel qui ne porte pas la clé service-role ou l'en-tête

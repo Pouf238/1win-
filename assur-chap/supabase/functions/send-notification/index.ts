@@ -1,12 +1,16 @@
 // ============================================================================
 // Edge Function : send-notification (INTERNE)
-// Envoie une notification multicanal : WhatsApp Business API + Email (Resend),
-// et enregistre la trace dans la table notifications.
+// Dépose une notification dans l'espace du client (table notifications) et
+// l'envoie par WhatsApp (WhatsApp Business API) s'il l'accepte.
+//
+// Les e-mails ne partent pas d'ici : ils passent tous par la file d'envoi
+// (migration 0015, fonction send-email), qui applique les préférences du
+// client, évite les doublons et consigne chaque message dans le journal.
 //
 // Seuls les autres Edge Functions et les tâches planifiées peuvent l'appeler.
 // Avant ce contrôle, la clé publique suffisait : n'importe qui pouvait envoyer,
-// depuis les canaux officiels d'Amas, un WhatsApp ou un e-mail au texte libre à
-// n'importe quel client (hameçonnage).
+// depuis les canaux officiels d'Amas, un message au texte libre à n'importe
+// quel client (hameçonnage).
 // ============================================================================
 import { json, withCors } from "../_shared/cors.ts";
 import { fetchT, readJson } from "../_shared/http.ts";
@@ -15,21 +19,27 @@ import { adminClient } from "../_shared/supabase.ts";
 
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR").format(Math.round(n)) + " FCFA";
 
-// Échappement HTML (anti-injection dans les emails)
-const esc = (s: string) =>
-  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+// « expire dans 12 jours », « expire demain », « expire aujourd'hui »
+function expiry(days: unknown): string {
+  const d = Math.round(Number(days));
+  if (!Number.isFinite(d)) return "arrive à échéance";
+  if (d <= 0) return "expire aujourd'hui";
+  return d === 1 ? "expire demain" : `expire dans ${d} jours`;
+}
 
 type Tpl = { title: string; body: string; icon: string };
 function template(type: string, ctx: Record<string, unknown>): Tpl {
+  // Numéro du contrat : seulement s'il appartient bien au destinataire
+  const contract = ctx.number ? `Votre contrat ${ctx.number}` : "Votre contrat";
   switch (type) {
     case "contract_issued":
-      return { title: "Contrat généré 📄", body: `Votre contrat ${ctx.number} est actif. Téléchargez-le dans l'app.`, icon: "file" };
+      return { title: "Contrat émis", body: `${contract} est actif. Votre attestation est disponible dans votre espace.`, icon: "file" };
     case "payment_success":
-      return { title: "Paiement réussi ✅", body: `Paiement de ${fmt(Number(ctx.amount))} confirmé.`, icon: "wallet" };
+      return { title: "Paiement reçu", body: Number(ctx.amount) > 0 ? `Votre paiement de ${fmt(Number(ctx.amount))} est confirmé.` : "Votre paiement est confirmé.", icon: "wallet" };
     case "contract_expiring":
-      return { title: "Contrat bientôt expiré", body: `Votre contrat ${ctx.number} expire dans ${ctx.days} jours.`, icon: "clock" };
+      return { title: "Votre assurance arrive à échéance", body: `${contract} ${expiry(ctx.days)}. Renouvelez-le depuis votre espace pour rester couvert.`, icon: "clock" };
     case "claim_update":
-      return { title: "Sinistre mis à jour", body: `Statut : ${ctx.status}.`, icon: "warning" };
+      return { title: "Sinistre mis à jour", body: "Votre dossier de sinistre a été mis à jour.", icon: "warning" };
     default:
       return { title: String(ctx.title ?? "Amas Assurances").slice(0, 120), body: String(ctx.body ?? "").slice(0, 1000), icon: "bell" };
   }
@@ -56,24 +66,6 @@ async function sendWhatsApp(to: string, text: string): Promise<Sent> {
   return "failed";
 }
 
-async function sendEmail(to: string, subject: string, html: string): Promise<Sent> {
-  const key = Deno.env.get("RESEND_API_KEY");
-  const from = Deno.env.get("RESEND_FROM") ?? "Amas Assurances <contrats@amas-assurances.com>";
-  if (!key || !to) return "skipped";
-  try {
-    const res = await fetchT("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to, subject, html }),
-    });
-    if (res.ok) return "sent";
-    console.error("send-notification: e-mail", res.status, (await res.text()).slice(0, 300));
-  } catch (e) {
-    console.error("send-notification: e-mail", e);
-  }
-  return "failed";
-}
-
 Deno.serve(withCors("send-notification", async (req) => {
   if (!isInternal(req)) return json({ error: "Accès refusé" }, 403);
 
@@ -88,7 +80,7 @@ Deno.serve(withCors("send-notification", async (req) => {
   const sb = adminClient();
   const { data: user } = await sb
     .from("users")
-    .select("email, phone, notify_whatsapp, notify_email")
+    .select("phone, notify_whatsapp")
     .eq("id", userId)
     .maybeSingle();
   if (!user) return json({ error: "Utilisateur introuvable" }, 404);
@@ -113,15 +105,11 @@ Deno.serve(withCors("send-notification", async (req) => {
     data: { ...ctx, contractId: contractId ?? null },
   });
 
-  // Préférences par canal (migration 0006 ; défaut = activé)
-  const waOn = user.notify_whatsapp !== false;
-  const emailOn = user.notify_email !== false;
-  const emailHtml = `<div style="font-family:Inter,Arial,sans-serif"><h2 style="color:#1B42A1">${esc(tpl.title)}</h2><p>${esc(tpl.body)}</p><p style="color:#888;font-size:12px">Amas Assurances — L'assurance auto digitale</p></div>`;
-  const [whatsapp, email] = await Promise.all([
-    waOn ? sendWhatsApp(user.phone ?? "", `${tpl.title}\n${tpl.body}`) : Promise.resolve<Sent>("skipped"),
-    emailOn ? sendEmail(user.email ?? "", tpl.title, emailHtml) : Promise.resolve<Sent>("skipped"),
-  ]);
+  // Préférence du client (migration 0006 ; défaut = activé)
+  const whatsapp: Sent = user.notify_whatsapp !== false
+    ? await sendWhatsApp(user.phone ?? "", `${tpl.title}\n${tpl.body}`)
+    : "skipped";
 
-  // Statuts seulement : jamais la réponse brute des prestataires
-  return json({ ok: true, category: cat, whatsapp, email });
+  // Statut seulement : jamais la réponse brute du prestataire
+  return json({ ok: true, category: cat, whatsapp });
 }));

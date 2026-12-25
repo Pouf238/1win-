@@ -298,7 +298,9 @@ Deno.serve(withCors("guichet-vente", async (req) => {
     payment = (linked as Record<string, unknown> | null) ?? { ...payment, contract_id: contract.id };
   }
 
-  // Attestation PDF et, si le client a un compte en ligne, notification dans son espace
+  // Attestation PDF ; notification dans l'espace du client s'il a un compte en
+  // ligne ; e-mail de confirmation s'il a une adresse sur sa fiche (mis en file
+  // par la base à l'émission du contrat, migration 0015 ; send-email le fait partir).
   if (mode === "vente") {
     background(Promise.all([
       callFunction("generate-contract-pdf", { contractId: contract.id }),
@@ -308,6 +310,7 @@ Deno.serve(withCors("guichet-vente", async (req) => {
           ctx: { title: "Contrat enregistré", body: `Votre contrat ${contract.contract_number} est disponible dans votre espace.` },
         })
         : Promise.resolve(),
+      callFunction("send-email", { limit: 20, maxMs: 10_000 }),
     ]));
   }
 

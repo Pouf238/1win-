@@ -262,7 +262,7 @@
         updates: steps.map(function (s) { return { date: iso(at(-s[0], 11)), label: s[1], note: s[2] || "" }; }) });
     }
     claim("1834 LD 01", 6, "Accident avec un tiers", "Accrochage au carrefour de la Riviera 2 : aile avant droite et phare endommagés. Constat amiable signé avec le tiers.",
-      "En cours d'expertise", [[6, "Déclaration reçue"], [4, "En cours d'expertise", "Dossier transmis à la compagnie."]], "SIN-2026-04471");
+      "En cours d'expertise", [[6, "Déclaration reçue"], [4, "En cours d'expertise", "Dossier complet : étude en cours."]], "SIN-2026-04471");
     claim("5521 KL 01", 130, "Bris de glace", "Pare-brise fissuré par un gravillon sur l'autoroute du Nord.",
       "Indemnisé", [[130, "Déclaration reçue"], [126, "En cours d'expertise"], [118, "Approuvé"], [104, "Indemnisé", "Indemnité versée au client."]], "SIN-2026-02815");
 

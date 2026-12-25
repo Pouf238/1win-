@@ -48,11 +48,11 @@
   var CLAIM_CODES = { "Déclaration reçue": "received", "En cours d'expertise": "reviewing", "Expert mandaté": "expert_assigned",
     "Approuvé": "approved", "Rejeté": "rejected", "Indemnisé": "paid", "Clôturé": "closed" };
   var CLAIM_NOTES = {
-    "En cours d'expertise": "Votre dossier a été transmis à la compagnie et est en cours d'étude.",
+    "En cours d'expertise": "Votre dossier est en cours d'étude par nos services.",
     "Expert mandaté": "Un expert a été mandaté : il vous contactera pour fixer un rendez-vous.",
-    "Approuvé": "La compagnie a donné son accord de prise en charge.",
+    "Approuvé": "Votre dossier est accepté : la prise en charge est accordée.",
     "Indemnisé": "Votre indemnisation a été versée. Le dossier est clôturé.",
-    "Rejeté": "Votre dossier n'a pas pu être pris en charge. Contactez Amas Assurances pour plus d'informations.",
+    "Rejeté": "Votre dossier n'a pas pu être pris en charge. Contactez-nous pour plus d'informations.",
     "Clôturé": "Votre dossier est clôturé."
   };
   var CHANNEL_LABELS = { guichet: "Agence", en_ligne: "En ligne", reprise: "Reprise" };

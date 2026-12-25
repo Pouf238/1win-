@@ -15,6 +15,9 @@ AddDefaultCharset utf-8
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
   # Les dossiers supabase/ (migrations, fonctions serveur) et scripts/ (outils) ne sont jamais servis
   RewriteRule ^(supabase|scripts)(/|$) - [R=404,L]
+  # Adresses courtes : /app, /verify et /gestion ouvrent la page du même nom.
+  # Ce sont les adresses utilisées dans les e-mails et sur le QR code des attestations.
+  RewriteRule ^(app|verify|gestion)$ $1.html [L]
 </IfModule>
 
 # Fichiers techniques jamais servis

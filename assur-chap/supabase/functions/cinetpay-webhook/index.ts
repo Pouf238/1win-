@@ -197,11 +197,14 @@ Deno.serve(withCors("cinetpay-webhook", async (req) => {
   await sb.from("payments").update({ contract_id: contract.id }).eq("id", payment.id);
   if (payment.quote_id) await sb.from("quotes").update({ status: "converted" }).eq("id", payment.quote_id);
 
-  // 3) PDF et 4) notifications : en tâche de fond
+  // 3) PDF, 4) notifications dans l'espace du client et 5) e-mail de
+  // confirmation : en tâche de fond. L'e-mail a été mis en file par la base à
+  // l'émission du contrat (migration 0015) ; send-email le fait partir.
   background(Promise.all([
     callFunction("generate-contract-pdf", { contractId: contract.id }),
     callFunction("send-notification", { userId: payment.user_id, type: "payment_success", contractId: contract.id, ctx: { amount: payment.amount } }),
     callFunction("send-notification", { userId: payment.user_id, type: "contract_issued", contractId: contract.id }),
+    callFunction("send-email", { limit: 20, maxMs: 10_000 }),
   ]));
 
   return json({ ok: true, contract_id: contract.id, contract_number: contract.contract_number });

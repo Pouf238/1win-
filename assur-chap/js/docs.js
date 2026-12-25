@@ -123,7 +123,7 @@
   function attestation(c, v, u, opts) {
     v = v || {}; u = u || {}; opts = opts || {};
     // Contrat souscrit ailleurs et repris pour le suivi : aucun document n'est émis ici
-    if (c.channel === "reprise") return Promise.reject(userError("Ce contrat a été souscrit ailleurs : son attestation est celle remise par la compagnie."));
+    if (c.channel === "reprise") return Promise.reject(userError("Ce contrat a été souscrit ailleurs : son attestation est celle remise à la souscription."));
     return logo().then(function (img) {
       var st = contractState(c), partner = partnerOf(c, opts);
       var doc = PDF.create({ title: "Attestation d'assurance " + c.number, author: (opts.agency && opts.agency.name) || "Amas Assurances" });
@@ -148,8 +148,8 @@
       var cover = [["Garantie", c.coverageName || "Responsabilité civile"], ["Tranche tarifaire", ti.band],
         ["Durée", c.months + " mois"], ["Prise d'effet", day(c.startDate)],
         ["Échéance (dernier jour inclus)", day(c.endDate)], ["Prime payée (TTC)", money(c.price)]];
-      // Références de la compagnie, quand elles ont été saisies
-      if (c.policyNumber || c.attestationNumber) cover.push(["Police n°", c.policyNumber], ["Attestation de la compagnie n°", c.attestationNumber]);
+      // Références de la police, quand elles ont été saisies
+      if (c.policyNumber || c.attestationNumber) cover.push(["Police n°", c.policyNumber], ["Attestation n°", c.attestationNumber]);
       y = pairs(doc, cover, y);
 
       var gl = guaranteesOf(c);

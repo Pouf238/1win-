@@ -31,7 +31,7 @@
   G.docAttestation = function (contractId, btn) {
     var c = GSel.contract(contractId); if (!c) return Promise.resolve();
     var pay = GSel.paymentOfContract(c.id);
-    if (c.channel === "reprise") { UI.toast("Contrat souscrit ailleurs : l'attestation est celle remise par la compagnie.", "info"); return Promise.resolve(); }
+    if (c.channel === "reprise") { UI.toast("Contrat souscrit ailleurs : l'attestation est celle remise à la souscription.", "info"); return Promise.resolve(); }
     if (c.status === "cancelled") { UI.toast("Ce contrat est annulé : aucune attestation ne peut être émise.", "error"); return Promise.resolve(); }
     if (!pay || !GSel.paid(pay)) { UI.toast("L'attestation est délivrée après l'encaissement complet de la prime.", "error"); return Promise.resolve(); }
     return G.savePdf(btn, function () { return global.Docs.attestation(c, GSel.vehicle(c.vehicleId), person(GSel.client(c.clientId)), docOpts()); },
