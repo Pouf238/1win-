@@ -26,7 +26,10 @@ foreach (css_pack(array_merge(['app.css', 'site.css', 'pro.css', 'futur.css', 's
 <?php foreach ($meta['jsonld'] as $j): ?><script type="application/ld+json"><?= jsafe($j) ?></script>
 <?php endforeach; ?>
 </head>
-<body class="<?= e($meta['body'] ?? '') ?><?= !empty($meta['mobbar']) ? ' has-mobbar' : '' ?><?= m5() ? ' m5' : (apercu() ? ' ink' : '') ?>" data-csrf="<?= e(csrf_token()) ?>"<?= $u ? ' data-u="1"' : '' ?>>
+<?php /* Barre de contact du téléphone (WhatsApp, Appeler, Devis gratuit) : sur toutes les pages publiques, sauf celles qui ont déjà la barre de prix de la fiche
+   et celles où le visiteur est en train de remplir un formulaire ou de suivre une demande (on ne le distrait pas). */
+$ctbar = empty($meta['mobbar']) && !in_array((string) ($meta['tpl'] ?? ''), ['shop/quote', 'shop/quote_view', 'shop/quote_order', 'shop/contact', 'shop/cart', 'shop/checkout', 'shop/order', 'shop/track', 'shop/feature_off'], true) && !str_starts_with((string) ($meta['tpl'] ?? ''), 'account/'); ?>
+<body class="<?= e($meta['body'] ?? '') ?><?= !empty($meta['mobbar']) ? ' has-mobbar' : '' ?><?= $ctbar ? ' has-ctbar' : '' ?><?= m5() ? ' m5' : (apercu() ? ' ink' : '') ?>" data-csrf="<?= e(csrf_token()) ?>"<?= $u ? ' data-u="1"' : '' ?>>
 <a class="skip" href="#main">Aller au contenu</a>
 <?php $ann = mb_substr(trim((string) shop('announce_text')), 0, 160); $annUrl = safe_path(trim((string) shop('announce_link')), ''); if ($ann !== ''): ?><div class="announce" role="note"><div class="wrap"><?php if ($annUrl !== ''): ?><a href="<?= e($annUrl) ?>"><?= e($ann) ?> <?= ic('arrow') ?></a><?php else: ?><span><?= e($ann) ?></span><?php endif; ?></div></div><?php endif; ?>
 <div class="topbar"><div class="wrap">
@@ -71,7 +74,7 @@ foreach (css_pack(array_merge(['app.css', 'site.css', 'pro.css', 'futur.css', 's
 </div></nav>
 <div class="scrim" data-nav-close aria-hidden="true"></div>
 </header>
-<div class="sp-note" role="note"><div class="wrap"><b>Imprimerie</b><span>Symo Print imprime votre logo, votre texte ou votre visuel sur tous les articles du site.</span><?php if (feature('quotes')): ?><a href="/devis">Demander un devis</a><?php else: ?><a href="<?= e(wa_go('Bonjour Symo Print, ')) ?>" rel="noopener">Écrire sur WhatsApp</a><?php endif; ?></div></div>
+<div class="sp-note" role="note"><div class="wrap"><b>Imprimerie</b><span class="spn-l">Symo Print imprime votre logo, votre texte ou votre visuel sur tous les articles du site.</span><span class="spn-s">Votre logo sur tous nos articles.</span><?php if (feature('quotes')): ?><a href="/devis">Demander un devis</a><?php else: ?><a href="<?= e(wa_go('Bonjour Symo Print, ')) ?>" rel="noopener">Écrire sur WhatsApp</a><?php endif; ?></div></div>
 <main id="main">
 <?php foreach (flashes() as [$t, $m]): ?><div class="wrap" style="padding-top:18px"><div class="alert a-<?= e($t) ?>" role="status"><?= e($m) ?></div></div><?php endforeach; ?>
 <?= $content ?>
@@ -96,7 +99,9 @@ foreach (css_pack(array_merge(['app.css', 'site.css', 'pro.css', 'futur.css', 's
 </div>
 <div class="legal"><div class="wrap"><span>© <?= date('Y') ?> <?= e($name) ?>. Tous droits réservés.</span><span><a href="/cgv">CGV</a> · <a href="/mentions-legales">Mentions légales</a> · <a href="/confidentialite">Confidentialité</a></span></div></div>
 </footer>
-<a class="wa" href="<?= e(wa_go((string) ($meta['wa_msg'] ?? 'Bonjour Symo Print, j\'ai une question.'))) ?>" rel="noopener" aria-label="Discuter sur WhatsApp"><?= ic('wa') ?><span>WhatsApp</span></a>
+<?php $waMsg = (string) ($meta['wa_msg'] ?? 'Bonjour Symo Print, j\'ai une question.'); ?>
+<?php if ($ctbar): $ctTel = tel_href(); ?><nav class="ct-bar noprint" aria-label="Nous contacter"><a class="ct-wa" href="<?= e(wa_go($waMsg)) ?>" rel="noopener"><?= ic('wa') ?>WhatsApp</a><?php if ($ctTel !== ''): ?><a class="ct-tel" href="<?= e($ctTel) ?>"><?= ic('phone') ?>Appeler</a><?php endif; ?><?php if (feature('quotes')): ?><a class="ct-dv" href="/devis"><?= ic('file') ?>Devis gratuit</a><?php endif; ?></nav><?php endif; ?>
+<a class="wa" href="<?= e(wa_go($waMsg)) ?>" rel="noopener" aria-label="Discuter sur WhatsApp"><?= ic('wa') ?><span>WhatsApp</span></a>
 <script src="<?= e(asset('js/app.js')) ?>" defer></script>
 <script src="<?= e(asset('js/site.js')) ?>" defer></script>
 <script src="<?= e(asset('js/futur.js')) ?>" defer></script>

@@ -469,5 +469,6 @@ module.exports = async function (X) {
     } finally { sh('setsetting', 'rounding', r0); }
   });
   fh('setfeatures', '{}');
-  return require('./suite_part4.js')(X);
+  await require('./suite_part4.js')(X);
+  return require('./suite_part5.js')(X);
 };

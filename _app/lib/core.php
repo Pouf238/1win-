@@ -136,17 +136,29 @@ function fail(Throwable $ex): void {
     abort(500, cfg('debug') ? $ex->getMessage() . ' @ ' . basename($ex->getFile()) . ':' . $ex->getLine() : 'Une erreur est survenue. Notre équipe a été informée.');
 }
 function abort(int $code, string $msg = ''): void {
+    // adresse introuvable demandée par un visiteur (pas un formulaire, pas une réponse JSON) : lib/search.php sait retrouver la page voulue ou proposer des articles
+    $lost = $code === 404 && $msg === '' && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true) && !wants_json() && function_exists('lost_target');
+    $path = $lost ? rawurldecode((string) (parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/')) : ''; $sug = ['rows' => [], 'match' => false];
+    if ($lost) {
+        try { [$to, $st] = lost_target($path); } catch (Throwable $ex) { $to = ''; $st = 0; }
+        if ($to !== '') {   // la bonne page est évidente (« /tarifs » → « /prix ») : on y conduit le visiteur, en gardant ses paramètres de provenance (?src=, utm_…)
+            $qs = (string) ($_SERVER['QUERY_STRING'] ?? '');   // la réponse garde les en-têtes habituels du site (jamais mise en cache partagée : elle peut porter le cookie de session)
+            redirect($to . ($qs !== '' && preg_match('~^[A-Za-z0-9_.\~%&=+-]{1,300}$~', $qs) ? '?' . $qs : ''), $st);
+        }
+        try { $sug = lost_suggest($path); } catch (Throwable $ex) {}
+    }
     http_response_code($code);
     if (wants_json()) json_out(['ok' => false, 'error' => $msg ?: 'Introuvable'], $code);
     $titles = [404 => 'Page introuvable', 419 => 'Session expirée', 403 => 'Accès refusé', 405 => 'Méthode non autorisée', 429 => 'Trop de requêtes', 500 => 'Erreur'];
-    page('shop/error', ['code' => $code, 'msg' => $msg ?: ($code === 404 ? "La page que vous cherchez n'existe plus ou a changé d'adresse." : '')], ['title' => $titles[$code] ?? 'Erreur', 'noindex' => true]);
+    page('shop/error', ['code' => $code, 'msg' => $msg ?: ($code === 404 ? "L'adresse a peut-être changé, ou elle contient une faute de frappe." : ''), 'sug' => $sug],
+        ['title' => $titles[$code] ?? 'Erreur', 'noindex' => true] + ($code === 404 ? ['wa_msg' => 'Bonjour Symo Print, je cherche un produit sur votre site.'] : []));
     exit;
 }
 
 // ---------------------------------------------------------------- vues
 function view(string $tpl, array $d = []): string { extract($d, EXTR_SKIP); ob_start(); include APP . '/views/' . $tpl . '.php'; return ob_get_clean(); }
 function page(string $tpl, array $d = [], array $meta = []): void {
-    $content = view($tpl, $d); if (function_exists('stats_page')) stats_page($tpl, $d); $meta += ['title' => '', 'desc' => '', 'noindex' => false, 'jsonld' => [], 'canon' => null, 'og_image' => null, 'cat' => null];
+    $content = view($tpl, $d); if (function_exists('stats_page')) stats_page($tpl, $d); $meta += ['title' => '', 'desc' => '', 'noindex' => false, 'jsonld' => [], 'canon' => null, 'og_image' => null, 'cat' => null, 'tpl' => $tpl];
     if (in_array($tpl, ['admin/login', 'admin/install', 'admin/mfa', 'admin/mfa_setup'], true)) { echo $content; exit; }   // pages autonomes (sans gabarit)
     $adm = str_starts_with($tpl, 'admin/');   // l'administration reçoit aussi la rubrique ouverte (menu et barre du haut)
     $out = view($adm ? 'layout/admin' : 'layout/main', ['content' => $content, 'meta' => $meta] + ($adm ? ['active' => (string) ($d['active'] ?? ''), 'atitle' => (string) ($d['atitle'] ?? '')] : []));
@@ -166,6 +178,8 @@ const QUOTE_STATUS = ['new' => ['Nouvelle demande', 'warn'], 'in_progress' => ['
 function status_badge(array $map, string $s): string { [$l, $t] = $map[$s] ?? [$s, 'info']; return '<span class="badge b-' . $t . '">' . e($l) . '</span>'; }
 function fdate(?string $d, bool $time = false): string { if (!$d) return '—'; $t = strtotime($d); return $t ? date($time ? 'd/m/Y H:i' : 'd/m/Y', $t) : '—'; }
 function shop(string $k, $d = '') { return Settings::get($k, $d); }
+/** Lien d'appel vers le téléphone de la boutique (« tel:+2250565654318 ») ; '' quand aucun numéro n'est renseigné dans les Réglages. */
+function tel_href(): string { $n = (string) preg_replace('/[^\d+]+/', '', (string) shop('phone')); return $n !== '' ? 'tel:' . $n : ''; }
 function wa_link(string $msg = ''): string { $n = preg_replace('/\D+/', '', shop('whatsapp', '2250768544225')); return 'https://wa.me/' . $n . ($msg ? '?text=' . rawurlencode($msg) : ''); }
 function pagination(int $total, int $per, int $page): array { $pages = max(1, (int) ceil($total / $per)); $page = min(max(1, $page), $pages); return [$page, $pages, ($page - 1) * $per]; }
 function qs(array $over = []): string { $q = array_merge($_GET, $over); foreach ($q as $k => $v) if ($v === '' || $v === null) unset($q[$k]); return $q ? '?' . http_build_query($q) : '?'; }

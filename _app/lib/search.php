@@ -127,3 +127,93 @@ function search_products(string $q): array {
     uksort($scores, fn($a, $b) => ($scores[$b] <=> $scores[$a]) ?: strcmp($ix[$a]['name'], $ix[$b]['name']));
     return ['scores' => $scores, 'dropped' => $scores ? $dropped : [], 'loose' => $loose];
 }
+
+// ---------------------------------------------------------------- adresse introuvable (26 déc. 2026)
+// Un visiteur qui tape « symoprint.com/tarifs » ou suit un vieux lien ne doit pas tomber sur une impasse :
+// quand la page voulue est évidente, on l'y conduit (lost_target) ; sinon la page introuvable lui propose des articles (lost_suggest).
+/** Adresses que l'on tape de mémoire ou que d'anciens liens utilisent → la page qui y répond. Clés en minuscules, sans barre finale ni extension. */
+const LOST_ALIASES = [
+    '/tarifs' => '/prix', '/tarif' => '/prix', '/nos-tarifs' => '/prix', '/nos-prix' => '/prix', '/liste-des-prix' => '/prix', '/tous-nos-prix' => '/prix', '/price' => '/prix', '/prices' => '/prix',
+    '/produits' => '/catalogue', '/nos-produits' => '/catalogue', '/boutique' => '/catalogue', '/shop' => '/catalogue', '/catalog' => '/catalogue', '/articles' => '/catalogue', '/products' => '/catalogue',
+    '/p' => '/catalogue', '/c' => '/catalogue', '/rubriques' => '/catalogue', '/categories' => '/catalogue',
+    '/services' => '/nos-services', '/service' => '/nos-services', '/accueil' => '/', '/home' => '/', '/index' => '/',
+    '/devis-gratuit' => '/devis', '/demande-de-devis' => '/devis', '/demander-un-devis' => '/devis', '/quote' => '/devis',
+    '/contactez-nous' => '/contact', '/nous-contacter' => '/contact', '/contacts' => '/contact',
+    '/apropos' => '/a-propos', '/qui-sommes-nous' => '/a-propos', '/about' => '/a-propos',
+    '/aide' => '/faq', '/questions' => '/faq', '/questions-frequentes' => '/faq',
+    '/conditions-generales' => '/cgv', '/conditions-generales-de-vente' => '/cgv', '/politique-de-confidentialite' => '/confidentialite', '/mentions' => '/mentions-legales',
+    '/livraisons' => '/livraison', '/guide' => '/guide-fichiers', '/guides' => '/guide-fichiers', '/cookies' => '/confidentialite', '/politique-cookies' => '/confidentialite',
+    '/contact-us' => '/contact', '/about-us' => '/a-propos', '/a-propos-de-nous' => '/a-propos', '/plan-du-site' => '/produits-a-z',
+];
+/** Premiers mots d'adresse pour lesquels on ne devine jamais rien : espaces privés, API, fichiers, liens de suivi d'une demande. */
+const LOST_RESERVED = ['admin', 'api', 'compte', 'go', 'og', 'fichier', 'assets', 'panier', 'commande', 'suivi', 'devis', 'favoris', 'recherche', '_app', 'tools', 'tests', 'docs'];
+
+/** Adresse ramenée à sa forme simple : minuscules, sans « .html » ni « .php », sans barre finale. Renvoie ['/chemin', [morceaux]]. */
+function lost_norm(string $path): array {
+    $p = (string) preg_replace('~\.(?:html?|php)$~', '', mb_strtolower('/' . trim($path, '/'), 'UTF-8'));
+    $seg = array_values(array_filter(explode('/', $p), fn($s) => $s !== ''));
+    return ['/' . implode('/', $seg), $seg];
+}
+/** Mots utiles d'un nom d'adresse, sans pluriel ni mot passe-partout : « stands-parapluie » → ['paraplui', 'stand'] ; « tshirts-personnalises » → ['tshirt']. */
+function lost_stems(string $slug): array {
+    $w = search_words(str_replace(['-', '_', '+'], ' ', $slug)); $keep = array_values(array_filter($w, fn($x) => !in_array($x, SEARCH_STOP, true))); if (!$keep) $keep = $w;
+    $st = array_values(array_unique(array_map('search_stem', $keep))); sort($st);
+    return $st;
+}
+/** Vrai si cette adresse simple existe : page fixe du site, article actif ou rubrique active. */
+function lost_exists(string $p): bool {
+    global $ROUTES;
+    if (preg_match('~^/(p|c)/([a-z0-9-]{1,150})$~', $p, $m)) return (bool) DB::val('SELECT 1 FROM ' . ($m[1] === 'p' ? 'products' : 'categories') . ' WHERE slug=? AND active=1', [$m[2]]);
+    foreach ($ROUTES ?? [] as [$rm, , , $pat]) if ($rm === 'GET' && !str_contains($pat, '{') && (rtrim($pat, '/') ?: '/') === $p) return true;
+    return false;
+}
+/**
+ * Adresse introuvable : la page que le visiteur voulait, quand il n'y a aucun doute. Renvoie [adresse, code HTTP], ou ['', 0].
+ * 301 (définitif) : autre nom courant de la page, ou même adresse écrite autrement (majuscules, « .html »). 302 : déduit du catalogue, qui peut changer
+ * (même nom rangé ailleurs : /c/cartes-de-visite → /p/cartes-de-visite ; presque le même nom : /p/tshirt → /p/tshirts-personnalises).
+ * Ne choisit jamais entre plusieurs candidats : dans ce cas la page introuvable s'affiche, avec des articles proposés.
+ * La destination vient toujours du code ou du catalogue, jamais de l'adresse reçue (pas de redirection ouverte), et n'est jamais l'adresse demandée elle-même (pas de boucle).
+ */
+function lost_target(string $path): array {
+    $raw = '/' . trim($path, '/'); if (strlen($raw) > 120) return ['', 0];
+    $r = lost_find($raw);
+    return $r[0] !== '' && $r[0] !== $raw ? $r : ['', 0];
+}
+function lost_find(string $raw): array {
+    [$norm, $seg] = lost_norm($raw);
+    if (count($seg) > 2 || ($seg && in_array($seg[0], LOST_RESERVED, true))) return ['', 0];
+    if (lost_exists($norm)) return $norm !== $raw ? [$norm, 301] : ['', 0];   // vraie page écrite autrement (majuscules, « .html ») ; une vraie page qui répond elle-même « introuvable » le reste
+    if (isset(LOST_ALIASES[$norm])) return [LOST_ALIASES[$norm], 301];
+    if (!$seg || (count($seg) === 2 && !in_array($seg[0], ['p', 'c'], true))) return ['', 0];
+    $kind = count($seg) === 2 ? $seg[0] : ''; $slug = str_replace(['_', '+'], '-', (string) end($seg));
+    if (!preg_match('~^[a-z0-9][a-z0-9-]{1,80}$~', $slug)) return ['', 0];
+    $ok = fn($t) => array_values(array_filter(array_column(DB::all("SELECT slug FROM $t WHERE active=1"), 'slug'), fn($s) => (bool) preg_match('~^[a-z0-9][a-z0-9-]*$~', (string) $s)));
+    $lists = ['p' => $ok('products'), 'c' => $ok('categories')];
+    $order = $kind === 'c' ? ['c', 'p'] : ['p', 'c'];   // on cherche d'abord là où le visiteur pensait trouver
+    foreach ($order as $k) if (in_array($slug, $lists[$k], true)) return ["/$k/$slug", 302];
+    $want = lost_stems($slug); if (!$want || strlen(implode('', $want)) < 3) return ['', 0];
+    $pools = $kind === '' ? [array_merge(array_map(fn($s) => ['p', $s], $lists['p']), array_map(fn($s) => ['c', $s], $lists['c']))] : array_map(fn($k) => array_map(fn($s) => [$k, $s], $lists[$k]), $order);
+    foreach ([fn($st) => $st === $want, fn($st) => !array_diff($want, $st)] as $fits)   // d'abord les mêmes mots, puis « tous les mots tapés y sont »
+        foreach ($pools as $pool) {
+            $hit = array_values(array_filter($pool, fn($x) => $fits(lost_stems($x[1]))));
+            if (count($hit) === 1) return ['/' . $hit[0][0] . '/' . $hit[0][1], 302];
+            if ($hit) return ['', 0];   // plusieurs candidats : on ne devine pas
+        }
+    return ['', 0];
+}
+/**
+ * Articles proposés sur la page introuvable : ceux que les mots de l'adresse désignent (« Vous cherchiez peut-être »), sinon les plus demandés.
+ * Renvoie ['rows' => fiches complètes, 'match' => bool]. Rien pour les adresses de fichiers (image, script…) ni pour les espaces privés.
+ */
+function lost_suggest(string $path, int $max = 4): array {
+    $out = ['rows' => [], 'match' => false];
+    [, $seg] = lost_norm($path); $last = (string) ($seg ? end($seg) : '');
+    if (count($seg) > 2 || ($seg && in_array($seg[0], LOST_RESERVED, true)) || preg_match('~\.[a-z0-9]{1,5}$~', $last)) return $out;
+    if (preg_match('~^[a-z0-9][a-z0-9_+-]{2,80}$~', $last)) {
+        $res = search_products(str_replace(['-', '_', '+'], ' ', $last));
+        $ids = $res['loose'] ? [] : array_slice(array_keys(array_filter($res['scores'], fn($s) => $s >= 8)), 0, $max);   // seulement les fiches dont le nom ou les mots-clés portent le mot
+        if ($ids) { $by = []; foreach (DB::all('SELECT * FROM products WHERE active=1 AND id IN (' . DB::in($ids) . ')', $ids) as $r) $by[(int) $r['id']] = $r; foreach ($ids as $id) if (isset($by[$id])) $out['rows'][] = $by[$id]; $out['match'] = (bool) $out['rows']; }
+    }
+    if (!$out['rows']) $out['rows'] = DB::all('SELECT * FROM products WHERE active=1 AND bestseller=1 ORDER BY sort, name LIMIT ' . (int) $max);
+    return $out;
+}

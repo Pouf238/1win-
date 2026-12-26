@@ -235,3 +235,98 @@ html.lb-lock body{overflow:visible}
 .cr-list{margin:18px 0 0;padding:0;list-style:none;columns:2 320px;column-gap:40px;font-size:14.5px;line-height:1.5}
 .cr-list li{break-inside:avoid;padding:5px 0;border-bottom:1px solid var(--pxline,#E1DDD4)}
 .cr-list a{text-underline-offset:2px}
+
+/* ---- 22. Prendre contact sans chercher (26 déc. 2026).
+        Fiche article : le prix dit pour combien de pièces il vaut ; « Commander sur WhatsApp » est le premier bouton, puis le devis écrit, puis l'appel.
+        Téléphone : une barre toujours visible en bas de l'écran. Sur la fiche, quantité + prix + WhatsApp + Devis ; sur les autres pages, WhatsApp + Appeler + Devis gratuit. */
+.btn-wa{background:#0F7A40;color:#fff}
+.bb-for{margin:0 0 6px;font-size:14px;line-height:1.35;color:var(--n5-ink2,#4B6268)}
+.bb-for b{color:var(--n5-ink,#10262C);font-weight:700}
+.bb-hint{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;margin:10px 2px 14px;font-size:13px;line-height:1.45;color:var(--n5-ink2,#4B6268)}
+.bb-hint .ob{font-size:13px}
+.bb-row{display:flex;gap:8px;margin-top:10px}
+.bb-row>*{flex:1 1 0;min-width:0}
+.bb-pay{margin:14px 2px 0;font-size:13px;line-height:1.5;color:var(--n5-ink2,#4B6268)}
+.bb-pay b{color:var(--n5-ink,#10262C)}
+.cfg-intro{margin:0 0 18px;padding:12px 14px;border-radius:12px;background:var(--n5-tint-p,#E7F3F6);font-size:14.5px;line-height:1.45;color:var(--n5-ink,#10262C)}
+.mob-bar .mb-p{display:flex;flex-direction:column;justify-content:center;min-width:0;line-height:1.15}
+.mob-bar .mb-p small{font-size:12px;font-weight:600;color:var(--n5-ink2,#4B6268);white-space:nowrap}
+.ct-bar{display:none}
+.sp-note .spn-s{display:none}
+@media (max-width:860px){
+  .mob-bar.mb-ct{gap:8px;padding:8px 12px}
+  .mob-bar.mb-ct .mb-p{flex:1 1 auto}
+  .mob-bar.mb-ct .mb-p strong{font-size:16.5px}
+  .mob-bar.mb-ct .btn{flex:0 0 auto;min-height:44px;padding:10px 14px;font-size:14.5px;box-shadow:none!important}
+  body.mb-wa .wa,body.has-ctbar .wa{display:none}   /* la barre porte déjà le bouton WhatsApp (avec le détail de l'article sur une fiche) */
+  .ct-bar{position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;gap:8px;padding:8px 10px;background:#fff;border-top:1px solid var(--n5-rule,#D3E2E6);box-shadow:0 -6px 20px -12px rgba(15,35,40,.4)}
+  .ct-bar a{flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:0 8px;border-radius:999px;font:600 14.5px/1.1 var(--n5-sans,inherit);text-decoration:none;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+  .ct-bar .ic{flex:none;width:19px;height:19px}
+  .ct-bar .ct-wa{background:#0F7A40;color:#fff}
+  .ct-bar .ct-tel{background:#fff;color:var(--n5-petrol-d,#0B5871);box-shadow:inset 0 0 0 1.5px var(--n5-petrol,#107291)}
+  .ct-bar .ct-dv{background:var(--n5-orange,#EF963B);color:var(--n5-ink,#10262C)}
+  .ct-bar a:active{transform:translateY(1px)}
+  body.has-ctbar{padding-bottom:62px}
+  html{scroll-padding-bottom:70px}
+}
+@media (max-width:380px){
+  .mob-bar.mb-ct .btn{padding:10px 11px;font-size:14px}
+  .mob-bar.mb-ct .mb-p strong{font-size:15px}
+  .ct-bar{gap:6px;padding:8px}
+  .ct-bar a{font-size:13.5px;gap:5px;padding:0 4px}
+  .ct-bar .ic{width:17px;height:17px}
+}
+/* bandeau « Imprimerie » : une ligne sur téléphone (le lien de devis est dans la barre du bas) */
+@media (max-width:700px){
+  .sp-note .spn-l,.sp-note a{display:none}
+  .sp-note .spn-s{display:inline}
+  .sp-note .wrap{padding:7px 14px;font-size:13px}
+}
+@media print{.ct-bar{display:none!important}}
+
+.buybox p>.ic{display:inline-block;vertical-align:-.18em;margin-right:5px}
+
+/* ---- 23. Page d'erreur : le message d'abord ; ensuite de vrais articles et les sorties (adresse introuvable) ou l'illustration (autres erreurs) */
+.err-code{margin:0 0 6px;font-weight:700;letter-spacing:.06em}
+.err-h{font-size:clamp(28px,6vw,40px);margin:0 0 10px;text-wrap:balance}
+.err-act{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.err-vis{margin-top:34px;opacity:.9}
+.err-vis>*{max-width:min(320px,70%);height:auto;margin-inline:auto}
+.err:has(+.err-sug){padding-bottom:8px}
+.err-sug{padding-bottom:56px}
+.err-sh{margin:22px 0 16px;font-size:clamp(20px,2.4vw,26px);text-align:center;text-wrap:balance}
+.err-m .err-sh{margin-top:6px}
+.err-m .err-act{margin-top:30px}
+@media (max-width:1000px){.err-sug .grid.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){body.has-ctbar .err-act .btn-wa{display:none}}   /* téléphone : la barre du bas propose déjà WhatsApp, pas de bouton en double */
+@media (max-width:620px){.err-act{flex-direction:column}.err-act .btn{width:100%}.err-sug .grid.g4{gap:12px}}
+
+/* ---- 24. Demande de devis : coordonnées d'abord quand l'article est déjà choisi ; précisions facultatives repliées ; envoi sur WhatsApp */
+.q-more{padding:0}
+.q-more>summary{display:flex;align-items:center;gap:12px;padding:18px 22px;cursor:pointer;font-weight:600;font-size:16px;list-style:none;color:var(--n5-petrol-d,#0B5871)}
+.q-more>summary::-webkit-details-marker{display:none}
+.q-more>summary::before{content:"+";flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--n5-tint-p,#E7F3F6);font-weight:700;line-height:1}
+.q-more[open]>summary::before{content:"−"}
+.q-more[open]>summary{border-bottom:1px solid var(--n5-rule,#D3E2E6);margin-bottom:18px}
+.q-more>:not(summary){margin-inline:22px}
+.q-more>:last-child{margin-bottom:22px}
+.q-send{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.q-free{font-size:13.5px;color:var(--n5-ink2,#4B6268)}
+.q-wa{margin-top:16px;padding-top:16px;border-top:1px solid var(--n5-rule,#D3E2E6)}
+.q-wa p{margin:0 0 10px;font-size:14px;line-height:1.45}
+.q-next{background:var(--n5-tint-p,#E7F3F6)!important}
+.q-next h2{margin-top:0}
+.q-next p{margin:0 0 14px}
+@media (max-width:620px){.q-more>summary{padding:16px 18px}.q-more>:not(summary){margin-inline:18px}.q-send .btn,.q-next .btn{width:100%}}
+
+.q-item{position:relative;padding:14px 16px;border:1px solid var(--n5-rule,#D3E2E6);border-radius:14px;margin-bottom:12px}
+.q-item-h{display:flex;align-items:baseline;justify-content:space-between;gap:6px 14px;flex-wrap:wrap}
+.q-item-h h3{margin:0;font-size:16.5px;line-height:1.3}
+.q-item-h h3 .muted{font-size:14px;font-weight:500;white-space:nowrap}
+.q-item-h strong{color:var(--n5-petrol-d,#0B5871);white-space:nowrap}
+.q-item-o{margin:8px 0 10px;font-size:13.5px;line-height:1.5;color:var(--n5-ink2,#4B6268)}
+.q-alt{margin:14px 0 0;font-size:14px}
+.q-alt a{font-weight:600;white-space:nowrap}
+.sm-act{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+@media (max-width:620px){.sm-act{flex-direction:column}.sm-act .btn{width:100%}}
+.buybox .bb-hint+.btn{margin-top:2px}

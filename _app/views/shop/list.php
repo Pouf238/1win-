@@ -45,7 +45,7 @@
 <?php if (!empty($guides['papers'])): $P = $guides['papers']; ?>
 <section class="cg" aria-labelledby="cg-p"><h2 id="cg-p">Quel papier choisir pour votre projet ?</h2><p class="cg-sub">Prix calculés pour <?= e(number_format($P[0]['qty'], 0, ',', ' ')) ?> <?= e($P[0]['unit']) ?> (<?= e($P[0]['product']) ?>, options par défaut).<?= ' ' ?><a href="/guide-papiers">Guide des papiers et matériaux</a></p>
   <div class="cg-papers"><?php foreach ($P as $x): ?><div class="cg-paper"><?php if ($x['badge']): ?><span class="cg-badge"><?= e($x['badge']) ?></span><?php endif; ?><h3><?= e($x['label']) ?></h3>
-    <p class="cg-price"><small>à partir de</small> <strong><?= money($x['total']) ?></strong></p><a class="btn btn-o btn-sm" href="/p/<?= e($x['slug']) ?>">Configurer</a></div><?php endforeach; ?></div></section>
+    <p class="cg-price"><small>à partir de</small> <strong><?= money($x['total']) ?></strong></p><a class="btn btn-o btn-sm" href="/p/<?= e($x['slug']) ?>">Choisir</a></div><?php endforeach; ?></div></section>
 <?php endif; ?>
 <?php if (!empty($faqs)): ?>
 <section class="cg" aria-labelledby="cg-q"><h2 id="cg-q">Questions fréquentes</h2>

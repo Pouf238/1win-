@@ -27,6 +27,9 @@
   function render(r) {
     last = r; if (!r.ok) return;
     var tt = $('#b-total'); if (tt.textContent !== r.total_fmt) { tt.textContent = r.total_fmt; tt.classList.remove('bump'); void tt.offsetWidth; tt.classList.add('bump'); } $('#m-total').textContent = r.total_fmt; $('#b-unit').textContent = r.unit_fmt;
+    var bq = $('#b-qty'); if (bq && r.qty) {   // pour combien de pièces est le prix affiché (bloc prix et barre du téléphone)
+      var qt = r.qty.toLocaleString('fr-FR') + '\u00a0' + (r.qty > 1 ? bq.getAttribute('data-many') : bq.getAttribute('data-one')); bq.textContent = qt; var mqt = $('#m-qty'); if (mqt) mqt.textContent = qt;
+    }
     $('#b-lines').innerHTML = r.lines.map(function (l) { return '<div class="bl"><span>' + esc(l.label) + '</span><span>' + (l.amount < 0 ? '−' : '') + esc(l.fmt.replace('-', '')) + '</span></div>'; }).join('');
     $('#b-errors').innerHTML = (r.errors || []).map(function (e) { return '<div class="alert a-warn">' + esc(e) + '</div>'; }).join('');
     $('#b-from').textContent = r.delay.from; $('#b-to').textContent = r.delay.to;
@@ -34,7 +37,8 @@
     var wa = $('#b-wa'); if (wa && r.summary) {   // même message que wa_product_msg() côté serveur : produit, adresse, quantité, options, prix affiché
       var max = +wa.getAttribute('data-max') || 700, head = 'Bonjour Symo Print, je souhaite commander : ' + wa.getAttribute('data-name') + ' (' + wa.getAttribute('data-url') + '). Quantité : ' + r.qty + '. ', tail = ' Prix affiché sur le site : ' + r.total_fmt + '.';
       var opts = r.summary.map(function (l) { return l[0] + ' : ' + l[1]; }).join(' ; '), room = max - head.length - tail.length - 1; if (opts.length > room) opts = opts.slice(0, Math.max(0, room - 1)) + '…';
-      wa.setAttribute('href', '/go/whatsapp?m=' + encodeURIComponent(head + opts + (opts ? '.' : '') + tail));
+      var href = '/go/whatsapp?m=' + encodeURIComponent(head + opts + (opts ? '.' : '') + tail); wa.setAttribute('href', href);
+      var mwa = $('#m-wa'); if (mwa) mwa.setAttribute('href', href);   // le bouton WhatsApp de la barre du téléphone envoie le même message
     }
     var t = $('#qtable'); if (t && r.presets) { t.querySelector('tbody').innerHTML = r.presets.map(function (p) { return '<tr class="q' + (p.qty === r.qty ? ' on' : '') + '" data-qty="' + p.qty + '"><td>' + p.qty.toLocaleString('fr-FR') + '</td><td>' + esc(p.unit_fmt) + '</td><td>' + esc(p.total_fmt) + '</td></tr>'; }).join(''); }
   }
@@ -82,7 +86,7 @@
     if (!guard()) return; btn.disabled = true;
     SP.api('/panier/ajouter', payload()).then(function (r) { if (r.ok) { SP.setCart(r.count); location.href = '/panier'; } else { btn.disabled = false; alert(r.error || "Impossible d'ajouter au panier."); } });
   }
-  $('#b-add').addEventListener('click', function () { addCart(this); }); $('#m-add').addEventListener('click', function () { addCart(this); });
+  [$('#b-add'), $('#m-add')].forEach(function (b) { if (b) b.addEventListener('click', function () { addCart(this); }); });
   var mq = document.getElementById('m-quote'); if (mq) mq.addEventListener('click', function (e) { e.preventDefault(); var bq = $('#b-quote'); if (bq && !bq.disabled) bq.click(); });
   $('#b-quote').addEventListener('click', function () { if (!guard()) return; var b = this; b.disabled = true; SP.api('/devis/depuis-produit', payload()).then(function (r) { if (r.ok) location.href = r.url; else { b.disabled = false; alert(r.error || 'Erreur.'); } }); });
 })();

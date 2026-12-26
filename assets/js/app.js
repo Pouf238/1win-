@@ -9,6 +9,19 @@
   }
   window.SP = { $: $, $$: $$, api: api, csrf: csrf };
 
+  // statistiques anonymes du site (aucun service extérieur) : deux signaux envoyés par les pages publiques, sans rien retarder
+  var pub = location.pathname.indexOf('/admin') !== 0;   // l'espace d'administration n'est jamais mesuré
+  function ping(u) { try { fetch(u, { credentials: 'same-origin', keepalive: true }).catch(function () {}); } catch (e) {} }
+  // 1. clic sur un numéro de téléphone : le lien « tel: » reste direct (il marche partout), le clic est seulement compté
+  if (pub) d.addEventListener('click', function (e) { var a = e.target.closest ? e.target.closest('a[href^="tel:"]') : null; if (a) ping('/go/appel'); });
+  // 2. « une personne est là » : au premier geste sur la page (toucher, défilement, clavier, souris). Rien n'est gardé dans le navigateur :
+  //    le serveur ne retient qu'une ligne par visiteur et par jour. Sert à ne pas prendre les robots pour des visiteurs.
+  if (pub) (function () {
+    var sent = false, evs = ['pointerdown', 'touchstart', 'wheel', 'scroll', 'keydown', 'mousemove'];
+    function go() { if (sent) return; sent = true; evs.forEach(function (n) { window.removeEventListener(n, go, true); }); ping('/go/vu'); }
+    evs.forEach(function (n) { window.addEventListener(n, go, { capture: true, passive: true }); });
+  })();
+
   // menu mobile : tiroir à gauche (croix, fond assombri, Échap, clic extérieur, focus piégé, sous-catégories dépliables)
   var burger = $('[data-burger]'), nav = $('#navbar');
   if (burger && nav) {

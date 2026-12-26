@@ -73,7 +73,7 @@ route('GET', '/c/{slug}', function ($a) {
     $seoTxt = $plain && !has_owner_text($c) ? seo_text('c', (string) $c['slug']) : null;
     $catLinks = $seoTxt ? DB::all('SELECT name, slug FROM products WHERE active=1 AND category_id IN (' . DB::in($allIds) . ') ORDER BY bestseller DESC, featured DESC, sort, name LIMIT 10', $allIds) : [];
     page('shop/list', ['seoTxt' => $seoTxt, 'catLinks' => $catLinks, 'title' => cat_h1($c), 'intro' => $c['short_desc'] ?: $c['description'], 'crumbs' => $crumbs, 'tiles' => $subs, 'rows' => $rows, 'total' => $total, 'pg' => $pg, 'pages' => $pages, 'cat' => $c, 'subs' => $subs, 'sub' => $sub, 'base' => '/c/' . $c['slug'], 'side' => $side, 'guides' => $guides, 'faqs' => $faqs],
-        ['title' => cat_meta_title($c), 'desc' => cat_meta_desc($c), 'jsonld' => $ld, 'og_image' => og_path('c', $c)]);
+        ['title' => cat_meta_title($c), 'desc' => cat_meta_desc($c), 'jsonld' => $ld, 'og_image' => og_path('c', $c), 'wa_msg' => 'Bonjour Symo Print, je suis intéressé(e) par : ' . $c['name'] . ' (' . abs_url('/c/' . $c['slug']) . ').']);
 });
 
 route('GET', '/recherche', function () {
@@ -131,7 +131,7 @@ route('GET', '/p/{slug}', function ($a) {
     if (!$gal && !isset(PRODUCT_VISUALS[$p['slug']]) && ($r3d = product_render($p)) !== '') $gal = [$r3d];   // produit sans photo : visuel 3D de présentation
     $seen = recent_products((int) $p['id']); recent_seen((int) $p['id']);
     $tryon = product_tryon($gal);   // essai « Voir mon logo sur cet article » (photos qui ont une zone de logo)
-    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq', 'tryon', 'stock'), ['title' => $p['seo_title'] ?: product_title($p), 'desc' => product_meta_desc($p), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'wa_msg' => 'Bonjour Symo Print, j\'ai une question sur : ' . $p['name'] . ' (' . abs_url('/p/' . $p['slug']) . ').', 'mobbar' => feature('customization') && !price_on_request($p), 'scripts' => array_merge(['js/product.js'], $tryon ? ['js/essai.js'] : [], feature('customization') ? ['js/configurator.js'] : []), 'body' => feature('customization') ? 'has-mob' : '', ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
+    page('shop/product', compact('p', 'x', 'cfg', 'q', 'cat', 'related', 'crumbs', 'gal', 'seen', 'faq', 'tryon', 'stock'), ['title' => $p['seo_title'] ?: product_title($p), 'desc' => product_meta_desc($p), 'jsonld' => $ld, 'og_image' => og_path('p', $p) ?? $img, 'wa_msg' => wa_ask_msg($p), 'mobbar' => $bar = feature('customization') && !price_on_request($p), 'scripts' => array_merge(['js/product.js'], $tryon ? ['js/essai.js'] : [], feature('customization') ? ['js/configurator.js'] : []), 'body' => trim((feature('customization') ? 'has-mob' : '') . ($bar && product_sale_mode($p) !== 'ok' ? ' mb-wa' : '')), ]);   // image d'aperçu : og_path() (carte JPEG 1200 × 630), plus haut
 });
 
 // ---------------- API : prix (calcul serveur), fichiers, favoris
@@ -216,6 +216,20 @@ route('GET', '/go/whatsapp', function () {
     $m = mb_substr((string) get('m'), 0, WA_MSG_MAX); $from = (string) (parse_url((string) ($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) ?: '');
     stats_track('whatsapp', 0, $from !== '' ? $from : 'lien direct');
     header('Cache-Control: no-store'); header('X-Robots-Tag: noindex'); redirect(wa_link($m));   // destination fixe : wa.me + numéro de la boutique (pas de redirection ouverte)
+});
+/* Deux compteurs appelés par les pages elles-mêmes (assets/js/app.js), jamais par un lien : un robot qui suit les liens ne les déclenche pas.
+   Ils ne renvoient rien et n'enregistrent ni adresse IP ni cookie, comme le reste des statistiques. */
+route('GET', '/go/appel', function () {   // clic sur un numéro de téléphone du site : le lien « tel: » lance l'appel lui-même, ici on le compte seulement
+    $from = (string) (parse_url((string) ($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) ?: '');
+    if (stats_same_site()) stats_track('call', 0, $from !== '' ? $from : 'lien direct');
+    header('Cache-Control: no-store'); header('X-Robots-Tag: noindex'); http_response_code(204); exit;
+});
+route('GET', '/go/vu', function () {   // « une personne est là » : envoyé au premier geste sur une page (toucher, défilement, clavier, souris) ; une seule ligne par visiteur et par jour
+    try {
+        if (stats_same_site() && stats_countable() && !DB::val('SELECT 1 FROM stat_hits WHERE day=? AND visitor=? AND kind=? LIMIT 1', [date('Y-m-d'), stats_visitor(), 'human']))
+            stats_track('human', 0, '', (string) (parse_url((string) ($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) ?: '/'));
+    } catch (Throwable $e) { error_log('[symoprint] statistiques : ' . $e->getMessage()); }
+    header('Cache-Control: no-store'); header('X-Robots-Tag: noindex'); http_response_code(204); exit;
 });
 route('GET', '/og/{kind}/{file}', function ($a) {   // image d'aperçu d'un produit ou d'une rubrique (WhatsApp, Facebook…), fabriquée une fois puis gardée
     if (!in_array($a['kind'], ['p', 'c'], true) || !preg_match('/^([a-z0-9-]{1,150})\.jpg$/', (string) $a['file'], $m)) abort(404);

@@ -10,7 +10,7 @@
 /* ------------------------------------------------------------------ 1. jetons */
 body.m5{
   --n5-tint-p:#E7F3F6; --n5-tint-o:#FDEBD7; --n5-ink:#10262C; --n5-ink2:#4B6268; --n5-rule:#D3E2E6;
-  --n5-petrol:#107291; --n5-petrol-d:#0B5871; --n5-orange:#EF963B; --n5-orange-d:#D97F25; --n5-orange-l:#FFC98F; --n5-wa:#128C4A;
+  --n5-petrol:#107291; --n5-petrol-d:#0B5871; --n5-orange:#EF963B; --n5-orange-d:#D97F25; --n5-orange-l:#FFC98F; --n5-wa:#0F7A40;
   --n5-disp:"Unbounded","Arial Black",system-ui,sans-serif; --n5-sans:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
   --n5-ease:cubic-bezier(.2,.7,.1,1);
   --n5-gut:max(20px,calc((100% - 1240px) / 2));
@@ -74,7 +74,7 @@ body.m5 .sp-note b{display:inline-block;padding:3px 10px;border-radius:999px;bac
 body.m5 .sp-note a{color:var(--n5-petrol-d)!important;text-decoration-color:var(--n5-orange);text-decoration-thickness:2px}
 /* tiroir du menu (téléphone) */
 body.m5 .dr-top{border-bottom:1px solid var(--n5-rule)}
-body.m5 .dr-contact .btn-a{background:var(--n5-wa)!important;color:#fff!important;box-shadow:0 4px 0 #0B6A37!important}
+body.m5 .dr-contact .btn-a{background:var(--n5-wa)!important;color:#fff!important;box-shadow:0 4px 0 #0A5A2F!important}
 
 /* ------------------------------------------------------------------ 4. boutons : pilules en relief */
 body.m5 .btn{border-radius:999px!important;font-family:var(--n5-sans)!important;font-weight:600!important;letter-spacing:0!important;gap:.6em;min-height:46px;transition:background .3s,transform .35s var(--n5-ease),box-shadow .4s var(--n5-ease),color .2s,border-color .2s!important}
@@ -90,8 +90,8 @@ body.m5 .btn-p{background:var(--n5-petrol)!important;color:#fff!important;border
 body.m5 .btn-p:hover{background:#1384A8!important}
 body.m5 .btn-o{background:#fff!important;border:1.5px solid var(--n5-rule)!important;color:var(--n5-ink)!important;box-shadow:0 3px 0 var(--n5-rule)!important;backdrop-filter:none!important}
 body.m5 .btn-o:hover{border-color:var(--n5-petrol)!important;color:var(--n5-petrol-d)!important}
-body.m5 .btn-wa{background:var(--n5-wa)!important;color:#fff!important;border:0!important;box-shadow:0 4px 0 #0B6A37!important}
-body.m5 .btn-wa:hover{background:#149A52!important}
+body.m5 .btn-wa{background:var(--n5-wa)!important;color:#fff!important;border:0!important;box-shadow:0 4px 0 #0A5A2F!important}
+body.m5 .btn-wa:hover{background:#11854A!important}
 body.m5 .btn-light{background:#fff!important;color:var(--n5-ink)!important;border:0!important;box-shadow:0 4px 0 rgba(6,52,66,.45)!important}
 body.m5 .btn-light .ic{color:var(--n5-wa)}
 body.m5 .btn-light:hover{background:var(--n5-tint-p)!important}
