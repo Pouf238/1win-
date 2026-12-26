@@ -412,7 +412,8 @@ body.landing { background-image: none; }
 .menu-foot-l { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 4px; font-size: .88rem; font-weight: 600; color: var(--text-soft); background: none; border: 0; cursor: pointer; }
 .menu-foot-l:hover { color: var(--brand); }
 .menu-foot-l svg { flex: none; }
-@media (max-width: 359px) { .menu-space-row { grid-template-columns: minmax(0, 1fr); } }
+/* Téléphones : les deux boutons l'un sous l'autre, pour que « Créer un compte » garde de l'air (côte à côte dès 480 px) */
+@media (max-width: 479px) { .menu-space-row { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 680px) {
   .nav-inner { padding: 0 8px 0 14px; gap: 8px; }
   .nav-actions { gap: 6px; }

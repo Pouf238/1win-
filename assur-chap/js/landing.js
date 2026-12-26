@@ -47,7 +47,7 @@
             '<p class="menu-space-d">' + h(t("menu.spaceHint")) + '</p>' +
             '<div class="menu-space-row"><a class="btn btn-ghost" href="app.html#login" data-close>' + h(t("nav.login")) + '</a>' +
             '<a class="btn btn-primary" href="app.html#signup" data-close>' + h(t("footer.signup")) + '</a></div></div>' +
-          '<div class="menu-foot"><button type="button" class="menu-foot-l" data-lang data-close>' + UI.icon("globe", 17) + h(t("ui.lang")) + '</button>' +
+          '<div class="menu-foot"><button type="button" class="menu-foot-l" data-lang data-close title="' + h(t("ui.lang")) + '">' + UI.icon("globe", 17) + h(t("menu.lang")) + '</button>' +
             '<a class="menu-foot-l" href="gestion.html" data-close>' + UI.icon("briefcase", 17) + h(t("footer.team")) + '</a></div>' +
           '</div>',
         onMount: function (bd) { bd.querySelector("[data-lang]").addEventListener("click", switchLang); }
