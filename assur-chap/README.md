@@ -10,6 +10,12 @@ HTML, CSS et JavaScript à déposer sur un hébergement, et une base Supabase po
 | `gestion.html` | l'équipe | clients, contrats, échéances et relances, e-mails, caisse, reversements, sinistres, tarifs, équipe, journal |
 | `verify.html` | tout le monde | vérification d'une attestation (QR code) |
 
+**Qui arrive où.** Un visiteur ouvre `index.html` : « Demander un devis » ou « Créer un compte » mène à
+l'inscription, « Espace client » à la connexion ; une fois le compte créé (et l'adresse e-mail confirmée, en
+production), il arrive sur son tableau de bord dans `app.html`. L'équipe passe par « Espace équipe »
+(pied de page et menu) et se connecte dans `gestion.html`. Chaque espace garde un lien vers l'autre et vers
+la page d'accueil.
+
 ## Deux modes
 
 **Démonstration** — `config.js` vide. Les données sont fictives et restent dans le navigateur ;

@@ -192,6 +192,7 @@
           NAVS.map(function (n) { return sideLink(n, active); }).join("") +
           '<div class="side-sep"></div>' + MORE.map(function (n) { return sideLink(n, active); }).join("") +
           (pro ? '<a class="side-link" href="gestion.html">' + I("briefcase", 20) + "<span>Espace équipe</span></a>" : "") +
+          '<a class="side-link" href="index.html">' + I("globe", 20) + "<span>Site Amas Assurances</span></a>" +
           '<div class="side-foot"><div class="side-sep"></div>' +
             '<a class="side-user" href="#profile"><span class="avatar">' + esc(initials(user.name)) + '</span>' +
             '<span class="su-txt"><span class="su-name">' + esc(user.name) + '</span><span class="su-mail">' + esc(user.email) + '</span></span></a>' +
@@ -228,6 +229,7 @@
       body: '<nav class="menu-list">' + NAVS.concat(MORE).concat([{ key: "notifications", icon: "bell", label: "Notifications" }]).map(function (n) {
         return '<a class="side-link ' + (active === n.key ? "is-active" : "") + '" href="#' + n.key + '" data-close>' + I(n.icon, 20) + "<span>" + n.label + "</span></a>";
       }).join("") + (pro ? '<a class="side-link" href="gestion.html">' + I("briefcase", 20) + "<span>Espace équipe</span></a>" : "") +
+        '<a class="side-link" href="index.html">' + I("globe", 20) + "<span>Site Amas Assurances</span></a>" +
         '<div class="side-sep"></div><button class="side-link" type="button" data-close data-logout>' + I("logout", 20) + "<span>Déconnexion</span></button></nav>",
       onMount: function (bd) { bd.querySelector("[data-logout]").addEventListener("click", logout); }
     });
@@ -249,7 +251,10 @@
           '<div class="a-bot" style="color:rgba(255,255,255,.7);font-size:.84rem">© ' + new Date().getFullYear() + ' Amas Assurances</div>' +
         '</aside>' +
         '<main class="auth-main"><div class="auth-card">' +
-          '<div class="auth-logo">' + UI.logo("index.html") + '</div>' + inner +
+          '<div class="auth-logo">' + UI.logo("index.html") + '</div>' +
+          '<div class="auth-space"><span class="badge badge-brand">' + I("user", 14) + ' Espace client</span></div>' + inner +
+          '<nav class="auth-links" aria-label="Autres accès"><a href="index.html">' + I("home", 17) + 'Accueil du site</a>' +
+            '<a href="gestion.html">' + I("briefcase", 17) + 'Espace équipe</a></nav>' +
         '</div></main>' +
       '</div>';
   }

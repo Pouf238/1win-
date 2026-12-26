@@ -21,10 +21,13 @@ body.landing { background-image: none; }
 .nav.is-scrolled .nav-inner { background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: 0 2px 6px rgba(11,26,61,.08), 0 18px 40px -14px rgba(11,26,61,.32); }
 .nav .logo-img { height: 38px; }
 .nav-links { display: flex; align-items: center; gap: 2px; }
-.nav-links a { padding: 9px 14px; border-radius: var(--r-pill); color: var(--text-soft); font-weight: 500; font-size: .93rem; transition: background .15s, color .15s; }
+.nav-links a { padding: 9px 14px; border-radius: var(--r-pill); color: var(--text-soft); font-weight: 500; font-size: .93rem; white-space: nowrap; transition: background .15s, color .15s; }
 .nav-links a:hover { background: var(--bg-alt); color: var(--text); }
 .nav-actions { display: flex; align-items: center; gap: 8px; }
 .nav-toggle { display: none; }
+/* « Espace client » : toujours dans la barre, à toutes les tailles (libellé seul ; pictogramme seul sur les très petits écrans) */
+.nav-space { gap: 7px; }
+.nav-space-ic { display: none; }
 
 /* Héros bleu nuit ---------------------------------------------------------- */
 .hero {
@@ -72,7 +75,11 @@ body.landing { background-image: none; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
 .hero-cta .ic-wrap { display: inline-flex; transition: transform .2s ease; }
 .hero-cta .btn:hover .ic-wrap { transform: translateX(3px); }
-.hero-points { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 32px 0 0; padding: 0; list-style: none; }
+/* Sous les deux boutons : l'accès des clients déjà inscrits */
+.hero-login { margin-top: 16px; font-size: .94rem; color: var(--ink-soft); }
+.hero-login a { color: #fff; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(255,255,255,.45); text-underline-offset: 4px; }
+.hero-login a:hover { text-decoration-color: #fff; }
+.hero-points { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 28px 0 0; padding: 0; list-style: none; }
 .hero-points li { display: flex; align-items: center; gap: 9px; color: var(--ink-soft); font-size: .92rem; font-weight: 500; }
 .hero-points .tick { background: rgba(95,189,247,.16); color: var(--sky-on-ink); width: 22px; height: 22px; }
 
@@ -143,6 +150,9 @@ body.landing { background-image: none; }
 .fc-scan { top: 168px; left: -112px; }
 .fc-pay { top: 50%; right: -104px; animation-delay: -2.4s; }
 .fc-time { bottom: 120px; left: -96px; animation-delay: -4.6s; }
+/* Cartes flottantes (décor) : affichées seulement là où elles tiennent entières, sans toucher le titre ni le bord de l'écran */
+@media (max-width: 1420px) { .fc-pay { display: none; } }
+@media (max-width: 1120px) { .fc-scan, .fc-time { display: none; } }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 
 /* Bandeau des véhicules assurés -------------------------------------------- */
@@ -362,6 +372,16 @@ body.landing { background-image: none; }
   .t-mini { grid-column: span 6; }
   .verify-grid { gap: 40px; }
 }
+/* Barre du haut : sous 1100 px les liens se resserrent ; sous 1000 px ils passent dans le menu (rien ne dépasse, aucun lien sur deux lignes) */
+@media (max-width: 1100px) {
+  .nav-inner { gap: 12px; }
+  .nav-links a { padding: 9px; }
+  .nav-actions { gap: 6px; }
+}
+@media (max-width: 1000px) {
+  .nav-links { display: none; }
+  .nav-toggle { display: inline-flex; }
+}
 @media (max-width: 900px) {
   .nav-links { display: none; }
   .nav-toggle { display: inline-flex; }
@@ -381,14 +401,35 @@ body.landing { background-image: none; }
   .verify-grid { grid-template-columns: minmax(0, 1fr); }
   .footer-grid { grid-template-columns: 1fr 1fr; }
 }
+/* Menu mobile : l'espace client mis en avant, puis la langue et l'accès de l'équipe */
+.menu-space { margin-top: 8px; padding: 14px; border-radius: var(--r-lg); background: var(--brand-50); border: 1px solid var(--brand-100); }
+.menu-space-t { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-weight: 700; font-size: .95rem; color: var(--text); }
+.menu-space-t svg { color: var(--brand); flex: none; }
+.menu-space-d { margin: 0 0 12px; font-size: .84rem; line-height: 1.45; color: var(--text-soft); }
+.menu-space-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.menu-space-row .btn { padding: 0 8px; }
+.menu-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.menu-foot-l { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 4px; font-size: .88rem; font-weight: 600; color: var(--text-soft); background: none; border: 0; cursor: pointer; }
+.menu-foot-l:hover { color: var(--brand); }
+.menu-foot-l svg { flex: none; }
+@media (max-width: 359px) { .menu-space-row { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 680px) {
   .nav-inner { padding: 0 8px 0 14px; gap: 8px; }
   .nav-actions { gap: 6px; }
-  .nav-actions .hide-sm { display: none; }
+}
+@media (max-width: 600px) {
+  /* « Demander un devis » reste dans le héros ; la barre garde « Espace client » */
+  .nav-actions .btn-primary { display: none; }
 }
 @media (max-width: 460px) {
-  /* Le bouton « Demander un devis » reste dans le héros et dans le menu */
-  .nav-actions .btn-primary { display: none; }
+  /* Téléphone : la langue passe dans le menu, pour laisser sa place au libellé « Espace client » */
+  #langBtn { display: none; }
+  .nav-space { padding: 0 13px; font-size: .84rem; }
+}
+@media (max-width: 339px) {
+  .nav-space { width: 40px; padding: 0; }
+  .nav-space-ic { display: inline-flex; }
+  .nav-space-l { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 640px) {
   .hero { margin: -66px 6px 0; border-radius: 24px; padding-bottom: 56px; }

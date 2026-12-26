@@ -24,25 +24,33 @@
     document.getElementById("langBtn").innerHTML = '<span style="font-size:.78rem;font-weight:700">' + (I18N.lang === "fr" ? "EN" : "FR") + "</span>";
   }
   document.getElementById("themeBtn").addEventListener("click", function () { UI.Theme.toggle(); refreshToggleIcons(); });
-  document.getElementById("langBtn").addEventListener("click", function () {
+  function switchLang() {
     I18N.toggle();
     renderDynamic();
     refreshToggleIcons();
     UI.toast(I18N.lang === "en" ? "English version" : "Version française", "info");
-  });
+  }
+  document.getElementById("langBtn").addEventListener("click", switchLang);
 
-  // Menu mobile
+  // Menu mobile : les sections de la page, puis l'espace client mis en avant, la langue et l'accès de l'équipe
   var menuBtn = document.getElementById("menuBtn");
   if (menuBtn) {
     menuBtn.innerHTML = UI.icon("menu", 20);
     menuBtn.addEventListener("click", function () {
+      var h = UI.escapeHtml;
       UI.modal({
         title: t("ui.menu"),
         body: '<div class="stack" style="--gap:6px">' +
-          [["#features", "nav.features"], ["#how", "nav.how"], ["#pricing", "nav.pricing"], ["#faq", "nav.faq"], ["verify.html", "footer.verify"], ["app.html#login", "nav.login"]]
-            .map(function (x) { return '<a class="btn btn-ghost btn-block" href="' + x[0] + '" data-close>' + UI.escapeHtml(t(x[1])) + '</a>'; }).join("") +
-          '<a class="btn btn-primary btn-block" href="app.html#signup" data-close>' + UI.escapeHtml(t("nav.cta")) + '</a>' +
-          '</div>'
+          [["#features", "nav.features"], ["#how", "nav.how"], ["#pricing", "nav.pricing"], ["#faq", "nav.faq"], ["verify.html", "footer.verify"]]
+            .map(function (x) { return '<a class="btn btn-ghost btn-block" href="' + x[0] + '" data-close>' + h(t(x[1])) + '</a>'; }).join("") +
+          '<div class="menu-space"><div class="menu-space-t">' + UI.icon("user", 17) + h(t("nav.space")) + '</div>' +
+            '<p class="menu-space-d">' + h(t("menu.spaceHint")) + '</p>' +
+            '<div class="menu-space-row"><a class="btn btn-ghost" href="app.html#login" data-close>' + h(t("nav.login")) + '</a>' +
+            '<a class="btn btn-primary" href="app.html#signup" data-close>' + h(t("footer.signup")) + '</a></div></div>' +
+          '<div class="menu-foot"><button type="button" class="menu-foot-l" data-lang data-close>' + UI.icon("globe", 17) + h(t("ui.lang")) + '</button>' +
+            '<a class="menu-foot-l" href="gestion.html" data-close>' + UI.icon("briefcase", 17) + h(t("footer.team")) + '</a></div>' +
+          '</div>',
+        onMount: function (bd) { bd.querySelector("[data-lang]").addEventListener("click", switchLang); }
       });
     });
   }

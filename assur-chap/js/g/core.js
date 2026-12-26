@@ -281,6 +281,10 @@
       '<aside class="g-side" id="g-side" aria-label="Menu principal">' +
         '<a class="g-brand" href="#accueil" aria-label="Amas Assurances — tableau de bord"><img src="assets/logo-white.png" alt="Amas Assurances" width="1214" height="476" /><span>Espace de gestion</span></a>' +
         (can("sale") ? '<a class="g-cta" href="#vente">' + icon("plus", 19) + "Nouvelle vente</a>" : "") + nav +
+        // Ce que voient les clients : leur espace (en démonstration, le compte d'exemple s'ouvre directement) et le site
+        '<div class="g-nav-title">Côté client</div>' +
+        '<a class="g-link" href="' + (caps.demo ? "app.html#demo" : "app.html#login") + '">' + icon("user", 20) + "<span>Espace client</span></a>" +
+        '<a class="g-link" href="index.html">' + icon("globe", 20) + "<span>Site Amas Assurances</span></a>" +
         '<div class="g-side-foot"><a class="g-me" href="#compte" data-nav="compte">' + avatar(me.name, "round") + '<span><span class="n">' + esc(me.name) + '</span><br><span class="r">' + esc(GConf.ROLES[me.role] || "") + "</span></span></a>" +
           '<div class="g-side-actions"><button type="button" class="g-link" data-act="lock">' + icon("lock", 17) + 'Verrouiller</button><button type="button" class="g-link" data-act="logout">' + icon("logout", 17) + "Quitter</button></div></div>" +
       "</aside>" +
@@ -296,8 +300,9 @@
           '<button type="button" class="g-ibtn" data-act="theme" aria-label="Changer de thème">' + icon(UI.Theme.get() === "dark" ? "sun" : "moon", 20) + "</button>" +
           '<button type="button" class="g-ibtn g-only-desk" data-act="lock" aria-label="Verrouiller l\'application">' + icon("lock", 20) + "</button>" +
         "</header>" +
-        (caps.demo ? '<div class="g-banner" role="note">' + icon("info", 17) + "<span><b>Mode démonstration.</b> Données fictives, gardées dans ce navigateur uniquement.</span>" +
-          '<button type="button" class="g-link-btn" data-act="reset-demo">Réinitialiser</button></div>' : "") +
+        (caps.demo ? '<div class="g-banner" role="note">' + icon("info", 17) + '<span class="g-banner-t"><b>Mode démonstration.</b> Données fictives<span class="g-only-desk">, gardées dans ce navigateur uniquement</span>.</span>' +
+          '<span class="g-banner-acts"><a class="g-link-btn" href="app.html#demo">Voir l\'espace client</a>' +
+          '<button type="button" class="g-link-btn" data-act="reset-demo">Réinitialiser</button></span></div>' : "") +
         '<main class="g-page" id="g-view" tabindex="-1"></main>' +
       "</div>" +
       '<nav class="g-tabbar" aria-label="Navigation">' +
@@ -444,12 +449,12 @@
       '<div id="g-login-step"></div>' +
       (demo ? '<div class="g-demo"><div class="g-over">Mode démonstration</div><p class="g-small g-soft" style="margin-bottom:10px">Données fictives gardées dans ce navigateur. Entrez d\'un geste :</p>' +
         '<div class="row"><button type="button" class="btn btn-soft btn-sm" data-demo="admin">' + icon("briefcase", 17) + 'Entrer comme gérant</button><button type="button" class="btn btn-ghost btn-sm" data-demo="agent">' + icon("user", 17) + "Entrer comme agent</button></div></div>" : "") +
-      '<div class="g-login-links"><a href="app.html#login">' + icon("user", 17) + 'Vous êtes client ? Espace client</a><a href="verify.html">' + icon("qr", 17) + 'Vérifier une attestation</a><a href="index.html">' + icon("home", 17) + "Accueil Amas Assurances</a></div>" +
+      '<div class="g-login-links"><a href="app.html#login">' + icon("user", 17) + 'Espace client</a><a href="verify.html">' + icon("qr", 17) + 'Vérifier une attestation</a><a href="index.html">' + icon("home", 17) + "Accueil Amas Assurances</a></div>" +
       "</div></main></div>";
     var step = document.getElementById("g-login-step"), kind = GDB.noticeKind === "ok" ? "ok" : "warn";
     GDB.noticeKind = "";
     function formStep() {
-      step.innerHTML = "<h2>Espace de gestion</h2><p class=\"sub\">Réservé à l'équipe Amas Assurances.</p>" +
+      step.innerHTML = "<h2>Espace de gestion</h2><p class=\"sub\">Réservé à l'équipe Amas Assurances. Vous êtes client&nbsp;? <a href=\"app.html#login\">Ouvrir l'espace client</a></p>" +
         (message ? alertBox(kind, esc(message)) + '<div style="height:14px"></div>' : "") +
         '<form class="g-stack" novalidate>' + field({ name: "email", label: "Adresse e-mail", type: "email", auto: "username", ph: "prenom@amas-assurances.com", mode: "email" }) +
         passField("password", "Mot de passe") + '<div class="g-forgot"><button type="button" class="g-link-btn" data-forgot>Mot de passe oublié ?</button></div>' + formError() +

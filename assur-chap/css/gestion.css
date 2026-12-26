@@ -82,7 +82,10 @@ html.g-html, .g-body { background: var(--bg-alt); }
 .g-result .h { font-size: .8rem; color: var(--text-muted); }
 .g-banner { display: flex; align-items: center; gap: 10px; padding: 9px 22px; font-size: .84rem; background: var(--g-week-bg); color: var(--g-week); border-bottom: 1px solid color-mix(in srgb, var(--g-week) 22%, transparent); }
 .g-banner b { font-weight: 700; }
-.g-banner .g-link-btn { color: inherit; text-decoration: underline; text-underline-offset: 3px; margin-left: auto; white-space: nowrap; }
+.g-banner-t { min-width: 0; }
+.g-banner-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 4px 18px; flex: none; }
+.g-banner .g-link-btn { color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; padding: 3px 0; }
+.g-banner a.g-link-btn:hover { color: inherit; text-decoration: underline; }
 .g-page { padding: 24px 22px 60px; width: 100%; max-width: 1360px; margin: 0 auto; flex: 1; }
 .g-tabbar { display: none; }
 .g-scrim { display: none; }
@@ -305,6 +308,7 @@ button.g-row { cursor: pointer; }
 .g-login-card .g-mlogo img { height: 44px; width: auto; }
 .g-login-card h2 { font-family: var(--font-display); font-size: 1.7rem; letter-spacing: -.03em; }
 .g-login-card .sub { color: var(--text-muted); margin: 6px 0 22px; }
+.g-login-card .sub a { font-weight: 600; white-space: nowrap; }
 .g-pass { position: relative; }
 .g-pass .input { padding-right: 48px; }
 .g-pass button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--text-muted); cursor: pointer; }
@@ -507,6 +511,11 @@ button.g-row { cursor: pointer; }
     /* Échéance : la date au-dessus de son état */
     .g-table td.c-due .g-pill { display: flex; width: fit-content; margin-top: 4px; }
   }
+}
+@media (max-width: 600px) {
+  .g-banner { flex-wrap: wrap; row-gap: 0; }
+  .g-banner-t { flex: 1 1 0; }
+  .g-banner-acts { flex: 1 1 100%; margin-left: 27px; justify-content: space-between; }
 }
 @media (max-width: 420px) { .g-kpis { gap: 10px; } .g-kpi { padding: 13px 12px; } .g-kpi .v { font-size: 1.25rem; } .g-dl, .g-dl.c3 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1180px) { .g-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

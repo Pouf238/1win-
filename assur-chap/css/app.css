@@ -472,6 +472,15 @@ button.media-thumb { cursor: zoom-in; }
 .auth-head p { margin-top: 8px; font-size: .95rem; }
 .auth-note { display: flex; align-items: flex-start; justify-content: center; gap: 8px; font-size: .82rem; line-height: 1.45; color: var(--text-muted); }
 .auth-note .ic { flex-shrink: 0; margin-top: 2px; }
+/* Écrans de connexion : on sait où l'on est (espace client) et comment aller ailleurs (accueil, espace équipe) */
+.auth-space { margin-bottom: 14px; }
+.auth-space .badge { gap: 6px; }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 18px; margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border); font-size: .88rem; }
+.auth-links a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; font-weight: 600; color: var(--text-soft); }
+.auth-links a:hover { color: var(--brand); }
+.auth-links .ic { flex-shrink: 0; }
+/* Très petits écrans : les deux onglets « Se connecter / Créer un compte » restent chacun sur une ligne */
+@media (max-width: 359px) { .auth-card .segment button { padding: 9px 9px; font-size: .82rem; } }
 
 /* Tableau de bord : bandeau d'accueil bleu nuit + carte du contrat principal */
 .dash-hero {
