@@ -118,7 +118,7 @@
     var html = G.head({ title: "Déclarer un sinistre", back: ["#sinistres", "Sinistres"], sub: "Enregistrez la déclaration du client : il pourra suivre son dossier depuis son espace." });
     if (!cl) {
       var res = GSel.search(me, nv.q, 8);
-      html += '<div class="g-card"><div class="g-card-h"><h3>1. Quel client ?</h3></div><div class="g-card-b"><div class="g-toolbar" style="margin-bottom:8px"><div class="g-filter" style="max-width:none">' + icon("search", 18) + '<input type="search" id="sn-find" placeholder="Nom, téléphone, immatriculation ou n° de contrat" value="' + esc(nv.q) + '" autocomplete="off" aria-label="Chercher le client" /></div></div>' +
+      html += '<div class="g-card"><div class="g-card-h"><h3>1. Quel client&nbsp;?</h3></div><div class="g-card-b"><div class="g-toolbar" style="margin-bottom:8px"><div class="g-filter" style="max-width:none">' + icon("search", 18) + '<input type="search" id="sn-find" placeholder="Nom, téléphone, immatriculation ou n° de contrat" value="' + esc(nv.q) + '" autocomplete="off" aria-label="Chercher le client" /></div></div>' +
         (res.length ? '<div class="g-list">' + res.map(function (r) { return '<button type="button" class="g-row is-btn" data-act="pick" data-id="' + esc(r.client.id) + '">' + G.avatar(r.client.name) + '<span class="t"><span class="n">' + esc(r.client.name) + '</span><span class="d">' + esc(r.hint || "") + "</span></span>" + icon("chevron", 16) + "</button>"; }).join("") + "</div>"
           : '<p class="g-small g-soft" style="padding:6px 2px">' + (CI.fold(nv.q).trim().length >= 2 ? "Aucun client trouvé." : "Saisissez au moins deux caractères.") + "</p>") + "</div></div>";
       host.innerHTML = html;

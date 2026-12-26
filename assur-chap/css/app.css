@@ -33,6 +33,8 @@
 .topbar { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 22px; }
 .topbar h1 { font-size: 1.15rem; }
 .topbar .spacer { flex: 1; }
+.topbar h1 { min-width: 0; }
+.topbar .icon-btn { flex-shrink: 0; }
 .icon-btn { width: 42px; height: 42px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--text-soft); position: relative; border: 1px solid transparent; }
 .icon-btn:hover { background: var(--bg-alt); color: var(--text); }
 .icon-btn .ndot { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); border: 2px solid var(--surface); }
@@ -52,6 +54,24 @@
   .fab { display: grid; }
   .page { padding: 18px 16px 96px; }
   .topbar { padding: 0 16px; }
+}
+/* Téléphone : en-tête de l'assistant compact (le bouton « Effacer » se réduit à son icône) */
+@media (max-width: 480px) {
+  .chat-head h3 { font-size: 1.04rem; line-height: 1.2; }
+  .chat-head .icon-tile.lg { width: 44px; height: 44px; }
+  .chat-head .chat-reset-l { display: none; }
+  .chat-head #chatReset { width: 40px; padding: 0; flex-shrink: 0; }
+}
+/* Très petit écran : les entrées de la barre du bas se partagent la largeur */
+@media (max-width: 380px) {
+  .bottomnav { padding-left: 2px; padding-right: 2px; }
+  .bottomnav a { flex: 1 1 0; min-width: 0; padding: 6px 2px; }
+  .bottomnav .bn-gap { flex: 0 0 56px; }
+}
+/* Téléphone : barre du haut plus serrée ; un titre long tient sur deux lignes au plus */
+@media (max-width: 560px) {
+  .topbar { gap: 4px; padding: 0 10px; }
+  .topbar h1 { font-size: 1.05rem; line-height: 1.18; margin-left: 4px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
 
 /* Dashboard -------------------------------------------------------------- */
@@ -81,6 +101,7 @@
 
 .list-row { display: flex; align-items: center; gap: 13px; padding: 13px 0; border-bottom: 1px solid var(--border); }
 .list-row:last-child { border-bottom: none; }
+.sec-title { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 2px; }
 
 /* Wizard / quote --------------------------------------------------------- */
 .wizard-head { margin-bottom: 22px; }
@@ -155,6 +176,9 @@
 .notif-item { display: flex; gap: 12px; padding: 13px; border-radius: var(--r-sm); }
 .notif-item.unread { background: var(--brand-50); }
 .notif-item .icon-tile { width: 38px; height: 38px; }
+.notif-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.notif-title { font-weight: 600; min-width: 0; }
+.notif-date { flex-shrink: 0; font-size: .76rem; color: var(--text-muted); white-space: nowrap; }
 
 /* Timeline */
 .timeline { position: relative; padding-left: 26px; }
@@ -224,6 +248,8 @@
 .doc-head { background: var(--grad-brand); border-bottom: 3px solid var(--logo-sky); }
 .doc-logo { height: 40px; width: auto; max-width: none; padding-right: 14px; border-right: 1px solid rgba(255, 255, 255, .28); }
 @media (max-width: 480px) { .doc-logo { height: 30px; padding-right: 10px; } }
+/* Petit écran : l'état du contrat passe sous le titre au lieu de le chevaucher */
+@media (max-width: 480px) { .doc-head { flex-wrap: wrap; row-gap: 10px; padding: 18px; } }
 .ref-code { background: linear-gradient(135deg, var(--accent-50), var(--brand-50)); border-color: var(--accent); }
 .ref-code .code { color: var(--brand); font-family: var(--font-display); }
 .cover-opt.is-active, .pay-opt.is-active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
@@ -400,6 +426,7 @@ button.media-thumb { cursor: zoom-in; }
 
 /* Assistant */
 .chat-card { max-width: 860px; }
+#aiStatus svg { display: inline-block; vertical-align: -2px; margin-right: 3px; }
 .msg { white-space: pre-wrap; word-wrap: break-word; }
 .msg-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; white-space: normal; }
 .msg-actions .chip { padding: 6px 12px; font-size: .82rem; }

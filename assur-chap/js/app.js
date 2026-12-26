@@ -1614,9 +1614,9 @@
   /* ------------------------------------------------------------ Assistant */
   function viewAssistant(user) {
     var content =
-      '<div class="card chat-card"><div class="row" style="gap:12px;margin-bottom:8px"><span class="icon-tile accent lg">' + I("robot", 26) + '</span>' +
+      '<div class="card chat-card"><div class="row chat-head" style="gap:12px;margin-bottom:8px"><span class="icon-tile accent lg">' + I("robot", 26) + '</span>' +
       '<div style="flex:1;min-width:0"><h3>Assistant Amas Assurances</h3><div class="muted" style="font-size:.86rem" id="aiStatus">' + spin("Connexion…") + '</div></div>' +
-      '<button type="button" class="btn btn-ghost btn-sm" id="chatReset" title="Nouvelle conversation">' + I("refresh", 15) + ' Effacer</button></div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="chatReset" title="Nouvelle conversation" aria-label="Effacer la conversation">' + I("refresh", 15) + '<span class="chat-reset-l">Effacer</span></button></div>' +
       '<div class="chat"><div class="chat-log" id="chatLog" aria-live="polite"></div>' +
       '<div class="chat-suggest" id="chatSuggest"></div>' +
       '<form class="chat-input" id="chatForm"><input class="input" id="chatInput" placeholder="Posez votre question…" autocomplete="off" maxlength="600" /><button type="submit" class="btn btn-primary btn-icon" aria-label="Envoyer">' + I("arrowRight", 20) + '</button></form></div></div>';
@@ -1791,8 +1791,9 @@
       '<div class="hello"><div><h2>Notifications</h2><p class="muted">Paiements, contrats, sinistres, rappels d\'échéance.</p></div></div>' +
       (notifs.length ? '<div class="card">' + notifs.map(function (n) {
         var inner = '<span class="icon-tile" style="width:38px;height:38px">' + I(n.icon || "bell", 18) + '</span>' +
-          '<div style="flex:1;min-width:0"><div style="font-weight:600">' + esc(n.title) + '</div><div class="muted" style="font-size:.86rem">' + esc(n.body) + '</div></div>' +
-          '<span class="muted" style="font-size:.76rem;white-space:nowrap">' + fdate(n.createdAt, { day: "2-digit", month: "short" }) + '</span>';
+          '<div style="flex:1;min-width:0"><div class="notif-top"><span class="notif-title">' + esc(n.title) + '</span>' +
+          '<span class="notif-date">' + fdate(n.createdAt, { day: "2-digit", month: "short" }) + '</span></div>' +
+          '<div class="muted" style="font-size:.86rem">' + esc(n.body) + '</div></div>';
         return n.link ? '<a class="notif-item link-row ' + (n.read ? "" : "unread") + '" href="' + esc(n.link) + '">' + inner + I("chevron", 16, "muted") + '</a>'
           : '<div class="notif-item ' + (n.read ? "" : "unread") + '">' + inner + '</div>';
       }).join("") + '</div>' : emptyState("bell", "Aucune notification", "Vos alertes apparaîtront ici.", "#dashboard", "Retour à l'accueil"));
@@ -1822,9 +1823,9 @@
           prefRow("Rappels de renouvellement", "30, 15, 7 et 1 jour avant l'échéance", sw("prefAutoRenew", prefs.autoRenew !== false)) +
         '</div>' +
         '<div class="card"><h3 style="margin-bottom:12px;font-size:1.05rem">Sécurité</h3>' +
-          '<div class="list-row"><span class="icon-tile" style="width:40px;height:40px">' + I("lock", 20) + '</span><div style="flex:1;min-width:0"><div style="font-weight:600">Double authentification</div>' +
-          '<div class="muted" style="font-size:.84rem">' + (tfa ? "Activée : un code est demandé à chaque connexion." : "Un code de votre téléphone en plus du mot de passe.") + '</div></div>' +
+          '<div class="list-row"><span class="icon-tile" style="width:40px;height:40px">' + I("lock", 20) + '</span><div style="flex:1;min-width:0"><div class="sec-title"><span style="font-weight:600">Double authentification</span>' +
           (tfa ? '<span class="badge badge-success"><span class="dot"></span>Activée</span>' : '<span class="badge">Désactivée</span>') + '</div>' +
+          '<div class="muted" style="font-size:.84rem">' + (tfa ? "Activée : un code est demandé à chaque connexion." : "Un code de votre téléphone en plus du mot de passe.") + '</div></div></div>' +
           '<button type="button" class="btn ' + (tfa ? "btn-ghost" : "btn-primary") + ' btn-block" id="tfaBtn" style="margin-top:10px">' + I("lock", 17) + (tfa ? " Désactiver la double authentification" : " Activer la double authentification") + '</button>' +
           (DB.passwordManaged()
             ? '<button type="button" class="btn btn-ghost btn-block" id="pwBtn" style="margin-top:8px">' + I("shield", 17) + ' Changer mon mot de passe</button>'

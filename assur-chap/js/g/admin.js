@@ -47,7 +47,7 @@
         (prod.length ? '<div class="g-stack" style="gap:14px">' + prod.map(function (p) {
           return '<div><div class="row-between g-small"><span class="g-strong">' + esc(p.name) + '</span><span><b class="g-num">' + esc(CI.num(p.ttc)) + "</b> FCFA · " + G.plural(p.count, "contrat") + '</span></div><div class="g-meter" style="margin-top:6px"><i style="width:' + Math.max(3, Math.round(p.ttc / max * 100)) + '%"></i></div></div>';
         }).join("") + "</div>" : G.empty("chart", "Aucune vente ce mois", "")) + "</div></div>" +
-      '<div class="g-card"><div class="g-card-h"><h3>Qui peut faire quoi ?</h3></div><div class="g-card-b"><p class="g-small"><b>Agent</b> : clients, ventes, renouvellements, relances, e-mails à un client, demandes, sinistres, sa propre caisse, tarifs.</p>' +
+      '<div class="g-card"><div class="g-card-h"><h3>Qui peut faire quoi&nbsp;?</h3></div><div class="g-card-b"><p class="g-small"><b>Agent</b> : clients, ventes, renouvellements, relances, e-mails à un client, demandes, sinistres, sa propre caisse, tarifs.</p>' +
         '<p class="g-small" style="margin-top:10px"><b>Gérant</b> : tout ce que fait un agent, et en plus :</p><ul class="g-ul">' + Object.keys(GConf.ADMIN_ONLY).map(function (k) { return "<li>" + esc(GConf.ADMIN_ONLY[k]) + "</li>"; }).join("") + "</ul>" +
         '<p class="g-tiny muted" style="margin-top:10px">Chaque action sensible est inscrite au journal d\'activité avec le nom de son auteur.</p></div></div></div>';
   }
@@ -103,7 +103,7 @@
     return '<div class="g-card"><div class="g-table-wrap"><table class="g-table is-cards"><thead><tr><th>Date</th><th>Qui</th><th>Action</th><th>Détail</th></tr></thead><tbody>' +
       (list.slice(0, jv.limit).map(function (a) {
         return '<tr><td data-l="Date" class="g-small g-nowrap"><span class="g-num">' + esc(CI.fstamp(a.at)) + '</span></td><td data-l="Qui" class="g-small">' + esc(a.actorName || (a.actor ? GSel.staffName(a.actor) : "Automatique")) + "</td>" +
-          '<td class="c-main"><span class="g-strong" style="font-weight:600">' + esc(GConf.AUDIT[a.action] || a.action) + '</span></td><td data-l="Détail" class="g-small g-soft" style="overflow-wrap:anywhere">' + esc(GConf.auditText(a)) + "</td></tr>";
+          '<td class="c-main"><span class="g-strong" style="font-weight:600">' + esc(GConf.AUDIT[a.action] || a.action) + '</span></td><td data-l="Détail" class="c-wide g-small g-soft" style="overflow-wrap:anywhere">' + esc(GConf.auditText(a)) + "</td></tr>";
       }).join("") || '<tr><td colspan="4">' + G.empty("history", "Aucune action sur cette période", "Modifiez les filtres pour élargir la recherche.") + "</td></tr>") + "</tbody></table></div>" +
       (list.length > jv.limit ? '<div class="g-more"><button type="button" class="btn btn-ghost btn-sm" data-act="more">Afficher plus (' + (list.length - jv.limit) + " restantes)</button></div>" : "") + "</div>" +
       '<p class="g-tiny muted" style="margin-top:10px">' + G.plural(list.length, "action") + ". Le journal ne peut être ni modifié ni effacé depuis l'application.</p>";

@@ -378,7 +378,7 @@ body.landing { background-image: none; }
   .lp-steps { grid-template-columns: repeat(2, 1fr); row-gap: 36px; }
   .lp-steps::before { display: none; }
   .price-grid { grid-template-columns: repeat(2, 1fr); }
-  .verify-grid { grid-template-columns: 1fr; }
+  .verify-grid { grid-template-columns: minmax(0, 1fr); }
   .footer-grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 680px) {
@@ -398,6 +398,12 @@ body.landing { background-image: none; }
   .mockup { padding: 8px 10px; }
   .phone { width: 272px; }
   .phone-screen { min-height: 520px; }
+  /* Maquette : le cadre est plus étroit sur téléphone, la mention « Conseillé » passe sous la durée */
+  .ps-offer.best { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 9px; row-gap: 2px; align-items: center; }
+  .ps-offer.best .po-logo { grid-column: 1; grid-row: 1 / span 2; }
+  .ps-offer.best .po-name { grid-column: 2; grid-row: 1; }
+  .ps-offer.best .po-tag { grid-column: 2; grid-row: 2; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .ps-offer.best .po-price { grid-column: 3; grid-row: 1 / span 2; }
   .float-card { display: none; }
   .partners-list { gap: 8px 26px; }
   .partners-list li { font-size: 1.15rem; }
@@ -414,6 +420,7 @@ body.landing { background-image: none; }
   .lp-step p { grid-column: 2; grid-row: 3; margin-top: 4px; }
   .cta-actions { flex-direction: column; align-items: stretch; max-width: 340px; margin-left: auto; margin-right: auto; }
   .verify-visual { padding: 26px 6px; }
+  .cert-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cert-grid dd { overflow-wrap: anywhere; }
   .faq details { padding: 0 18px; }
   .faq summary { font-size: .98rem; }
   .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
@@ -443,3 +450,22 @@ body.landing { background-image: none; }
 .tariff-viz .cmp-p { grid-area: p; }
 .tariff-viz .cmp-bar { grid-area: b; }
 .tariff-viz .cmp-bar i { transition: width .4s ease; }
+
+/* Très petit écran : carte d'attestation plus compacte */
+@media (max-width: 380px) {
+  .cert { padding: 18px; }
+  .cert-grid { gap: 10px 12px; } .cert-grid dd { font-size: .86rem; }
+  .cert-foot { gap: 12px; } .cert-qr { width: 72px; height: 72px; }
+}
+
+/* Très petit écran : le contenu de la maquette de téléphone tient dans son cadre */
+@media (max-width: 359px) {
+  .phone-screen { padding: 46px 12px 16px; }
+  .ps-hello { font-size: 1.1rem; }
+  .policy-card { padding: 13px 12px; }
+  .policy-card::after { left: 12px; right: 12px; }
+  .pc-pill { padding: 4px 8px; font-size: .6rem; white-space: nowrap; }
+  .pc-status { font-size: .62rem; gap: 5px; white-space: nowrap; }
+  .pc-plate { font-size: 1.6rem; }
+  .ps-section { font-size: .7rem; letter-spacing: .08em; }
+}

@@ -43,7 +43,7 @@
 .btn-block { display: flex; width: 100%; }
 .btn-lg { --h: 56px; padding: 0 30px; font-size: 1.04rem; }
 .btn-sm { --h: 40px; padding: 0 16px; font-size: .87rem; }
-.btn-icon { padding: 0; width: var(--h); }
+.btn-icon { padding: 0; width: var(--h); flex-shrink: 0; }
 
 /* Cards ------------------------------------------------------------------ */
 .card {
@@ -220,3 +220,15 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .ext-qr { display: flex; flex-direction: column; align-items: center; margin: 14px 0; }
 .ext-qr > svg { background: #fff; border-radius: 12px; padding: 4px; border: 1px solid var(--border); }
 .ext-target { font-size: .8rem; color: var(--text-soft); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 9px 11px; word-break: break-all; margin-top: 6px; }
+
+/* Très petit écran : un bouton dont le libellé ne tient pas dans la largeur passe sur deux lignes au lieu de
+   dépasser de la page. « min-width: fit-content » garde les autres boutons sur une seule ligne, comme avant. */
+@media (max-width: 380px) {
+  .btn { white-space: normal; min-width: -webkit-fit-content; min-width: fit-content; text-align: center; line-height: 1.2; padding: 6px 16px; }
+  .btn-lg { padding: 6px 20px; } .btn-sm { padding: 5px 13px; } .btn-icon { padding: 0; min-width: 0; }
+}
+
+/* Téléphone : champs de saisie à 16 px au moins. Plus lisibles, et l'iPhone ne zoome plus tout seul quand on touche un champ. */
+@media (max-width: 760px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.otp-input):not(.g-code), select, textarea { font-size: 16px !important; }
+}

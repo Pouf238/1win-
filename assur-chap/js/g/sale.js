@@ -68,7 +68,7 @@
   /* ---- 1. Client ---- */
   function stepClient() {
     var recent = GSel.clients(GDB.me).slice().sort(function (a, b) { return new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt); }).slice(0, 6);
-    return '<div class="g-card"><div class="g-card-h"><h3>Pour quel client ?</h3><a class="btn btn-soft btn-sm" href="' + G.href("clients", ["nouveau"], { suite: "vente" }) + '">' + icon("userPlus", 16) + "Nouveau client</a></div><div class=\"g-card-b g-stack\">" +
+    return '<div class="g-card"><div class="g-card-h"><h3>Pour quel client&nbsp;?</h3><a class="btn btn-soft btn-sm" href="' + G.href("clients", ["nouveau"], { suite: "vente" }) + '">' + icon("userPlus", 16) + "Nouveau client</a></div><div class=\"g-card-b g-stack\">" +
       '<div class="g-filter" style="max-width:none">' + icon("search", 18) + '<input type="search" id="sv-q" placeholder="Nom, téléphone ou immatriculation" value="' + esc(S.q) + '" aria-label="Rechercher un client" autocomplete="off" /></div>' +
       '<div id="sv-res"></div>' +
       (recent.length ? '<div><div class="g-over" style="margin-bottom:8px">Clients récents</div><div class="g-list" style="border:1px solid var(--border);border-radius:14px;overflow:hidden">' + recent.map(clientRow).join("") + "</div></div>" : "") +
@@ -76,7 +76,7 @@
   }
   function clientRow(c, hint) {
     var st = GSel.clientState(c.id);
-    return '<button type="button" class="g-row" data-act="pick-client" data-id="' + esc(c.id) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit;color:inherit">' + G.avatar(c.name) +
+    return '<button type="button" class="g-row g-row-pick" data-act="pick-client" data-id="' + esc(c.id) + '" style="width:100%;text-align:left;background:none;border:0;cursor:pointer;font:inherit;color:inherit">' + G.avatar(c.name) +
       '<span class="t"><span class="n">' + esc(c.name) + '</span><span class="d">' + esc(typeof hint === "string" ? hint : CI.phone.format(c.phone)) + "</span></span>" + G.statePill(st) + icon("chevron", 17) + "</button>";
   }
   function bindClientSearch(host) {
@@ -109,7 +109,7 @@
   }
   function stepVehicle() {
     var c = client(), vs = GSel.vehiclesOf(c.id);
-    return '<div class="g-card"><div class="g-card-h"><h3>Quel véhicule ?</h3><button type="button" class="btn btn-soft btn-sm" data-act="veh-add">' + icon("plus", 16) + "Ajouter un véhicule</button></div>" +
+    return '<div class="g-card"><div class="g-card-h"><h3>Quel véhicule&nbsp;?</h3><button type="button" class="btn btn-soft btn-sm" data-act="veh-add">' + icon("plus", 16) + "Ajouter un véhicule</button></div>" +
       '<div class="g-card-b flush">' + (vs.length ? '<div class="g-list">' + vs.map(vehicleChoice).join("") + '</div><p class="g-ph-note" style="padding:10px 18px 14px">Photos d\'illustration.</p>'
         : G.empty("car", "Aucun véhicule enregistré", "Ajoutez le véhicule à partir de sa carte grise : la prime se calcule toute seule.", '<button type="button" class="btn btn-primary" data-act="veh-add">' + icon("camera", 18) + "Ajouter un véhicule</button>")) + "</div></div>";
   }

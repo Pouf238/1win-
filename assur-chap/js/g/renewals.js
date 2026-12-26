@@ -39,7 +39,7 @@
       '<td class="c-main"><div class="g-who">' + G.vehThumb(v, "s") + '<div class="t"><span class="n" style="font-weight:600">' + esc(GSel.vehicleLabel(v)) + '</span><span class="d">' + esc(v.plate || "Sans immatriculation") + "</span></div></div></td>" +
       '<td data-l="Échéance" class="g-nowrap"><span class="g-num g-small">' + esc(CI.fdate(r.contract.endDate)) + "</span> " + G.duePill(r.days, lost) + "</td>" +
       '<td data-l="Renouvellement" class="g-right">' + G.money(r.price) + '<div class="g-tiny muted">' + r.months + " mois</div></td>" +
-      '<td data-l="' + (lost ? "Motif" : "Suivi") + '">' + (lost ? '<span class="g-small">' + esc((r.contract.lost && r.contract.lost.reason) || "") + "</span>" : lastText(r)) + "</td>" +
+      '<td class="c-wide" data-l="' + (lost ? "Motif" : "Suivi") + '">' + (lost ? '<span class="g-small">' + esc((r.contract.lost && r.contract.lost.reason) || "") + "</span>" : lastText(r)) + "</td>" +
       '<td class="c-end"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap">' + act + "</div></td></tr>";
   }
   function emptyFor(tab) {
@@ -122,7 +122,7 @@
     var body = '<div class="g-sheet-h" style="flex-wrap:wrap">' + G.vehThumb(v, "t") + '<div style="flex:1;min-width:200px"><div class="g-strong">' + esc(cl.name) + '</div><div class="g-small g-soft">' + esc(GSel.vehicleLabel(v)) + (v.plate ? " · " + esc(v.plate) : "") + " · échéance le " + esc(CI.fdate(r.contract.endDate)) + "</div>" +
         '<div class="g-tiny muted" style="margin-top:3px">' + esc(last) + (r.count > 1 ? " · " + r.count + " relances" : "") + '</div></div><div style="text-align:right">' + G.duePill(r.days) + '<div class="g-strong g-num" style="margin-top:5px">' + esc(CI.num(r.price)) + ' FCFA</div><div class="g-tiny muted">' + r.months + " mois</div></div></div>" +
       (cl.noReminder ? G.alert("warn", "<b>Ce client a demandé à ne plus être relancé.</b> Vous pouvez seulement noter un contact qu'il a lui-même engagé.", "ban") : "") +
-      '<div><div class="g-label" style="margin-bottom:8px">Moyen de contact</div><div class="g-chan" role="radiogroup" aria-label="Moyen de contact" style="grid-template-columns:repeat(' + chans.length + ',minmax(0,1fr))">' + chans.map(function (c) {
+      '<div><div class="g-label" style="margin-bottom:8px">Moyen de contact</div><div class="g-chan g-chan-' + chans.length + '" role="radiogroup" aria-label="Moyen de contact" style="grid-template-columns:repeat(' + chans.length + ',minmax(0,1fr))">' + chans.map(function (c) {
         return '<button type="button" class="g-opt" role="radio" data-ch="' + c[0] + '"' + (c[2] ? "" : " disabled") + ' style="align-items:center;text-align:center;min-height:58px;justify-content:center">' + icon(CH_ICON[c[0]], 20) + '<span class="a">' + c[1] + "</span></button>";
       }).join("") + '</div><div class="g-field" data-f="channel"><span class="err" role="alert"></span></div></div>' +
       '<div data-zone="msg">' + G.field({ name: "msg", label: "Message", type: "textarea", rows: 6, max: 1200 }) + '<p class="g-tiny muted" style="margin-top:6px" data-len></p></div>' +
