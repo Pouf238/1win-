@@ -28,19 +28,19 @@
     }
     if (!r.last) return '<span class="g-small muted">Jamais relancé</span>';
     var out = r.last.outcome && GConf.OUTCOMES[r.last.outcome];
-    return '<span class="g-small">' + icon(CH_ICON[r.last.channel] || "send", 14) + " " + esc(CI.fdateShort(r.last.createdAt)) + (out ? " · " + esc(out.label) : "") + (r.count > 1 ? ' <span class="muted">(' + r.count + ")</span>" : "") + "</span>";
+    return '<span class="g-small g-last">' + icon(CH_ICON[r.last.channel] || "send", 14) + "<span>" + esc(CI.fdateShort(r.last.createdAt)) + (out ? " · " + esc(out.label) : "") + (r.count > 1 ? ' <span class="muted">(' + r.count + ")</span>" : "") + "</span></span>";
   }
   function rowHtml(r, tab) {
     var c = r.client, v = r.vehicle, lost = tab === "perdus";
     var act = lost ? '<button type="button" class="btn btn-ghost btn-sm" data-act="unlost" data-id="' + esc(r.contract.id) + '">Remettre en suivi</button>'
       : (c.noReminder ? '<span class="g-pill plain">' + icon("ban", 13) + "Ne pas relancer</span>" : '<button type="button" class="btn ' + (GSel.relanceDue(r) ? "btn-primary" : "btn-soft") + ' btn-sm" data-act="relance" data-id="' + esc(r.contract.id) + '">' + icon("send", 15) + "Relancer</button>") +
-        (G.can("sale") ? '<a class="btn btn-ghost btn-sm" href="' + G.href("vente", [], { c: c.id, v: v.id }) + '" title="Renouveler le contrat">' + icon("refresh", 15) + '<span class="hide-xs">Renouveler</span></a>' : "");
+        (G.can("sale") ? '<a class="btn btn-ghost btn-sm" href="' + G.href("vente", [], { c: c.id, v: v.id }) + '" title="Renouveler le contrat" aria-label="Renouveler le contrat">' + icon("refresh", 15) + '<span class="g-acts-l">Renouveler</span></a>' : "");
     return '<tr><td class="c-main"><a class="g-who" href="' + G.href("clients", [c.id]) + '">' + G.avatar(c.name) + '<div class="t"><span class="n">' + esc(c.name) + '</span><span class="d">' + esc(CI.phone.format(c.phone)) + (c.commune ? " · " + esc(c.commune) : "") + "</span></div></a></td>" +
       '<td class="c-main"><div class="g-who">' + G.vehThumb(v, "s") + '<div class="t"><span class="n" style="font-weight:600">' + esc(GSel.vehicleLabel(v)) + '</span><span class="d">' + esc(v.plate || "Sans immatriculation") + "</span></div></div></td>" +
-      '<td data-l="Échéance" class="g-nowrap"><span class="g-num g-small">' + esc(CI.fdate(r.contract.endDate)) + "</span> " + G.duePill(r.days, lost) + "</td>" +
+      '<td data-l="Échéance" class="c-due"><span class="g-num g-small g-nowrap">' + esc(CI.fdate(r.contract.endDate)) + "</span> " + G.duePill(r.days, lost) + "</td>" +
       '<td data-l="Renouvellement" class="g-right">' + G.money(r.price) + '<div class="g-tiny muted">' + r.months + " mois</div></td>" +
       '<td class="c-wide" data-l="' + (lost ? "Motif" : "Suivi") + '">' + (lost ? '<span class="g-small">' + esc((r.contract.lost && r.contract.lost.reason) || "") + "</span>" : lastText(r)) + "</td>" +
-      '<td class="c-end"><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:wrap">' + act + "</div></td></tr>";
+      '<td class="c-end c-wide"><div class="g-acts">' + act + "</div></td></tr>";
   }
   function emptyFor(tab) {
     if (tab === "afaire") return G.empty("checkCircle", "Aucune relance à faire", "Tous les clients concernés ont été contactés. Les prochains apparaîtront ici au fil des échéances.");

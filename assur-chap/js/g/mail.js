@@ -88,7 +88,7 @@
     var rows = list.slice(0, view.limit).map(function (e) {
       var c = GSel.client(e.clientId);
       return '<tr class="is-link" data-act="open" data-id="' + esc(e.id) + '" tabindex="0"><td class="c-main"><div class="g-who">' + G.avatar(c ? c.name : e.to) + '<div class="t"><span class="n">' + esc(c ? c.name : e.to) + '</span><span class="d">' + esc(e.to) + "</span></div></div></td>" +
-        '<td class="c-main"><span class="g-strong" style="font-weight:600">' + esc(e.subject) + "</span></td>" +
+        '<td class="c-main c-text"><span class="g-strong" style="font-weight:600">' + esc(e.subject) + "</span></td>" +
         '<td data-l="Type">' + kindPill(e) + "</td>" +
         '<td data-l="Envoyé le" class="g-nowrap g-small"><span class="g-num">' + esc(CI.fdateShort(e.createdAt)) + " · " + esc(CI.ftime(e.createdAt)) + "</span></td>" +
         '<td data-l="Par" class="g-small">' + esc(sender(e)) + "</td>" +

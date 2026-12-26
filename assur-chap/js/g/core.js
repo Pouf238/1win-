@@ -658,9 +658,44 @@
   }
 
   /* ---------------------------------------------------------------- Démarrage */
+  /* ---- Listes : tableau tant qu'il tient dans sa carte, fiches sinon ----
+     La largeur nécessaire dépend du contenu du moment (noms, montants, boutons) : on la mesure, on ne la suppose pas.
+     Sur téléphone la feuille de style suffit ; ici on ne règle que les écrans plus larges (classe « is-stacked »). */
+  var FIT_MARGIN = 56, fitWatch = null;   // aisance laissée aux colonnes de texte avant de passer en fiches
+  function fitTables() {
+    var phone = !!(global.matchMedia && global.matchMedia("(max-width: 760px)").matches);
+    var list = document.querySelectorAll(".g-table-wrap > table.is-cards");
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i], wrap = t.parentNode, avail = wrap.clientWidth, stack = false;
+      if (!phone && avail) {
+        // Mesure sur une copie invisible : la liste affichée ne bouge pas (ni saut de page, ni à-coup)
+        var probe = t.cloneNode(true);
+        probe.classList.remove("is-stacked");
+        probe.setAttribute("aria-hidden", "true");
+        probe.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;width:min-content";
+        wrap.appendChild(probe);
+        stack = probe.offsetWidth + FIT_MARGIN > avail;
+        wrap.removeChild(probe);
+      }
+      if (stack !== t.classList.contains("is-stacked")) t.classList.toggle("is-stacked", stack);
+    }
+    if (fitWatch) fitWatch.takeRecords();   // nos propres copies ne relancent pas la mesure
+  }
+  function watchTables() {
+    if (!global.MutationObserver) return;
+    var queued = false;
+    function later() { if (queued) return; queued = true; global.requestAnimationFrame(function () { queued = false; fitTables(); }); }
+    // Après chaque affichage (écran, recherche, onglet) : avant que le navigateur ne peigne, donc sans à-coup
+    fitWatch = new MutationObserver(fitTables);
+    fitWatch.observe(document.body, { childList: true, subtree: true });
+    global.addEventListener("resize", later);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTables, function () {});
+  }
+
   function start() {
     root = document.getElementById("root");
     UI.Theme.init();
+    watchTables();
     root.innerHTML = '<div class="g-boot"><div><span class="spinner" style="font-size:1.6rem"></span><p style="margin-top:12px">Ouverture de l\'application…</p></div></div>';
     GDB.init().then(function () {
       GDB.on(function (why) {

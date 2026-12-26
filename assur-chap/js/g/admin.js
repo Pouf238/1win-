@@ -103,7 +103,7 @@
     return '<div class="g-card"><div class="g-table-wrap"><table class="g-table is-cards"><thead><tr><th>Date</th><th>Qui</th><th>Action</th><th>Détail</th></tr></thead><tbody>' +
       (list.slice(0, jv.limit).map(function (a) {
         return '<tr><td data-l="Date" class="g-small g-nowrap"><span class="g-num">' + esc(CI.fstamp(a.at)) + '</span></td><td data-l="Qui" class="g-small">' + esc(a.actorName || (a.actor ? GSel.staffName(a.actor) : "Automatique")) + "</td>" +
-          '<td class="c-main"><span class="g-strong" style="font-weight:600">' + esc(GConf.AUDIT[a.action] || a.action) + '</span></td><td data-l="Détail" class="c-wide g-small g-soft" style="overflow-wrap:anywhere">' + esc(GConf.auditText(a)) + "</td></tr>";
+          '<td class="c-main"><span class="g-strong" style="font-weight:600">' + esc(GConf.AUDIT[a.action] || a.action) + '</span></td><td data-l="Détail" class="c-wide c-text g-small g-soft" style="overflow-wrap:anywhere">' + esc(GConf.auditText(a)) + "</td></tr>";
       }).join("") || '<tr><td colspan="4">' + G.empty("history", "Aucune action sur cette période", "Modifiez les filtres pour élargir la recherche.") + "</td></tr>") + "</tbody></table></div>" +
       (list.length > jv.limit ? '<div class="g-more"><button type="button" class="btn btn-ghost btn-sm" data-act="more">Afficher plus (' + (list.length - jv.limit) + " restantes)</button></div>" : "") + "</div>" +
       '<p class="g-tiny muted" style="margin-top:10px">' + G.plural(list.length, "action") + ". Le journal ne peut être ni modifié ni effacé depuis l'application.</p>";

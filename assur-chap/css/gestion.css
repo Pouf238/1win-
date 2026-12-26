@@ -157,7 +157,7 @@ button.g-kpi { text-align: left; cursor: pointer; width: 100%; }
 .g-tab.is-active .n.is-late { background: #fff; color: #C93A3A; }
 
 /* ------------------------------------------------------------------- Tableaux */
-.g-table-wrap { overflow-x: auto; }
+.g-table-wrap { overflow-x: auto; container-type: inline-size; position: relative; }
 table.g-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .g-table th { text-align: left; padding: 11px 16px; font: 600 .7rem/1.2 var(--font-cond); letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--border); white-space: nowrap; background: var(--surface-2); }
 .g-table th:first-child { border-top-left-radius: var(--r-lg); } .g-table th:last-child { border-top-right-radius: var(--r-lg); }
@@ -174,6 +174,12 @@ table.g-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .g-row .g-who .n, .g-row .g-who .d { max-width: none; }
 .g-who .n { font-weight: 650; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
 .g-who .d { font-size: .8rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34ch; }
+/* Dernière relance : le pictogramme du moyen utilisé reste à gauche du texte, même sur deux lignes */
+.g-last { display: inline-flex; align-items: flex-start; gap: 6px; } .g-last svg { flex: none; margin-top: 3px; }
+/* Texte libre (objet d'un e-mail, détail du journal) : jamais réduit à une colonne d'un mot par ligne */
+.g-table td.c-text { min-width: 230px; }
+/* Dans un tableau, le nom passe sur deux lignes avant que le tableau ne dépasse de sa carte */
+.g-table .g-who .n { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .g-more { padding: 14px; text-align: center; border-top: 1px solid var(--border); }
 .g-empty { text-align: center; padding: 44px 20px; color: var(--text-muted); }
 .g-empty .ic { color: var(--brand); opacity: .7; margin-bottom: 10px; }
@@ -428,28 +434,79 @@ button.g-row { cursor: pointer; }
   .g-steps .g-step.is-on { flex: 1 1 0; justify-content: flex-start; padding: 9px 11px; }
   .g-steps .g-step.is-on span:last-child { display: block; white-space: normal; line-height: 1.18; overflow-wrap: anywhere; }
   .g-head .g-actions { width: 100%; } .g-head .g-actions > * { flex: 1; }
-  /* Tableaux -> fiches empilées : deux colonnes égales, l'intitulé au-dessus de la valeur.
-     Rien n'est en « nowrap » ici : un texte long passe à la ligne au lieu de recouvrir son voisin. */
+  .g-who .n, .g-who .d { max-width: 100%; }
+  .g-chan { grid-template-columns: minmax(0, 1fr); }
+  .g-kpi .v { font-size: 1.45rem; }
+}
+/* ---- Tableaux : adaptation à la largeur ----
+   Un tableau ne doit jamais dépasser de sa carte.
+     · Téléphone (760 px et moins) : chaque ligne devient une fiche, l'intitulé au-dessus de la valeur.
+     · Au-delà : js/g/core.js mesure la largeur qu'il faut au tableau ; s'il ne tient pas dans sa carte, il lui
+       donne la classe « is-stacked » et il passe en fiches, deux par ligne quand la carte est assez large.
+       (La décision ne peut pas se prendre sur la taille de l'écran : la largeur nécessaire dépend des noms, des
+       montants et des boutons du moment, et la même liste peut être dans une colonne étroite d'un grand écran.)
+     · Carte de 1280 px et moins : marges resserrées, second bouton réduit à son icône.
+   Les règles de fiches sont écrites DEUX fois, à l'identique (téléphone, puis « is-stacked ») : toute retouche
+   se fait dans les deux blocs. */
+@media (max-width: 760px) {
   table.g-table.is-cards thead { display: none; }
   table.g-table.is-cards, table.g-table.is-cards tbody, table.g-table.is-cards tr, table.g-table.is-cards td { display: block; width: 100%; }
   table.g-table.is-cards tr { padding: 14px 16px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
   table.g-table.is-cards tbody tr:last-child { border-bottom: 0; }
   table.g-table.is-cards td, table.g-table.is-cards td.g-right, table.g-table.is-cards td.g-nowrap { padding: 0; border: 0; text-align: left; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-  table.g-table.is-cards td.c-main, table.g-table.is-cards td.c-wide { grid-column: 1 / -1; }
+  table.g-table.is-cards td.c-main, table.g-table.is-cards td.c-wide, table.g-table.is-cards tbody td[colspan] { grid-column: 1 / -1; }
   table.g-table.is-cards td.c-hide, table.g-table.is-cards td[data-l]:empty { display: none; }
   table.g-table.is-cards td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 3px; color: var(--text-muted); font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; line-height: 1.25; }
   table.g-table.is-cards td .g-pill { white-space: normal; height: auto; min-height: 24px; padding-top: 2px; padding-bottom: 2px; line-height: 1.2; }
+  table.g-table.is-cards .g-who .n, table.g-table.is-cards .g-who .d { max-width: 100%; }
   /* Dernière cellule sans intitulé (état, bouton) : calée à droite, à côté de la cellule précédente si la place est libre */
   table.g-table.is-cards td.c-end:not([data-l]) { grid-column: auto / -1; width: auto; justify-self: end; align-self: center; text-align: right; }
-  /* Plusieurs boutons : une rangée entière, boutons de même largeur */
-  table.g-table.is-cards td.c-end:not([data-l]):has(.btn ~ .btn) { grid-column: 1 / -1; width: 100%; justify-self: stretch; display: flex; gap: 8px; }
-  table.g-table.is-cards td.c-end:not([data-l]):has(.btn ~ .btn) .btn { flex: 1 1 0; }
-  table.g-table.is-cards tfoot { display: block; } table.g-table.is-cards tfoot tr { background: var(--brand-50); border-radius: 0 0 var(--r-lg) var(--r-lg); }
+  /* Rangée d'actions : toute la largeur, boutons de même largeur, libellés complets */
+  table.g-table.is-cards td.c-end.c-wide { grid-column: 1 / -1; width: 100%; justify-self: stretch; }
+  table.g-table.is-cards td.c-end.c-wide .g-acts { width: 100%; gap: 8px; }
+  table.g-table.is-cards td.c-end.c-wide .g-acts .btn { flex: 1 1 0; }
+  table.g-table.is-cards .g-acts-l { display: inline; }
+  table.g-table.is-cards tfoot { display: block; } table.g-table.is-cards tfoot tr { background: var(--brand-50); border-radius: 0 0 var(--r-lg) var(--r-lg); align-items: center; }
   table.g-table.is-cards tfoot td { background: none; } table.g-table.is-cards tfoot td:empty { display: none; }
-  table.g-table.is-cards tfoot tr { align-items: center; } table.g-table.is-cards tfoot td.g-right { text-align: right; }
-  .g-who .n, .g-who .d { max-width: 100%; }
-  .g-chan { grid-template-columns: minmax(0, 1fr); }
-  .g-kpi .v { font-size: 1.45rem; }
+  table.g-table.is-cards tfoot td.g-right { text-align: right; }
+}
+@media screen and (min-width: 761px) {
+  table.g-table.is-cards.is-stacked thead { display: none; }
+  table.g-table.is-cards.is-stacked, table.g-table.is-cards.is-stacked tbody, table.g-table.is-cards.is-stacked tr, table.g-table.is-cards.is-stacked td { display: block; width: 100%; }
+  table.g-table.is-cards.is-stacked tr { padding: 14px 16px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
+  table.g-table.is-cards.is-stacked tbody tr:last-child { border-bottom: 0; }
+  table.g-table.is-cards.is-stacked td, table.g-table.is-cards.is-stacked td.g-right, table.g-table.is-cards.is-stacked td.g-nowrap { padding: 0; border: 0; text-align: left; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  table.g-table.is-cards.is-stacked td.c-main, table.g-table.is-cards.is-stacked td.c-wide, table.g-table.is-cards.is-stacked tbody td[colspan] { grid-column: 1 / -1; }
+  table.g-table.is-cards.is-stacked td.c-hide, table.g-table.is-cards.is-stacked td[data-l]:empty { display: none; }
+  table.g-table.is-cards.is-stacked td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 3px; color: var(--text-muted); font-size: .68rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; line-height: 1.25; }
+  table.g-table.is-cards.is-stacked td .g-pill { white-space: normal; height: auto; min-height: 24px; padding-top: 2px; padding-bottom: 2px; line-height: 1.2; }
+  table.g-table.is-cards.is-stacked .g-who .n, table.g-table.is-cards.is-stacked .g-who .d { max-width: 100%; }
+  /* Dernière cellule sans intitulé (état, bouton) : calée à droite, à côté de la cellule précédente si la place est libre */
+  table.g-table.is-cards.is-stacked td.c-end:not([data-l]) { grid-column: auto / -1; width: auto; justify-self: end; align-self: center; text-align: right; }
+  /* Rangée d'actions : toute la largeur, boutons de même largeur, libellés complets */
+  table.g-table.is-cards.is-stacked td.c-end.c-wide { grid-column: 1 / -1; width: 100%; justify-self: stretch; }
+  table.g-table.is-cards.is-stacked td.c-end.c-wide .g-acts { width: 100%; gap: 8px; }
+  table.g-table.is-cards.is-stacked td.c-end.c-wide .g-acts .btn { flex: 1 1 0; }
+  table.g-table.is-cards.is-stacked .g-acts-l { display: inline; }
+  table.g-table.is-cards.is-stacked tfoot { display: block; } table.g-table.is-cards.is-stacked tfoot tr { background: var(--brand-50); border-radius: 0 0 var(--r-lg) var(--r-lg); align-items: center; }
+  table.g-table.is-cards.is-stacked tfoot td { background: none; } table.g-table.is-cards.is-stacked tfoot td:empty { display: none; }
+  table.g-table.is-cards.is-stacked tfoot td.g-right { text-align: right; }
+  @container (min-width: 600px) {
+    table.g-table.is-cards.is-stacked tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    table.g-table.is-cards.is-stacked tbody tr:nth-child(odd) { border-right: 1px solid var(--border); }
+    table.g-table.is-cards.is-stacked tbody tr:only-child { grid-column: 1 / -1; border-right: 0; }
+    table.g-table.is-cards.is-stacked tbody tr:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+  }
+}
+@media screen {
+  @container (max-width: 1280px) {
+    .g-table th, .g-table td { padding-left: 11px; padding-right: 11px; }
+    .g-table th:first-child, .g-table td:first-child { padding-left: 16px; }
+    .g-table th:last-child, .g-table td:last-child { padding-right: 16px; }
+    .g-acts-l { display: none; }
+    /* Échéance : la date au-dessus de son état */
+    .g-table td.c-due .g-pill { display: flex; width: fit-content; margin-top: 4px; }
+  }
 }
 @media (max-width: 420px) { .g-kpis { gap: 10px; } .g-kpi { padding: 13px 12px; } .g-kpi .v { font-size: 1.25rem; } .g-dl, .g-dl.c3 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1180px) { .g-cats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -482,6 +539,24 @@ button.g-row { cursor: pointer; }
 .g-table tbody tr:last-child th { border-bottom: 0; }
 .g-table.g-tarif td { white-space: nowrap; padding: 11px 12px; }
 .g-table.g-tarif thead th { white-space: nowrap; padding: 11px 12px; }
+/* Détail d'une tranche : la fenêtre s'élargit pour montrer les douze durées d'un coup quand l'écran le permet */
+.modal.modal-wide:has(.g-tarif) { max-width: min(1060px, calc(100vw - 32px)); }
+/* Grille à treize colonnes. Carte moyenne : marges réduites, l'intitulé de la tranche passe sur plusieurs lignes.
+   Carte plus étroite encore : la grille défile dans sa carte et la colonne des tranches reste visible. */
+@media screen {
+  @container (max-width: 1280px) {
+    .g-table.g-tarif td, .g-table.g-tarif thead th { padding: 10px 5px; font-size: .82rem; }
+    .g-table.g-tarif td:last-child, .g-table.g-tarif thead th:last-child { padding-right: 14px; }
+    .g-table.g-tarif tbody th, .g-table.g-tarif thead th:first-child { padding: 10px 8px 10px 14px; }
+    .g-table.g-tarif tbody th { white-space: normal; min-width: 132px; font-size: .84rem; }
+  }
+  @container (max-width: 960px) {
+    .g-table.g-tarif tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface); max-width: 150px; box-shadow: 1px 0 0 var(--border); }
+    .g-table.g-tarif thead th:first-child { position: sticky; left: 0; z-index: 2; }
+    .g-table.g-tarif tr.is-total th { background: var(--brand-50); }
+    .g-table.g-tarif tbody tr.is-link:hover th { background: var(--surface-2); }
+  }
+}
 .g-table tr.is-total th, .g-table tr.is-total td { font-weight: 700; background: var(--brand-50); color: var(--brand); }
 [data-theme="dark"] .g-table tr.is-total th, [data-theme="dark"] .g-table tr.is-total td { color: var(--text); }
 
